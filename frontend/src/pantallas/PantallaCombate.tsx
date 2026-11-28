@@ -6,11 +6,18 @@ import { Corazones } from '../componentes/Corazones'
 import { ResultadoDeRonda } from '../componentes/ResultadoDeRonda'
 import { Sprite } from '../sprites/Sprite'
 
+/** El hechizo lanzado y el código sobre el que se lanzó, para mostrarlos junto al resultado. */
+export interface HechizoLanzado {
+  hechizo: string
+  codigo: string
+}
+
 interface Props {
   partida: VistaPartida
   combate: VistaCombate
   /** El resultado de la última ronda, hasta que el jugador toca "Continuar". */
   ronda: VistaRonda | null
+  lanzado: HechizoLanzado | null
   /** Hay un pedido en vuelo: los botones se deshabilitan. */
   enviando: boolean
   /** Mensaje de un error de la última acción que no es de conexión. */
@@ -99,6 +106,7 @@ export function PantallaCombate({
   partida,
   combate,
   ronda,
+  lanzado,
   enviando,
   error,
   onLanzar,
@@ -126,7 +134,7 @@ export function PantallaCombate({
         </p>
       )}
       {ronda !== null ? (
-        <ResultadoDeRonda ronda={ronda} onContinuar={onContinuar} />
+        <ResultadoDeRonda ronda={ronda} lanzado={lanzado} onContinuar={onContinuar} />
       ) : enCurso && combate.situacion !== null ? (
         <>
           <p className="texto-largo">{combate.situacion.contexto}</p>

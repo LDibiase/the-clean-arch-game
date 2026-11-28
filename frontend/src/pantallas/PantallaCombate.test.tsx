@@ -97,6 +97,43 @@ describe('PantallaCombate', () => {
     expect(screen.queryByRole('heading', { name: '¡Golpe crítico!' })).not.toBeInTheDocument()
   })
 
+  it('el_resultado_muestra_el_hechizo_lanzado_y_el_codigo_original_aunque_la_partida_traiga_otra_situacion', async () => {
+    const siguiente = partidaEnCombate({
+      vidaEnemigo: 2,
+      situacion: fabricaSituacion({ contexto: 'Segunda situación', codigo: 'codigoDeLaSiguiente();' }),
+    })
+    const usuario = await conCombateEnCurso()
+
+    await lanzarPrimerHechizo(usuario, fabricaRonda({ partida: siguiente }))
+
+    await screen.findByRole('heading', { name: '¡Golpe crítico!' })
+    expect(screen.getByText(`Tu hechizo: ${NOMBRES[0]}`)).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Antes' })).toBeInTheDocument()
+    const bloques = document.querySelectorAll('pre > code')
+    expect(bloques[0]).toHaveTextContent('return jdbc.queryForList("SELECT 1", id);')
+    expect(screen.queryByText(/codigoDeLaSiguiente/)).not.toBeInTheDocument()
+
+    await usuario.click(screen.getByRole('button', { name: 'Continuar' }))
+
+    expect(screen.getByText(/codigoDeLaSiguiente/)).toBeInTheDocument()
+    expect(screen.queryByText(/queryForList/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Tu hechizo/)).not.toBeInTheDocument()
+  })
+
+  it('tras_un_error_el_resultado_conserva_el_codigo_original_y_no_tiene_Asi_queda', async () => {
+    const usuario = await conCombateEnCurso()
+
+    await lanzarPrimerHechizo(
+      usuario,
+      fabricaRonda({ efectividad: 'ERROR', danio: 0, codigoArreglado: null, partida: partidaEnCombate({ corazones: 4 }) }),
+    )
+
+    await screen.findByRole('heading', { name: '¡Fallaste!' })
+    expect(screen.getByRole('heading', { name: 'Antes' })).toBeInTheDocument()
+    expect(screen.getByText(/queryForList/)).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Así queda' })).not.toBeInTheDocument()
+  })
+
   it('el_foco_pasa_al_titulo_del_resultado_y_luego_al_primer_hechizo', async () => {
     const usuario = await conCombateEnCurso()
 
@@ -143,8 +180,9 @@ describe('PantallaCombate', () => {
     await lanzarPrimerHechizo(usuario, fabricaRonda({ codigoArreglado: 'return listarAlumnos.ejecutar(id);' }))
 
     expect(await screen.findByRole('heading', { name: 'Así queda' })).toBeInTheDocument()
-    expect(document.querySelector('pre > code')).toHaveTextContent('return listarAlumnos.ejecutar(id);')
-    expect(screen.queryByText(/queryForList/)).not.toBeInTheDocument()
+    const bloques = document.querySelectorAll('pre > code')
+    expect(bloques).toHaveLength(2)
+    expect(bloques[1]).toHaveTextContent('return listarAlumnos.ejecutar(id);')
   })
 
   it('un_error_pierde_un_corazon_y_no_muestra_Asi_queda', async () => {

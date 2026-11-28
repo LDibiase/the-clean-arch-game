@@ -155,14 +155,36 @@
   list-style: none;
 }
 
-/* Los nombres de hechizo son largos: botón de ancho completo y texto que se parte, sin recortar. */
+/* Los nombres de hechizo miden 50-80 caracteres: fuente de lectura (no la pixel), ancho completo,
+   texto que se parte sin recortar y un marco pixelado para que sigan siendo parte del juego. */
 .boton--hechizo {
   width: 100%;
+  padding: var(--espacio-3);
+  background: var(--color-superficie);
+  color: var(--color-texto);
+  border: 3px solid var(--color-borde);
+  box-shadow: 4px 4px 0 var(--color-borde);
+  font-family: var(--fuente-texto);
+  font-size: 1rem;
+  line-height: 1.5;
   text-align: left;
-  line-height: 1.6;
-  font-size: 0.75rem;
   white-space: normal;
   overflow-wrap: anywhere;
+}
+
+.boton--hechizo:hover:not(:disabled) {
+  border-color: var(--color-acento);
+  box-shadow: 4px 4px 0 var(--color-acento);
+}
+
+.boton--hechizo:active:not(:disabled) {
+  transform: translate(4px, 4px);
+  box-shadow: none;
+}
+
+.boton--hechizo:disabled {
+  opacity: 0.6;
+  box-shadow: none;
 }
 
 .resultado {

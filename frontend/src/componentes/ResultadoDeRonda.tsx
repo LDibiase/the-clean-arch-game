@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import type { Efectividad, VistaRonda } from '../api/tipos'
+import type { HechizoLanzado } from '../pantallas/PantallaCombate'
 import { Codigo } from './Codigo'
 
 const TITULOS: Record<Efectividad, string> = {
@@ -10,10 +11,12 @@ const TITULOS: Record<Efectividad, string> = {
 
 interface Props {
   ronda: VistaRonda
+  /** Lo que el jugador lanzó; la partida de la ronda ya trae la situación siguiente. */
+  lanzado: HechizoLanzado | null
   onContinuar: () => void
 }
 
-export function ResultadoDeRonda({ ronda, onContinuar }: Props) {
+export function ResultadoDeRonda({ ronda, lanzado, onContinuar }: Props) {
   const titulo = useRef<HTMLHeadingElement>(null)
 
   // Al aparecer el resultado, el foco pasa a su título: sin esto quedaría en un botón que ya no existe.
@@ -30,7 +33,14 @@ export function ResultadoDeRonda({ ronda, onContinuar }: Props) {
         {TITULOS[ronda.efectividad]}
       </h2>
       <p className="resultado__consecuencia">{consecuencia}</p>
+      {lanzado && <p className="texto-largo">Tu hechizo: {lanzado.hechizo}</p>}
       <p className="texto-largo">{ronda.explicacion}</p>
+      {lanzado && (
+        <>
+          <h3 className="subtitulo">Antes</h3>
+          <Codigo fuente={lanzado.codigo} />
+        </>
+      )}
       {ronda.codigoArreglado !== null && (
         <>
           <h3 className="subtitulo">Así queda</h3>
