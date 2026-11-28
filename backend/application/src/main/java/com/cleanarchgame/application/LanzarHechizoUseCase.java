@@ -26,8 +26,7 @@ public class LanzarHechizoUseCase {
     }
 
     public VistaRonda ejecutar(UUID jugadorId, int ronda, String hechizoId) {
-        Partida partida = partidas.buscar(jugadorId)
-                .orElseThrow(() -> new NoEncontradoException("No existe el jugador " + jugadorId));
+        Partida partida = partidas.buscar(jugadorId).orElseThrow(() -> NoEncontradoException.jugador(jugadorId));
         ResultadoRonda resultado = partida.lanzarHechizo(ronda, hechizoId,
                 calabozos.buscar(partida.calabozoActual()), barajador);
         partidas.guardar(partida);

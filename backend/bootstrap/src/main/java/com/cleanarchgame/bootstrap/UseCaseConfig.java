@@ -16,7 +16,12 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-/** Aquí se enchufan los puertos a sus adapters: los casos de uso no llevan anotaciones de Spring. */
+/**
+ * Aquí se hace el {@code new} de cada caso de uso con sus dependencias, que no llevan anotaciones de Spring, y se
+ * enchufan a sus adapters los puertos que no se descubren solos: {@link CalabozoRepository} y {@link Barajador}.
+ * {@link PartidaRepository} no está acá: lo implementa {@code PartidaJpaRepository}, que Spring encuentra por su
+ * {@code @Repository} al escanear los adapters.
+ */
 @Configuration
 public class UseCaseConfig {
 

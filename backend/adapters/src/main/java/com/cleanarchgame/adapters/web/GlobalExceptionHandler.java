@@ -16,7 +16,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 /**
- * Traduce las excepciones a respuestas {@code {"error": "...", "mensaje": "..."}}. Vive fuera de la transaction, así
+ * Traduce las excepciones a respuestas {@code {"error": "...", "mensaje": "..."}}. Vive fuera de la transacción, así
  * que ve también los fallos que ocurren al confirmarla (el conflicto de versión).
  */
 @RestControllerAdvice

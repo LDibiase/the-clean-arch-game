@@ -26,8 +26,7 @@ public class ElegirCaminoUseCase {
     }
 
     public VistaPartida ejecutar(UUID jugadorId, Camino camino) {
-        Partida partida = partidas.buscar(jugadorId)
-                .orElseThrow(() -> new NoEncontradoException("No existe el jugador " + jugadorId));
+        Partida partida = partidas.buscar(jugadorId).orElseThrow(() -> NoEncontradoException.jugador(jugadorId));
         partida.elegirCamino(camino, calabozos.buscar(partida.calabozoActual()), barajador);
         partidas.guardar(partida);
         return assembler.ensamblar(partida);

@@ -11,7 +11,7 @@ import com.cleanarchgame.domain.Situacion;
 import java.util.List;
 import java.util.Set;
 
-/** Traduce una {@link Partida} a las vistas que consume el adaptador web. Solo lee, nunca modifica. */
+/** Traduce una {@link Partida} a las vistas que consume el adapter web. Solo lee, nunca modifica. */
 public class VistaPartidaAssembler {
 
     private final CalabozoRepository calabozos;

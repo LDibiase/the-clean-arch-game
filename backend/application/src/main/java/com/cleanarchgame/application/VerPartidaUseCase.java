@@ -3,6 +3,7 @@ package com.cleanarchgame.application;
 import com.cleanarchgame.application.port.PartidaRepository;
 import com.cleanarchgame.application.vista.VistaPartida;
 import com.cleanarchgame.application.vista.VistaPartidaAssembler;
+import com.cleanarchgame.domain.Partida;
 import java.util.UUID;
 
 /** Consulta la partida de un jugador. No modifica nada ni guarda. */
@@ -17,7 +18,7 @@ public class VerPartidaUseCase {
     }
 
     public VistaPartida ejecutar(UUID jugadorId) {
-        return assembler.ensamblar(partidas.buscar(jugadorId)
-                .orElseThrow(() -> new NoEncontradoException("No existe el jugador " + jugadorId)));
+        Partida partida = partidas.buscar(jugadorId).orElseThrow(() -> NoEncontradoException.jugador(jugadorId));
+        return assembler.ensamblar(partida);
     }
 }

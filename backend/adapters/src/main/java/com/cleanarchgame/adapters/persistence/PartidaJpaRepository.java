@@ -15,7 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>Precondición: quien llama abre una única transacción que envuelve el {@code buscar} y el {@code guardar} de un
  * mismo caso de uso. Así {@code guardar} recibe la misma entity gestionada que leyó {@code buscar}, con la versión
  * que el caso de uso vio, y si otra transacción la modificó en el medio el flush falla con
- * {@code ObjectOptimisticLockingFailureException}, que se deja propagar. Sin esa transaction cada llamada abriría la
+ * {@code ObjectOptimisticLockingFailureException}, que se deja propagar. Sin esa transacción cada llamada abriría la
  * suya, {@code guardar} leería la versión vigente y una escritura concurrente se pisaría sin aviso; por eso ambos
  * métodos son {@code MANDATORY} y fallan con {@code IllegalTransactionStateException} si falta.
  */

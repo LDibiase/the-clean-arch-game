@@ -25,8 +25,7 @@ public class IniciarCombateUseCase {
     }
 
     public VistaPartida ejecutar(UUID jugadorId, String enemigoId) {
-        Partida partida = partidas.buscar(jugadorId)
-                .orElseThrow(() -> new NoEncontradoException("No existe el jugador " + jugadorId));
+        Partida partida = partidas.buscar(jugadorId).orElseThrow(() -> NoEncontradoException.jugador(jugadorId));
         partida.iniciarCombate(calabozos.buscar(partida.calabozoActual()), enemigoId, barajador);
         partidas.guardar(partida);
         return assembler.ensamblar(partida);

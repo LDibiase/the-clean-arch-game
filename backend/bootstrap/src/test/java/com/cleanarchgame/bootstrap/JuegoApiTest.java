@@ -165,8 +165,8 @@ class JuegoApiTest {
     }
 
     @Test
-    void los_casos_de_uso_corren_dentro_de_una_transaction() throws Exception {
-        // PartidaJpaRepository exige una transaction (MANDATORY): si el adapter web no la abriera, la lectura y la
+    void los_casos_de_uso_corren_dentro_de_una_transaccion() throws Exception {
+        // PartidaJpaRepository exige una transacción (MANDATORY): si el adapter web no la abriera, la lectura y la
         // escritura terminarían en 500 en lugar de 200.
         UUID jugador = UUID.randomUUID();
         assertThat(registrar(jugador, "Ana").status).isEqualTo(200); // escritura: buscar + guardar

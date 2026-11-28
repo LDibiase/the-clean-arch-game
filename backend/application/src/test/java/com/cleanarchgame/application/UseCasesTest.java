@@ -34,7 +34,7 @@ class UseCasesTest {
 
     private static final String REPO_URL = "https://github.com/ejemplo/the-clean-arch-game";
     private static final Barajador IDENTIDAD = ids -> ids;
-    /** Cada vez que baraja rota la lista un lugar: el orden cambia con cada llamada. */
+    /** Rota un lugar la lista que recibe: sobre el orden del contenido devuelve otro, y se nota si se los confunde. */
     private static final Barajador ROTADOR = ids -> {
         List<String> rotada = new ArrayList<>(ids);
         Collections.rotate(rotada, 1);

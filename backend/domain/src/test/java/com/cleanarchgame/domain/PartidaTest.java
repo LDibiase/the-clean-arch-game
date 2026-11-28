@@ -66,8 +66,8 @@ class PartidaTest {
     /** Descripción completa del estado, para comprobar que una llamada rechazada no cambió nada. */
     private static String estadoDe(Partida p) {
         String combate = p.combate()
-                .map(c -> List.of(c.enemigoId(), c.vidaEnemigo(), c.corazones(), c.cursor(), c.ronda(), c.ordenHechizos(),
-                        String.valueOf(c.camino()), c.estado()).toString())
+                .map(c -> List.of(c.enemigoId(), c.vidaEnemigo(), c.corazones(), c.cursor(), c.ronda(),
+                        c.ordenHechizos(), String.valueOf(c.camino()), c.estado()).toString())
                 .orElse("sin combate");
         return List.of(p.calabozoActual(), new java.util.TreeSet<>(p.enemigosVencidos()), combate,
                 p.caminoElegido().map(Enum::name).orElse("sin camino"), p.terminada()).toString();

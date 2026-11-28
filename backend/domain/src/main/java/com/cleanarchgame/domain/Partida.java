@@ -43,7 +43,7 @@ public class Partida {
         return new Partida(jugadorId, recortado, 1, Set.of(), null, null, false);
     }
 
-    /** Reconstruye una partida guardada, sin revalidar su historia (para el adaptador de persistencia). */
+    /** Reconstruye una partida guardada, sin revalidar su historia (para el adapter de persistencia). */
     public static Partida rehidratar(UUID jugadorId, String apodo, int calabozoActual,
             Set<String> enemigosVencidos, Combate combate, Camino caminoElegido, boolean terminada) {
         return new Partida(jugadorId, apodo, calabozoActual, enemigosVencidos, combate, caminoElegido, terminada);

@@ -5,7 +5,7 @@ import com.cleanarchgame.application.port.CalabozoRepository;
 import com.cleanarchgame.domain.Calabozo;
 import java.util.List;
 
-/** Calabozos en memoria, numerados según su posición (el primero es el 1). */
+/** Calabozos en memoria. Se buscan por su propio número, no por su posición; la cantidad es cuántos se pasaron. */
 public class FakeCalabozoRepository implements CalabozoRepository {
 
     private final List<Calabozo> calabozos;

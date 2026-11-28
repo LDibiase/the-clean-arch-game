@@ -22,8 +22,7 @@ public class BajarDeCalabozoUseCase {
     }
 
     public VistaPartida ejecutar(UUID jugadorId) {
-        Partida partida = partidas.buscar(jugadorId)
-                .orElseThrow(() -> new NoEncontradoException("No existe el jugador " + jugadorId));
+        Partida partida = partidas.buscar(jugadorId).orElseThrow(() -> NoEncontradoException.jugador(jugadorId));
         partida.bajar(calabozos.buscar(partida.calabozoActual()), calabozos.cantidad());
         partidas.guardar(partida);
         return assembler.ensamblar(partida);

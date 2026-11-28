@@ -3,7 +3,12 @@ package com.cleanarchgame.domain;
 import java.util.HashSet;
 import java.util.List;
 
-/** Combate por turnos contra un enemigo. Solo guarda el id del enemigo para poder persistirse. */
+/**
+ * Combate por turnos contra un enemigo. Solo guarda el id del enemigo para poder persistirse.
+ *
+ * <p>Lo que lo cambia ({@code iniciar}, {@code lanzar}, {@code elegirCamino}) es visible solo dentro del paquete: se
+ * juega a través de {@link Partida}, la raíz del agregado, y el compilador no deja que un caso de uso lo esquive.
+ */
 public class Combate {
 
     public static final int CORAZONES_INICIALES = 5;
@@ -30,7 +35,7 @@ public class Combate {
         this.estado = estado;
     }
 
-    public static Combate iniciar(Enemigo enemigo, Barajador barajador) {
+    static Combate iniciar(Enemigo enemigo, Barajador barajador) {
         Validacion.requerido(enemigo, "El enemigo");
         Validacion.requerido(barajador, "El barajador");
         List<String> orden = barajador.barajar(idsDe(enemigo.situacionesDe(null).get(0).hechizos()));
@@ -38,7 +43,7 @@ public class Combate {
                 EstadoCombate.EN_CURSO);
     }
 
-    /** Reconstruye un combate guardado, sin revalidar su historia (para el adaptador de persistencia). */
+    /** Reconstruye un combate guardado, sin revalidar su historia (para el adapter de persistencia). */
     public static Combate rehidratar(String enemigoId, int vidaEnemigo, int corazones, int cursor, int ronda,
             List<String> ordenHechizos, Camino camino, EstadoCombate estado) {
         return new Combate(enemigoId, vidaEnemigo, corazones, cursor, ronda, ordenHechizos, camino, estado);
@@ -49,7 +54,7 @@ public class Combate {
      * elegirlo: todas las situaciones usan las mismas letras, así que un pedido repetido (un reintento, otra pestaña)
      * sería un lanzamiento válido contra la situación siguiente. Solo vale el de la ronda actual.
      */
-    public ResultadoRonda lanzar(int ronda, String hechizoId, Enemigo enemigo, Barajador barajador) {
+    ResultadoRonda lanzar(int ronda, String hechizoId, Enemigo enemigo, Barajador barajador) {
         if (estado != EstadoCombate.EN_CURSO) {
             throw new ReglaVioladaException("El combate no está en curso: " + estado);
         }
@@ -88,7 +93,7 @@ public class Combate {
     }
 
     /** Elige el camino del boss final: empieza la fase de camino con su primera situación. */
-    public void elegirCamino(Camino camino, Enemigo enemigo, Barajador barajador) {
+    void elegirCamino(Camino camino, Enemigo enemigo, Barajador barajador) {
         verificarEnemigo(enemigo);
         if (estado != EstadoCombate.ESPERANDO_CAMINO) {
             throw new ReglaVioladaException("No se puede elegir camino: el combate está " + estado);

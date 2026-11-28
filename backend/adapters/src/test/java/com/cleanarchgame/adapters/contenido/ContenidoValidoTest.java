@@ -81,15 +81,19 @@ class ContenidoValidoTest {
         }
     }
 
+    /**
+     * La persistencia guarda los ids de enemigos y de hechizos separados por coma: con esta forma (minúsculas, dígitos
+     * y guiones) ninguno puede traer una.
+     */
     @ParameterizedTest(name = "calabozo {0}")
     @MethodSource("calabozos")
     void ids_siguen_la_convencion(int numero) {
         for (Enemigo enemigo : CONTENIDO.buscar(numero).enemigos()) {
-            assertThat(enemigo.id()).startsWith("c" + numero + "-");
+            assertThat(enemigo.id()).startsWith("c" + numero + "-").matches("c\\d+-[a-z0-9-]+");
             List<Situacion> situaciones = enemigo.situaciones();
             for (int i = 0; i < situaciones.size(); i++) {
                 Situacion situacion = situaciones.get(i);
-                assertThat(situacion.id()).isEqualTo(enemigo.id() + "-" + (i + 1));
+                assertThat(situacion.id()).isEqualTo(enemigo.id() + "-" + (i + 1)).matches("c\\d+-[a-z0-9-]+-\\d+");
                 for (Hechizo hechizo : situacion.hechizos()) {
                     assertThat(hechizo.id()).as(situacion.id()).matches("[a-z]");
                 }

@@ -18,11 +18,13 @@ public class RegistrarJugadorUseCase {
     }
 
     public VistaPartida ejecutar(UUID jugadorId, String apodo) {
-        Partida partida = partidas.buscar(jugadorId).orElse(null);
-        if (partida == null) {
-            partida = Partida.nueva(jugadorId, apodo);
-            partidas.guardar(partida);
-        }
+        Partida partida = partidas.buscar(jugadorId).orElseGet(() -> crear(jugadorId, apodo));
         return assembler.ensamblar(partida);
+    }
+
+    private Partida crear(UUID jugadorId, String apodo) {
+        Partida nueva = Partida.nueva(jugadorId, apodo);
+        partidas.guardar(nueva);
+        return nueva;
     }
 }
