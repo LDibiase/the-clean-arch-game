@@ -269,12 +269,19 @@ function Tintas({ tiras }: { tiras: Map<Tinta, Tira[]> }) {
   ))
 }
 
+/**
+ * Lo que muestra el dibujo, y nada más: lo que anda mal en el calabozo ya está en el texto visible de al lado, y
+ * repetirlo acá haría que un lector de pantalla lo lea dos veces.
+ */
 function descripcionDe(problema: ProblemaDelCalabozo | null): string {
   const anillos = CAPAS.map((capa) => `${capa.nombre} (${capa.detalle})`)
-  const base =
-    `Cuatro anillos, del centro hacia afuera: ${anillos.slice(0, -1).join(', ')} y ${anillos.at(-1)}. ` +
-    `Las flechas cruzan los anillos hacia el centro: ${REGLA_DE_DEPENDENCIA.toLowerCase()}.`
-  return problema ? `${base} Resaltado en este calabozo: ${problema.resaltado}. ${problema.texto}` : base
+  const regla = REGLA_DE_DEPENDENCIA.toLowerCase()
+  const flechas =
+    problema?.zona === 'flecha'
+      ? `Hay dos flechas: una apunta hacia afuera, desde casos de uso hacia adapters, y la otra hacia el centro. La regla: ${regla}.`
+      : `Las flechas cruzan los anillos hacia el centro: ${regla}.`
+  const base = `Cuatro anillos, del centro hacia afuera: ${anillos.slice(0, -1).join(', ')} y ${anillos.at(-1)}. ${flechas}`
+  return problema ? `${base} Resaltado en este calabozo: ${problema.resaltado}.` : base
 }
 
 /** La muestra de un anillo en la leyenda: un cuadrado con su contorno, rayado si es el resaltado. */

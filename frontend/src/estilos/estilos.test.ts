@@ -111,6 +111,13 @@ describe('estilos', () => {
     expect(enEscritorio).toMatch(/grid-template-columns: minmax\(0, 1fr\) /)
   })
 
+  it('el_diagrama_de_capas_nunca_es_mas_ancho_que_su_tarjeta', () => {
+    // Con más relleno o con zoom, el dibujo se achica en vez de desbordar; conserva su proporción.
+    const svg = regla(juego, '.capas__svg')
+    expect(svg).toMatch(/max-width: 100%;/)
+    expect(svg).toMatch(/height: auto;/)
+  })
+
   it('lo_resaltado_en_el_diagrama_de_capas_lleva_el_acento_del_calabozo', () => {
     expect(juego).toMatch(
       /\n\.capas__tinta--acento,\n\.capas__tinta--punteado,\n\.capas__tinta--contraflecha \{\n {2}fill: var\(--color-acento-calabozo\);/,

@@ -27,7 +27,7 @@ export const REGLA_DE_DEPENDENCIA = 'Las dependencias apuntan hacia adentro'
 
 export interface ProblemaDelCalabozo {
   zona: Zona
-  /** La zona resaltada y cómo se ve, para el texto alternativo del dibujo. */
+  /** La zona resaltada y cómo se ve, para la descripción del dibujo (que no repite `texto`). */
   resaltado: string
   /** Lo que anda mal ahí, bajo "En este calabozo": una o dos frases cortas que nombran la zona. */
   texto: string
@@ -54,7 +54,7 @@ export const problemas: Record<number, ProblemaDelCalabozo> = {
     zona: 'flecha',
     resaltado: 'la flecha entre casos de uso y persistencia, dibujada al revés: apunta hacia afuera',
     texto:
-      'La flecha entre casos de uso y persistencia apunta al revés: el negocio depende de la base. Con un puerto del lado del caso de uso, la flecha se invierte.',
+      'La flecha entre casos de uso y persistencia apunta hacia afuera: el negocio depende de la persistencia. Con un puerto declarado del lado del caso de uso, la dependencia vuelve a apuntar hacia adentro: el adapter implementa el puerto.',
   },
   5: {
     zona: 'frameworks',
@@ -64,7 +64,7 @@ export const problemas: Record<number, ProblemaDelCalabozo> = {
   6: {
     zona: 'todo',
     resaltado: 'todo el diagrama, con las capas mezcladas',
-    texto: 'Todo el diagrama está mezclado: doce años de capas en un mismo bloque. Se separa de a partes, por el camino que elijas.',
+    texto: 'Todo el diagrama está mezclado: doce años de capas en un mismo bloque. Se ordena de a partes, por el camino que elijas.',
   },
 }
 

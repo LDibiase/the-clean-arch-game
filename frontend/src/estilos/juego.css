@@ -163,10 +163,12 @@
   gap: var(--espacio-3);
 }
 
+/* A escala entera, salvo que no entre (más relleno, zoom): ahí se achica sin desbordar y sin deformarse. */
 .capas__svg {
   flex: none;
   width: calc(var(--lado) * var(--capa-escala) * 1px);
-  height: calc(var(--lado) * var(--capa-escala) * 1px);
+  max-width: 100%;
+  height: auto;
 }
 
 .capas__tinta--dominio {

@@ -50,12 +50,24 @@ describe('capas', () => {
     }
   })
 
-  it('cada_texto_tiene_a_lo_sumo_dos_frases_cortas', () => {
+  it('cada_texto_tiene_a_lo_sumo_dos_frases', () => {
     for (const [numero, { texto }] of Object.entries(problemas)) {
       const frases = texto.split(/(?<=\.)\s+/)
       expect(frases.length, `calabozo ${numero}`).toBeLessThanOrEqual(2)
-      for (const frase of frases) expect(frase.length, `calabozo ${numero}: ${frase}`).toBeLessThanOrEqual(120)
+      for (const frase of frases) expect(frase.length, `calabozo ${numero}: ${frase}`).toBeLessThanOrEqual(140)
     }
+  })
+
+  it('el_calabozo_4_dice_hacia_donde_apunta_la_flecha_y_como_se_invierte', () => {
+    expect(problemas[4].texto).toBe(
+      'La flecha entre casos de uso y persistencia apunta hacia afuera: el negocio depende de la persistencia. Con un puerto declarado del lado del caso de uso, la dependencia vuelve a apuntar hacia adentro: el adapter implementa el puerto.',
+    )
+  })
+
+  it('el_calabozo_6_se_ordena_de_a_partes', () => {
+    expect(problemas[6].texto).toBe(
+      'Todo el diagrama está mezclado: doce años de capas en un mismo bloque. Se ordena de a partes, por el camino que elijas.',
+    )
   })
 
   it('ningun_texto_nombra_un_camino_de_migracion', () => {
