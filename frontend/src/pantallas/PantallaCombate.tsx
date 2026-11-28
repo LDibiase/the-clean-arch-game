@@ -3,6 +3,7 @@ import type { HechizoLanzado, VistaCombate, VistaPartida, VistaRonda, VistaSitua
 import { BarraDeVida } from '../componentes/BarraDeVida'
 import { Codigo } from '../componentes/Codigo'
 import { Corazones } from '../componentes/Corazones'
+import { enfocarDesdeArriba } from '../componentes/desdeArriba'
 import { sinDobleClic } from '../componentes/sinDobleClic'
 import { ResultadoDeRonda } from '../componentes/ResultadoDeRonda'
 import { Sprite } from '../sprites/Sprite'
@@ -24,7 +25,8 @@ interface Props {
 }
 
 // Se monta de nuevo cuando cambia la situación o el orden de los hechizos (ver `key` en el uso): el
-// foco va al primer hechizo para que teclado y lector de pantalla no queden varados.
+// foco va al primer hechizo para que teclado y lector de pantalla no queden varados, sin bajar la
+// página hasta él: lo que se ve es el principio de la pantalla, con el enemigo.
 function Hechizos({
   situacion,
   enviando,
@@ -38,7 +40,7 @@ function Hechizos({
   // Un botón deshabilitado no recibe el foco: si la pantalla se monta con un pedido en vuelo, el foco
   // se da cuando los botones se habilitan.
   useEffect(() => {
-    if (!enviando) primero.current?.focus()
+    if (!enviando) enfocarDesdeArriba(primero.current)
   }, [enviando])
 
   return (
@@ -81,7 +83,7 @@ function FinDelCombate({
 }) {
   const titulo = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
-    titulo.current?.focus()
+    enfocarDesdeArriba(titulo.current)
   }, [])
 
   return (
@@ -131,15 +133,30 @@ export function PantallaCombate({
   const enemigo = partida.calabozo.enemigos.find((e) => e.id === combate.enemigoId)
   const enCurso = combate.estado === 'EN_CURSO'
 
+  // Las animaciones salen del resultado que se está mostrando: aparecen con cada resultado nuevo
+  // (entre uno y otro el jugador tocó "Continuar" y la clase se fue) y no con otro dibujado.
+  const retrato = [
+    'retrato',
+    'retrato--combate',
+    enemigo !== undefined && enemigo.tipo !== 'MENOR' ? 'retrato--jefe' : '',
+    ronda !== null && ronda.danio > 0 ? 'retrato--golpeado' : '',
+    combate.estado === 'GANADO' ? 'retrato--vencido' : '',
+  ]
+  const perdioUnCorazon = ronda !== null && ronda.efectividad === 'ERROR'
+
   return (
-    <main className="pantalla">
-      <header className="combate__enemigo">
-        <Sprite id={combate.enemigoId} escala={enemigo?.tipo === 'MENOR' ? 6 : 4} etiqueta={enemigo?.nombre} />
-        <div className="combate__datos">
+    <main className="pantalla" data-calabozo={partida.calabozo.numero}>
+      <header className="combate__cabecera">
+        <div className={retrato.filter(Boolean).join(' ')}>
+          <Sprite id={combate.enemigoId} etiqueta={enemigo?.nombre} />
+        </div>
+        <div className="combate__titulos">
           <h1 className="titulo-pantalla">{enemigo?.nombre ?? combate.enemigoId}</h1>
           {enemigo && <p className="enemigo__concepto">{enemigo.concepto}</p>}
+        </div>
+        <div className="combate__estado">
           <BarraDeVida actual={combate.vidaEnemigo} maxima={combate.vidaMaxima} />
-          <Corazones restantes={combate.corazones} maximos={combate.corazonesMaximos} />
+          <Corazones restantes={combate.corazones} maximos={combate.corazonesMaximos} recienPerdido={perdioUnCorazon} />
         </div>
       </header>
       {error && (
@@ -150,15 +167,16 @@ export function PantallaCombate({
       {ronda !== null ? (
         <ResultadoDeRonda ronda={ronda} lanzado={lanzado} onContinuar={onContinuar} />
       ) : enCurso && combate.situacion !== null ? (
-        <>
+        <div className="situacion">
           <p className="texto-largo">{combate.situacion.contexto}</p>
           <Codigo fuente={combate.situacion.codigo} />
           <Hechizos
             key={claveDeSituacion(combate.situacion)}
-            situacion={combate.situacion} enviando={enviando}
+            situacion={combate.situacion}
+            enviando={enviando}
             onLanzar={onLanzar}
           />
-        </>
+        </div>
       ) : (
         <FinDelCombate
           ganado={combate.estado === 'GANADO'}

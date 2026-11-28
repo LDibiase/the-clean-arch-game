@@ -173,6 +173,15 @@ describe('App', () => {
     expect(screen.queryByRole('heading', { name: 'Sin conexión' })).not.toBeInTheDocument()
   })
 
+  it('el_titulo_muestra_al_heroe_como_decoracion', async () => {
+    sinPartida()
+    render(<App />)
+
+    await screen.findByLabelText('Tu apodo')
+
+    expect(document.querySelector('[data-sprite="heroe"]')).toHaveAttribute('aria-hidden', 'true')
+  })
+
   it('cada pantalla tiene un solo h1', async () => {
     sinPartida()
     render(<App />)

@@ -1,12 +1,14 @@
 :root {
   /* Paleta pixel art */
   --color-fondo: #14121f;
+  --color-junta: #0e0c18;
   --color-superficie: #221e36;
   --color-borde: #4a4470;
   --color-texto: #ece8ff;
   --color-texto-suave: #b4aed6;
   --color-acento: #ffd23f;
   --color-acento-texto: #14121f;
+  --color-acento-calabozo: var(--color-acento);
   --color-error: #ff6b6b;
   --color-foco: #5ce1e6;
 
@@ -26,6 +28,63 @@
   --alto-minimo-toque: 44px;
 }
 
+/* En escritorio la columna se ensancha para poner código y hechizos lado a lado; el texto corrido
+   conserva su largo de línea (ver .texto-largo). */
+@media (min-width: 900px) {
+  :root {
+    --ancho-maximo: 1040px;
+  }
+}
+
+/*
+ * Cada calabozo tiñe su pantalla: fondo, juntas de los ladrillos, superficie de las tarjetas y un
+ * acento para su encabezado y la tarjeta del jefe. Cuanto más hondo, más oscuro y más frío. La
+ * pantalla dice en qué calabozo está con `data-calabozo`. Todo el texto pasa el 4.5:1 de WCAG AA
+ * sobre el fondo y sobre la superficie de cada calabozo; el par más justo es --color-error sobre
+ * el fondo del calabozo 1 (5.7:1).
+ */
+[data-calabozo='1'] {
+  --color-fondo: #2a201c;
+  --color-junta: #1c1512;
+  --color-superficie: #3a2c26;
+  --color-acento-calabozo: #ffb54d;
+}
+
+[data-calabozo='2'] {
+  --color-fondo: #24202a;
+  --color-junta: #18151d;
+  --color-superficie: #332d3c;
+  --color-acento-calabozo: #8ff0c8;
+}
+
+[data-calabozo='3'] {
+  --color-fondo: #18221e;
+  --color-junta: #0f1713;
+  --color-superficie: #23312b;
+  --color-acento-calabozo: #c4e86b;
+}
+
+[data-calabozo='4'] {
+  --color-fondo: #16202c;
+  --color-junta: #0e1620;
+  --color-superficie: #213040;
+  --color-acento-calabozo: #6fc8ff;
+}
+
+[data-calabozo='5'] {
+  --color-fondo: #151826;
+  --color-junta: #0d0f19;
+  --color-superficie: #212538;
+  --color-acento-calabozo: #ff7a59;
+}
+
+[data-calabozo='6'] {
+  --color-fondo: #0e0c18;
+  --color-junta: #07060e;
+  --color-superficie: #1d1a2e;
+  --color-acento-calabozo: #b49bff;
+}
+
 *,
 *::before,
 *::after {
@@ -41,13 +100,33 @@ body {
   line-height: 1.6;
 }
 
+/*
+ * La pantalla ocupa todo el ancho para que su fondo llegue a los bordes; el contenido queda en una
+ * columna de --ancho-maximo gracias al relleno lateral. El fondo son ladrillos de 48x24 hechos con
+ * gradientes: juntas horizontales, y las verticales alternadas fila por medio. Las juntas son más
+ * oscuras que el fondo: el texto nunca queda sobre algo más claro que --color-fondo.
+ */
 .pantalla {
   display: flex;
   flex-direction: column;
   gap: var(--espacio-3);
-  max-width: var(--ancho-maximo);
-  margin: 0 auto;
-  padding: var(--espacio-4) var(--espacio-3);
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding-block: var(--espacio-4);
+  padding-inline: max(var(--espacio-3), calc((100% - var(--ancho-maximo)) / 2));
+  background-color: var(--color-fondo);
+  background-image:
+    linear-gradient(var(--color-junta) 0 2px, transparent 2px),
+    conic-gradient(at 2px 24px, transparent 0 270deg, var(--color-junta) 0),
+    conic-gradient(at 2px 24px, transparent 0 180deg, var(--color-junta) 0 270deg, transparent 0);
+  background-size:
+    48px 24px,
+    48px 48px,
+    48px 48px;
+  background-position:
+    0 0,
+    0 0,
+    24px 0;
 }
 
 h1 {
@@ -61,6 +140,13 @@ h1 {
 .titulo-juego {
   color: var(--color-acento);
   font-size: 1.5rem;
+  text-shadow: 3px 3px 0 var(--color-junta);
+}
+
+@media (min-width: 900px) {
+  .titulo-juego {
+    font-size: 2rem;
+  }
 }
 
 .titulo-pantalla {
@@ -124,6 +210,8 @@ input {
   outline-offset: 2px;
 }
 
+/* Sin animaciones ni transiciones para quien pidió menos movimiento: cada estado animado tiene su
+   aspecto final también sin animación. */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

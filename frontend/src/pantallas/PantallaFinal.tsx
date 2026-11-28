@@ -1,6 +1,8 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import type { VistaPartida } from '../api/tipos'
+import { enfocarDesdeArriba } from '../componentes/desdeArriba'
 import { finales, mapaDelTesoro } from '../contenido/finales'
+import { Sprite } from '../sprites/Sprite'
 
 interface Props {
   partida: VistaPartida
@@ -58,7 +60,7 @@ function Lista({ titulo, items }: { titulo: string; items: string[] }) {
 export function PantallaFinal({ partida, enviando, error, onRevancha, onVerSala }: Props) {
   const titulo = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
-    titulo.current?.focus()
+    enfocarDesdeArriba(titulo.current)
   }, [])
 
   const repo = repoSinBarra(partida.repoUrl)
@@ -66,7 +68,16 @@ export function PantallaFinal({ partida, enviando, error, onRevancha, onVerSala 
   const jefe = partida.calabozo.enemigos.find((e) => e.tipo === 'BOSS_FINAL')
 
   return (
-    <main className="pantalla final">
+    <main className="pantalla final" data-calabozo={partida.calabozo.numero}>
+      {/* Decorativa: el aprendiz frente a El Monolito ya vencido. */}
+      <div className="final__escena">
+        <div className="retrato retrato--final">
+          <Sprite id="heroe" />
+        </div>
+        <div className="retrato retrato--final retrato--vencido">
+          <Sprite id={jefe?.id ?? 'c6-monolito'} />
+        </div>
+      </div>
       <h1 ref={titulo} tabIndex={-1} className="titulo-pantalla">
         ¡Lo lograste, {partida.apodo}!
       </h1>

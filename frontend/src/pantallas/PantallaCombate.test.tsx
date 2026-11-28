@@ -10,6 +10,7 @@ import {
   fabricaSituacion,
   partidaEnCombate,
 } from '../test/fabricas'
+import type { VistaRonda } from '../api/tipos'
 import { cuerpoDeLlamada, llamadas, montarApp } from '../test/montarApp'
 
 const NOMBRES = fabricaHechizos().map((h) => h.nombre)
@@ -23,6 +24,7 @@ describe('PantallaCombate', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals()
+    vi.restoreAllMocks()
   })
 
   async function conCombateEnCurso(parcial: Parameters<typeof partidaEnCombate>[0] = {}) {
@@ -354,7 +356,8 @@ describe('PantallaCombate', () => {
 
   it('la_activacion_por_teclado_sigue_funcionando_en_un_hechizo', async () => {
     const usuario = await conCombateEnCurso()
-    await waitFor(() => expect(screen.getByRole('button', { name: NOMBRES[0] })).toHaveFocus())
+    await waitFor(() => expect(screen.getByRole('button', { name: NOMBRES[0] })).toBeEnabled())
+    expect(screen.getByRole('button', { name: NOMBRES[0] })).toHaveFocus()
     fetchMock.mockResolvedValueOnce(respuestaJson(200, fabricaRonda()))
 
     await usuario.keyboard('{Enter}')
@@ -445,6 +448,161 @@ describe('PantallaCombate', () => {
     expect(screen.queryByRole('button', { name: 'Reintentar' })).not.toBeInTheDocument()
     expect(screen.getByText('Situación recargada')).toBeInTheDocument()
     expect(llamadas(fetchMock)).toEqual(['GET /api/partida', 'POST /api/combates/actual/hechizos', 'GET /api/partida'])
+  })
+})
+
+describe('PantallaCombate: animaciones, calabozo y foco', () => {
+  let fetchMock: ReturnType<typeof simularFetch>
+
+  beforeEach(() => {
+    fetchMock = simularFetch()
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  async function conCombateEnCurso(parcial: Parameters<typeof partidaEnCombate>[0] = {}) {
+    const usuario = userEvent.setup()
+    montarApp(fetchMock, partidaEnCombate(parcial))
+    await screen.findByRole('heading', { level: 1, name: 'Slime de SQL' })
+    await waitFor(() => expect(screen.getByRole('button', { name: NOMBRES[0] })).toBeEnabled())
+    return usuario
+  }
+
+  async function lanzar(usuario: ReturnType<typeof userEvent.setup>, ronda: VistaRonda) {
+    fetchMock.mockResolvedValueOnce(respuestaJson(200, ronda))
+    await usuario.click(screen.getByRole('button', { name: NOMBRES[0] }))
+  }
+
+  const retrato = () => screen.getByRole('img', { name: 'Slime de SQL' }).parentElement!
+  const corazonQueParpadea = () => [...document.querySelectorAll('.corazon')].findIndex((c) => c.classList.contains('corazon--perdido'))
+  const error = (corazones: number) =>
+    fabricaRonda({ efectividad: 'ERROR', danio: 0, codigoArreglado: null, partida: partidaEnCombate({ corazones }) })
+
+  it('un_golpe_sacude_al_enemigo_y_la_sacudida_vuelve_con_el_resultado_siguiente', async () => {
+    const usuario = await conCombateEnCurso()
+    expect(retrato()).not.toHaveClass('retrato--golpeado')
+
+    await lanzar(usuario, fabricaRonda({ danio: 2, partida: partidaEnCombate({ vidaEnemigo: 2 }) }))
+    await screen.findByRole('heading', { name: '¡Golpe crítico!' })
+    expect(retrato()).toHaveClass('retrato--golpeado')
+
+    await usuario.click(screen.getByRole('button', { name: 'Continuar' }))
+    expect(retrato()).not.toHaveClass('retrato--golpeado')
+
+    await lanzar(usuario, fabricaRonda({ efectividad: 'PARCIAL', danio: 1, partida: partidaEnCombate({ vidaEnemigo: 1 }) }))
+    await screen.findByRole('heading', { name: 'Golpe parcial' })
+    expect(retrato()).toHaveClass('retrato--golpeado')
+  })
+
+  it('un_error_hace_parpadear_el_corazon_recien_perdido_y_el_siguiente_error_el_suyo', async () => {
+    const usuario = await conCombateEnCurso()
+
+    await lanzar(usuario, error(4))
+    await screen.findByRole('heading', { name: '¡Fallaste!' })
+    expect(corazonQueParpadea()).toBe(4)
+    expect(retrato()).not.toHaveClass('retrato--golpeado')
+
+    await usuario.click(screen.getByRole('button', { name: 'Continuar' }))
+    expect(corazonQueParpadea()).toBe(-1)
+
+    await lanzar(usuario, error(3))
+    await screen.findByRole('heading', { name: '¡Fallaste!' })
+    expect(corazonQueParpadea()).toBe(3)
+  })
+
+  it('un_combate_que_se_carga_con_corazones_perdidos_no_anima_nada', async () => {
+    await conCombateEnCurso({ corazones: 3, vidaEnemigo: 2 })
+
+    expect(corazonQueParpadea()).toBe(-1)
+    expect(retrato()).not.toHaveClass('retrato--golpeado')
+    expect(retrato()).not.toHaveClass('retrato--vencido')
+  })
+
+  it('volver_a_dibujar_el_mismo_resultado_no_reinicia_la_sacudida', () => {
+    const partida = partidaEnCombate({ vidaEnemigo: 2 })
+    const propiedades = {
+      partida,
+      combate: partida.combate!,
+      ronda: fabricaRonda({ partida }),
+      lanzado: null,
+      enviando: false,
+      error: null,
+      onLanzar: () => {},
+      onContinuar: () => {},
+      onReintentar: () => {},
+      onVolver: () => {},
+    }
+    const { rerender } = render(<PantallaCombate {...propiedades} />)
+    const antes = retrato()
+
+    rerender(<PantallaCombate {...propiedades} enviando={true} />)
+
+    // El mismo nodo con la misma clase: la animación sigue su curso, no vuelve a empezar.
+    expect(retrato()).toBe(antes)
+    expect(antes).toHaveClass('retrato--golpeado')
+  })
+
+  it('el_enemigo_vencido_se_apaga_despues_del_ultimo_golpe', async () => {
+    const usuario = await conCombateEnCurso()
+
+    await lanzar(usuario, fabricaRonda({ partida: partidaEnCombate({ vidaEnemigo: 0, estado: 'GANADO', situacion: null }) }))
+    await screen.findByRole('heading', { name: '¡Golpe crítico!' })
+
+    expect(retrato()).toHaveClass('retrato--golpeado')
+    expect(retrato()).toHaveClass('retrato--vencido')
+    await usuario.click(screen.getByRole('button', { name: 'Continuar' }))
+    expect(retrato()).toHaveClass('retrato--vencido')
+  })
+
+  it('la_pantalla_de_combate_lleva_el_numero_de_su_calabozo', async () => {
+    const partida = partidaEnCombate()
+    montarApp(fetchMock, { ...partida, calabozo: { ...partida.calabozo, numero: 3 } })
+
+    await screen.findByRole('heading', { level: 1, name: 'Slime de SQL' })
+
+    expect(screen.getByRole('main')).toHaveAttribute('data-calabozo', '3')
+  })
+
+  it('el_foco_va_al_primer_hechizo_sin_bajar_la_pagina_y_se_ve_el_principio_de_la_pantalla', async () => {
+    const enfocar = vi.spyOn(HTMLElement.prototype, 'focus')
+    const desplazar = vi.spyOn(Element.prototype, 'scrollIntoView')
+
+    await conCombateEnCurso()
+
+    const primero = screen.getByRole('button', { name: NOMBRES[0] })
+    expect(primero).toHaveFocus()
+    expect(enfocar.mock.calls[enfocar.mock.contexts.indexOf(primero)]).toEqual([{ preventScroll: true }])
+    expect(desplazar.mock.contexts.at(-1)).toBe(screen.getByRole('main'))
+    expect(desplazar).toHaveBeenLastCalledWith({ block: 'start' })
+  })
+
+  it('al_aparecer_el_resultado_el_foco_va_a_su_titulo_sin_bajar_la_pagina', async () => {
+    const usuario = await conCombateEnCurso()
+    const enfocar = vi.spyOn(HTMLElement.prototype, 'focus')
+    const desplazar = vi.spyOn(Element.prototype, 'scrollIntoView')
+
+    await lanzar(usuario, fabricaRonda())
+
+    const titulo = await screen.findByRole('heading', { name: '¡Golpe crítico!' })
+    expect(titulo).toHaveFocus()
+    expect(enfocar.mock.calls[enfocar.mock.contexts.indexOf(titulo)]).toEqual([{ preventScroll: true }])
+    expect(desplazar.mock.contexts.at(-1)).toBe(screen.getByRole('main'))
+  })
+
+  it('antes_y_asi_queda_van_en_un_mismo_bloque_que_en_escritorio_los_pone_lado_a_lado', async () => {
+    const usuario = await conCombateEnCurso()
+
+    await lanzar(usuario, fabricaRonda())
+    await screen.findByRole('heading', { name: 'Así queda' })
+    expect(screen.getByRole('heading', { name: 'Antes' }).closest('.resultado__codigos')).toHaveClass('resultado__codigos--dos')
+
+    await usuario.click(screen.getByRole('button', { name: 'Continuar' }))
+    await lanzar(usuario, error(4))
+    await screen.findByRole('heading', { name: '¡Fallaste!' })
+    expect(screen.getByRole('heading', { name: 'Antes' }).closest('.resultado__codigos')).not.toHaveClass('resultado__codigos--dos')
   })
 })
 

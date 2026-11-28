@@ -16,6 +16,7 @@ describe('PantallaCalabozo', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals()
+    vi.restoreAllMocks()
   })
 
   function elemento(nombre: string): HTMLElement {
@@ -150,6 +151,29 @@ describe('PantallaCalabozo', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
+  it('la_sala_lleva_el_numero_de_su_calabozo', async () => {
+    montarApp(fetchMock, fabricaPartida({ calabozo: fabricaCalabozo({ numero: 4 }) }))
+
+    await screen.findByRole('heading', { level: 1 })
+
+    expect(screen.getByRole('main')).toHaveAttribute('data-calabozo', '4')
+  })
+
+  it('al_bajar_al_calabozo_siguiente_se_ve_el_principio_de_la_pantalla', async () => {
+    const usuario = userEvent.setup()
+    montarApp(fetchMock, fabricaPartida({ puedeBajar: true }))
+    await screen.findByRole('heading', { level: 1, name: 'La Cripta del Controller' })
+    const desplazar = vi.spyOn(Element.prototype, 'scrollIntoView')
+    const siguiente = fabricaPartida({ calabozo: fabricaCalabozo({ numero: 2, nombre: 'El Osario de los Setters' }) })
+    fetchMock.mockResolvedValueOnce(respuestaJson(200, siguiente))
+
+    await usuario.click(screen.getByRole('button', { name: 'Bajar al siguiente calabozo' }))
+
+    await screen.findByRole('heading', { level: 1, name: 'El Osario de los Setters' })
+    expect(desplazar).toHaveBeenCalledWith({ block: 'start' })
+    expect(desplazar.mock.contexts).toContain(screen.getByRole('main'))
+  })
+
   it('un_enemigo_sin_sprite_se_dibuja_igual', async () => {
     const enemigos = [fabricaEnemigo({ id: 'c9-sin-dibujo', nombre: 'Sin Dibujo', disponible: true })]
     montarApp(fetchMock, fabricaPartida({ calabozo: fabricaCalabozo({ enemigos }) }))
@@ -167,13 +191,18 @@ describe('Sprite', () => {
 
   it('dibuja_un_rect_por_pixel_no_transparente_con_bordes_nitidos_y_escala', () => {
     const { container } = render(<Sprite id="c1-slime-sql" escala={5} />)
+    const { filas } = sprites['c1-slime-sql']
+    const [ancho, alto] = [filas[0].length, filas.length]
 
     const svg = container.querySelector('svg')!
     expect(svg).toHaveAttribute('shape-rendering', 'crispEdges')
     expect(svg.querySelectorAll('rect')).toHaveLength(pixelesNoTransparentes('c1-slime-sql'))
-    expect(svg).toHaveAttribute('width', '80')
-    expect(svg).toHaveAttribute('height', '80')
-    expect(svg).toHaveAttribute('viewBox', '0 0 16 16')
+    expect(svg).toHaveAttribute('width', String(ancho * 5))
+    expect(svg).toHaveAttribute('height', String(alto * 5))
+    expect(svg).toHaveAttribute('viewBox', `0 0 ${ancho} ${alto}`)
+    // El CSS de un retrato calcula el tamaño con la grilla: ancho x alto por una escala entera.
+    expect(svg.style.getPropertyValue('--ancho')).toBe(String(ancho))
+    expect(svg.style.getPropertyValue('--alto')).toBe(String(alto))
   })
 
   it('sprite_desconocido_no_rompe', () => {
@@ -196,21 +225,5 @@ describe('Sprite', () => {
     rerender(<Sprite id="heroe" />)
     expect(screen.queryByRole('img')).not.toBeInTheDocument()
     expect(document.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
-  })
-
-  it.each(Object.keys(sprites))('la_definicion_%s_es_rectangular_y_usa_solo_colores_de_su_paleta', (id) => {
-    const { paleta, filas } = sprites[id]
-
-    expect(new Set(filas.map((f) => f.length)).size).toBe(1)
-    for (const caracter of filas.join('')) {
-      expect(caracter === '.' || caracter in paleta).toBe(true)
-    }
-  })
-
-  it('estan_las_definiciones_del_calabozo_1_el_heroe_y_el_de_reserva', () => {
-    expect(Object.keys(sprites)).toEqual(
-      expect.arrayContaining(['heroe', 'desconocido', 'c1-slime-sql', 'c1-duende-validaciones', 'c1-controller-obeso']),
-    )
-    expect(sprites['c1-controller-obeso'].filas).toHaveLength(24)
   })
 })

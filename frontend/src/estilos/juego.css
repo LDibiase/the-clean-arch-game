@@ -1,4 +1,4 @@
-/* Sala del calabozo y combate. Usa las variables de base.css. */
+/* Sala del calabozo, combate y final. Usa las variables de base.css. */
 
 .sobretitulo {
   color: var(--color-texto-suave);
@@ -20,14 +20,103 @@
   overflow-wrap: break-word;
 }
 
+/*
+ * Retratos: el marco de un sprite. El sprite mide su grilla (--ancho x --alto, los pone <Sprite>)
+ * por una escala entera, --escala, que cada retrato cambia según el ancho de la pantalla: los
+ * píxeles quedan nítidos y nunca se estiran a medias.
+ */
 .sprite {
   flex: none;
-  max-width: 100%;
-  height: auto;
   image-rendering: pixelated;
 }
 
-/* Enemigos de la sala */
+.retrato {
+  --escala: 3;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+.retrato > .sprite {
+  width: calc(var(--ancho) * var(--escala) * 1px);
+  height: calc(var(--alto) * var(--escala) * 1px);
+}
+
+/* En la sala: x2 en celulares chicos, x3 en general, x4 en escritorio. */
+@media (max-width: 400px) {
+  .retrato--sala {
+    --escala: 2;
+  }
+}
+
+@media (min-width: 900px) {
+  .retrato--sala {
+    --escala: 4;
+  }
+}
+
+/* En combate: x4 en celular, x5 en tableta; en escritorio x6 un menor y x7 un jefe. Detrás del
+   enemigo, un círculo de luz con el acento del calabozo: la silueta se despega del fondo. */
+.retrato--combate {
+  --escala: 4;
+  padding: var(--espacio-2);
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, var(--color-acento-calabozo) 22%, transparent),
+    transparent
+  );
+}
+
+@media (min-width: 481px) {
+  .retrato--combate {
+    --escala: 5;
+  }
+}
+
+@media (min-width: 900px) {
+  .retrato--combate {
+    --escala: 6;
+  }
+
+  .retrato--combate.retrato--jefe {
+    --escala: 7;
+  }
+}
+
+.retrato--titulo {
+  --escala: 5;
+}
+
+@media (min-width: 900px) {
+  .retrato--titulo {
+    --escala: 8;
+  }
+}
+
+.retrato--final {
+  --escala: 3;
+}
+
+@media (min-width: 900px) {
+  .retrato--final {
+    --escala: 5;
+  }
+}
+
+/* Encabezado de la sala: el nombre del calabozo con su acento. */
+.sala__cabecera {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espacio-2);
+  padding-bottom: var(--espacio-3);
+  border-bottom: 4px double var(--color-acento-calabozo);
+}
+
+.sala__cabecera .titulo-pantalla {
+  color: var(--color-acento-calabozo);
+}
+
+/* Enemigos de la sala: uno debajo del otro; en escritorio, los tres en fila. */
 .enemigos {
   display: flex;
   flex-direction: column;
@@ -46,13 +135,29 @@
   border: 2px solid var(--color-borde);
 }
 
+@media (min-width: 900px) {
+  .enemigos {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: stretch;
+  }
+
+  .enemigo {
+    flex-direction: column;
+  }
+}
+
 .enemigo--jefe {
-  border-color: var(--color-acento);
+  border-color: var(--color-acento-calabozo);
   border-width: 3px;
 }
 
 .enemigo--vencido {
   opacity: 0.55;
+}
+
+.enemigo--vencido .sprite {
+  filter: grayscale(1);
 }
 
 .enemigo__datos {
@@ -74,6 +179,7 @@
 
 .enemigo__concepto {
   color: var(--color-texto-suave);
+  max-width: 65ch;
 }
 
 .insignia {
@@ -84,24 +190,57 @@
 }
 
 .insignia--jefe {
-  border-color: var(--color-acento);
-  color: var(--color-acento);
+  border-color: var(--color-acento-calabozo);
+  color: var(--color-acento-calabozo);
   font-family: var(--fuente-pixel);
   font-size: 0.6875rem;
 }
 
-/* Combate */
-.combate__enemigo {
-  display: flex;
+/*
+ * Combate. En celular: el enemigo a la izquierda de su nombre, y vida y corazones a lo ancho debajo.
+ * Desde 600px el retrato ocupa las dos filas.
+ */
+.combate__cabecera {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas:
+    'retrato titulos'
+    'estado estado';
   gap: var(--espacio-3);
   align-items: center;
 }
 
-.combate__datos {
+@media (min-width: 600px) {
+  .combate__cabecera {
+    grid-template-areas:
+      'retrato titulos'
+      'retrato estado';
+    align-items: end;
+  }
+
+  .combate__estado {
+    align-self: start;
+  }
+}
+
+.combate__cabecera > .retrato {
+  grid-area: retrato;
+}
+
+.combate__titulos {
+  grid-area: titulos;
   display: flex;
   flex-direction: column;
   gap: var(--espacio-2);
   min-width: 0;
+}
+
+.combate__estado {
+  grid-area: estado;
+  display: flex;
+  flex-direction: column;
+  gap: var(--espacio-2);
+  max-width: 28rem;
 }
 
 .vida__barra {
@@ -110,9 +249,11 @@
   border: 2px solid var(--color-borde);
 }
 
+/* La barra baja de a saltos, como en los juegos de antes. La vida también está escrita al lado. */
 .vida__relleno {
   height: 100%;
   background: var(--color-error);
+  transition: width 0.6s steps(6, end);
 }
 
 .vida__texto,
@@ -123,6 +264,37 @@
 .corazones__iconos {
   color: var(--color-error);
   letter-spacing: 0.1em;
+}
+
+/* En escritorio, la situación se lee a la izquierda (contexto arriba) y se elige a la derecha. */
+.situacion {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espacio-3);
+}
+
+@media (min-width: 900px) {
+  .situacion {
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    grid-template-areas:
+      'contexto contexto'
+      'codigo hechizos';
+    gap: var(--espacio-4);
+    align-items: start;
+  }
+
+  .situacion > .texto-largo {
+    grid-area: contexto;
+  }
+
+  .situacion > .codigo {
+    grid-area: codigo;
+  }
+
+  .situacion > .hechizos {
+    grid-area: hechizos;
+  }
 }
 
 /* Código: ~50 columnas caben en los 328px útiles de un celular de 360px. */
@@ -214,8 +386,125 @@
   font-weight: bold;
 }
 
-.resultado .codigo {
+/* "Antes" y "Así queda": apilados; en escritorio, lado a lado si están los dos. */
+.resultado__codigos {
+  display: grid;
+  gap: var(--espacio-3);
   align-self: stretch;
+}
+
+@media (min-width: 900px) {
+  .resultado__codigos--dos {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+  }
+}
+
+.resultado__bloque {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espacio-2);
+  min-width: 0;
+}
+
+/*
+ * Animaciones del combate. El daño y el corazón perdido salen del resultado de la ronda (la clase
+ * está mientras se ve el resultado y vuelve a ponerse con el siguiente). Con prefers-reduced-motion
+ * se apagan todas (ver base.css): el enemigo vencido igual queda apagado y en gris.
+ */
+@keyframes respirar {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+
+  50% {
+    transform: translateY(calc(var(--escala) * -1px));
+  }
+}
+
+@keyframes sacudida {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+
+  20% {
+    transform: translateX(calc(var(--escala) * -2px));
+  }
+
+  40% {
+    transform: translateX(calc(var(--escala) * 2px));
+  }
+
+  60% {
+    transform: translateX(calc(var(--escala) * -1px));
+  }
+
+  80% {
+    transform: translateX(calc(var(--escala) * 1px));
+  }
+}
+
+@keyframes destello {
+  0%,
+  49% {
+    filter: brightness(2.2);
+  }
+
+  50%,
+  100% {
+    filter: none;
+  }
+}
+
+@keyframes desvanecer {
+  from {
+    opacity: 1;
+    filter: none;
+  }
+
+  to {
+    opacity: 0.35;
+    filter: grayscale(1);
+  }
+}
+
+@keyframes parpadeo {
+  0%,
+  49% {
+    opacity: 1;
+  }
+
+  50%,
+  100% {
+    opacity: 0.1;
+  }
+}
+
+/* Quieto, el enemigo respira: sube y baja un píxel suyo. */
+.retrato--combate > .sprite {
+  animation: respirar 1.6s steps(1, end) infinite;
+}
+
+/* Recibe daño: se sacude y destella. */
+.retrato--golpeado {
+  animation:
+    sacudida 0.45s steps(1, end),
+    destello 0.2s linear 2;
+}
+
+/* Vencido: se apaga y queda en gris (después de la sacudida del último golpe). */
+.retrato--vencido > .sprite {
+  opacity: 0.35;
+  filter: grayscale(1);
+  animation: desvanecer 1s 0.45s steps(5, end) both;
+}
+
+/* El corazón recién perdido parpadea. */
+.corazon--perdido {
+  display: inline-block;
+  animation: parpadeo 0.3s linear 5;
 }
 
 /* Elección de camino: dos tarjetas idénticas en estructura, peso y orden de lectura. */
@@ -262,7 +551,34 @@
   font-weight: bold;
 }
 
-/* Final */
+/* Título: el héroe sobre un círculo de luz, el nombre del juego y el formulario en una columna angosta. */
+.pantalla--titulo {
+  --ancho-maximo: 640px;
+}
+
+.portada {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--espacio-3);
+  padding-block: var(--espacio-4);
+  text-align: center;
+}
+
+.portada > .retrato {
+  padding: var(--espacio-3);
+  background: radial-gradient(closest-side, rgb(106 79 208 / 0.35), transparent);
+}
+
+/* Final: el héroe frente a El Monolito vencido. */
+.final__escena {
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  gap: var(--espacio-5);
+  padding-block: var(--espacio-3);
+}
+
 .final__titulo {
   margin: 0;
   font-family: var(--fuente-pixel);
@@ -371,6 +687,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--espacio-2);
+  max-width: 70ch;
   margin: 0;
 }
 

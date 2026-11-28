@@ -68,6 +68,16 @@ describe('PantallaFinal', () => {
     expect(costos).toHaveLength(3)
   })
 
+  it('el_final_muestra_al_heroe_frente_al_monolito_vencido', async () => {
+    await conFinal()
+
+    expect(document.querySelector('[data-sprite="heroe"]')).toBeInTheDocument()
+    const monolito = document.querySelector('[data-sprite="c6-monolito"]')!
+    expect(monolito).toHaveAttribute('aria-hidden', 'true')
+    expect(monolito.parentElement).toHaveClass('retrato--vencido')
+    expect(screen.getByRole('main')).toHaveAttribute('data-calabozo', '6')
+  })
+
   it('el_mapa_tiene_seis_filas_con_los_nombres_exactos_de_los_jefes', async () => {
     await conFinal()
 

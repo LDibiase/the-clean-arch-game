@@ -201,6 +201,29 @@ describe('usePartida', () => {
     expect(result.current.error).toBeNull()
   })
 
+  it('si la partida ya no existe tras un 404 en una accion tambien se olvida la ultima ronda', async () => {
+    fetchMock.mockResolvedValueOnce(respuestaJson(200, partidaDeEjemplo('Ana')))
+    const { result } = renderHook(() => usePartida())
+    await waitFor(() => expect(result.current.listo).toBe(true))
+    const ronda: VistaRonda = {
+      efectividad: 'CRITICO',
+      explicacion: 'x',
+      codigoArreglado: null,
+      danio: 2,
+      partida: partidaDeEjemplo('Ana'),
+    }
+    fetchMock.mockResolvedValueOnce(respuestaJson(200, ronda))
+    await act(() => result.current.acciones.lanzarHechizo('a'))
+    expect(result.current.ultimaRonda).toEqual(ronda)
+    fetchMock.mockResolvedValueOnce(respuestaError(404, 'no_encontrado', 'No existe'))
+    fetchMock.mockResolvedValueOnce(respuestaError(404, 'no_encontrado', 'No existe'))
+
+    await act(() => result.current.acciones.bajar())
+
+    expect(result.current.partida).toBeNull()
+    expect(result.current.ultimaRonda).toBeNull()
+  })
+
   it('partidaAlCargar es la de la carga exitosa y no cambia con las acciones', async () => {
     fetchMock.mockResolvedValueOnce(new Response('x', { status: 500 }))
     const { result } = renderHook(() => usePartida())

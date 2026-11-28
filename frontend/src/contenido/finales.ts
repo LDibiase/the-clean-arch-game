@@ -51,14 +51,14 @@ export const finales: Record<Camino, Final> = {
     texto:
       'Armaste módulos con una API pública y fuiste mudando los llamadores del monolito a esa API, de a uno, sin parar la escuela ni un día. Cuando el último llamador la usó, el límite quedó cerrado. Así termina este camino: con un solo sistema, ordenado en módulos.',
     seGana: [
-      'Un solo sistema y un solo deploy todo el camino: no hay nada más que operar.',
+      'Un solo sistema y un solo deploy todo el camino: no suma piezas para operar.',
       'Cada regla se decide en un solo lugar, dentro de un módulo con su API pública.',
       'Los límites los vigila el build: un atajo entre módulos hace fallar la compilación.',
     ],
     sePaga: [
-      'Hay que mover cada llamador a la API de su módulo, y hasta que termina el orden nuevo no se nota desde afuera.',
-      'El framework no se puede actualizar hasta el final: todos los módulos comparten la misma versión vieja.',
-      'La base compartida mantiene acoplados a los módulos por sus tablas, y las reglas de límites solo frenan lo que alguien previó.',
+      'Hay que mover cada llamador a la API de su módulo, y hasta que termina el orden nuevo casi no se nota desde afuera.',
+      'La actualización del framework sigue siendo de todo el sistema a la vez: ningún módulo puede adelantarse.',
+      'La base compartida puede mantener acoplados a los módulos por sus tablas, y las reglas de límites solo frenan lo que alguien previó.',
     ],
   },
 }

@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import type { Camino, VistaCombate, VistaPartida } from '../api/tipos'
 import { BarraDeVida } from '../componentes/BarraDeVida'
 import { Corazones } from '../componentes/Corazones'
+import { enfocarDesdeArriba } from '../componentes/desdeArriba'
 import { tarjetasDeCamino } from '../contenido/finales'
 import { Sprite } from '../sprites/Sprite'
 
@@ -21,21 +22,26 @@ const CAMINOS: Camino[] = ['ESTRANGULAR', 'REFACTOR_INTERNO']
 export function PantallaElegirCamino({ partida, combate, enviando, error, onElegir }: Props) {
   const enemigo = partida.calabozo.enemigos.find((e) => e.id === combate.enemigoId)
   const nombre = enemigo?.nombre ?? combate.enemigoId
+  const jefe = enemigo !== undefined && enemigo.tipo !== 'MENOR'
 
   // El foco va al título y no a una tarjeta: ninguna opción parte con ventaja.
   const titulo = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
-    titulo.current?.focus()
+    enfocarDesdeArriba(titulo.current)
   }, [])
 
   return (
-    <main className="pantalla">
-      <header className="combate__enemigo">
-        <Sprite id={combate.enemigoId} escala={4} etiqueta={nombre} />
-        <div className="combate__datos">
+    <main className="pantalla" data-calabozo={partida.calabozo.numero}>
+      <header className="combate__cabecera">
+        <div className={jefe ? 'retrato retrato--combate retrato--jefe' : 'retrato retrato--combate'}>
+          <Sprite id={combate.enemigoId} etiqueta={nombre} />
+        </div>
+        <div className="combate__titulos">
           <h1 ref={titulo} tabIndex={-1} className="titulo-pantalla">
             {nombre}: elegí el camino
           </h1>
+        </div>
+        <div className="combate__estado">
           <BarraDeVida actual={combate.vidaEnemigo} maxima={combate.vidaMaxima} />
           <Corazones restantes={combate.corazones} maximos={combate.corazonesMaximos} />
         </div>

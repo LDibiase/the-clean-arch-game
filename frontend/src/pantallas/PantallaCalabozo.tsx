@@ -1,4 +1,5 @@
 import type { VistaEnemigo, VistaPartida } from '../api/tipos'
+import { useMostrarElPrincipio } from '../componentes/desdeArriba'
 import { Sprite } from '../sprites/Sprite'
 
 interface Props {
@@ -31,7 +32,9 @@ function FilaDeEnemigo({ enemigo, enviando, onEnfrentar }: FilaProps) {
   const clases = ['enemigo', jefe ? 'enemigo--jefe' : '', enemigo.vencido ? 'enemigo--vencido' : '']
   return (
     <li className={clases.filter(Boolean).join(' ')}>
-      <Sprite id={enemigo.id} escala={enemigo.tipo === 'MENOR' ? 4 : 3} />
+      <div className="retrato retrato--sala">
+        <Sprite id={enemigo.id} />
+      </div>
       <div className="enemigo__datos">
         {jefe && <span className="insignia insignia--jefe">{jefe}</span>}
         <h2 id={idNombre} className="enemigo__nombre">
@@ -58,12 +61,16 @@ function FilaDeEnemigo({ enemigo, enviando, onEnfrentar }: FilaProps) {
 
 export function PantallaCalabozo({ partida, enviando, error, onEnfrentar, onBajar, onVerFinal }: Props) {
   const { calabozo } = partida
+  // Al llegar a la sala, y al bajar al calabozo siguiente, se ve el principio.
+  const pantalla = useMostrarElPrincipio<HTMLElement>(calabozo.numero)
   return (
-    <main className="pantalla">
-      <p className="sobretitulo">
-        Calabozo {calabozo.numero} de {calabozo.total} · Aprendiz: {partida.apodo}
-      </p>
-      <h1 className="titulo-pantalla">{calabozo.nombre}</h1>
+    <main ref={pantalla} className="pantalla" data-calabozo={calabozo.numero}>
+      <header className="sala__cabecera">
+        <p className="sobretitulo">
+          Calabozo {calabozo.numero} de {calabozo.total} · Aprendiz: {partida.apodo}
+        </p>
+        <h1 className="titulo-pantalla">{calabozo.nombre}</h1>
+      </header>
       <p className="texto-largo">{calabozo.introduccion}</p>
       {error && (
         <p role="alert" className="mensaje-error">

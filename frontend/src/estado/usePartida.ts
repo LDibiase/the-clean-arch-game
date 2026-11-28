@@ -73,9 +73,11 @@ export function usePartida(): EstadoPartida {
         } catch (eRecarga) {
           const errorDeRecarga = comoErrorDeApi(eRecarga)
           if (errorDeRecarga.status === 404 && errorDeRecarga.codigo === 'no_encontrado') {
-            // La partida ya no existe en el servidor: no queda nada que mostrar salvo el título.
+            // La partida ya no existe en el servidor: no queda nada que mostrar salvo el título, ni
+            // siquiera el resultado de una ronda que quedó a la vista.
             setPartida(null)
             setPartidaAlCargar(null)
+            setUltimaRonda(null)
             setError(null)
           } else {
             setError(errorDeRecarga)
