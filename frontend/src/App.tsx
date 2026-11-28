@@ -1,13 +1,16 @@
 import { useState, type ReactNode } from 'react'
 import type { HechizoLanzado, VistaPartida } from './api/tipos'
+import { BotonDeSonido } from './componentes/BotonDeSonido'
 import { ErrorDeConexion } from './componentes/ErrorDeConexion'
 import { PantallaCalabozo } from './pantallas/PantallaCalabozo'
 import { PantallaCombate } from './pantallas/PantallaCombate'
 import { PantallaElegirCamino } from './pantallas/PantallaElegirCamino'
 import { PantallaFinal } from './pantallas/PantallaFinal'
 import { PantallaTitulo } from './pantallas/PantallaTitulo'
-import { pantallaDe } from './estado/pantallaDe'
+import { pantallaDe, type Pantalla } from './estado/pantallaDe'
 import { esPartidaDesactualizada, mensajeParaElJugador, usePartida, type EstadoPartida } from './estado/usePartida'
+import type { Tema } from './sonido/tipos'
+import { temaDePantalla, useSonidoDeLaPartida } from './sonido/useSonidoDeLaPartida'
 
 // Sin respuesta del servidor (status 0), un fallo suyo (5xx) o una ruta que no existe (404 sin el
 // cuerpo de error del servidor, por ejemplo una URL de API mal configurada): no hay nada que
@@ -31,11 +34,15 @@ interface Interfaz {
   iniciarCombate: (enemigoId: string) => void
 }
 
+function elegidaPara(partida: VistaPartida, estado: EstadoPartida, ui: Interfaz): Pantalla {
+  const finCerrado = partida.combate !== null && partida.combate.enemigoId === ui.finCerradoDe
+  return pantallaDe(partida, estado.ultimaRonda, finCerrado, ui.viendoSala)
+}
+
 function pantallaDePartida(partida: VistaPartida, estado: EstadoPartida, ui: Interfaz): ReactNode {
   const { ultimaRonda, cargando, error, acciones } = estado
   const mensajeDeError = error ? mensajeParaElJugador(error) : null
-  const finCerrado = partida.combate !== null && partida.combate.enemigoId === ui.finCerradoDe
-  const elegida = pantallaDe(partida, ultimaRonda, finCerrado, ui.viendoSala)
+  const elegida = elegidaPara(partida, estado, ui)
 
   switch (elegida.pantalla) {
     case 'combate': {
@@ -130,6 +137,14 @@ function elegirPantalla(estado: EstadoPartida, ui: Interfaz): ReactNode {
   return pantallaDePartida(partida, estado, ui)
 }
 
+// La música sigue a la pantalla que se elige arriba. Mientras carga, o ante un error de conexión, sigue la que
+// sonaba (undefined).
+function temaDe(estado: EstadoPartida, ui: Interfaz): Tema | undefined {
+  if (esErrorDeConexion(estado.error) || !estado.listo) return undefined
+  if (estado.partida === null) return { clave: 'titulo' }
+  return temaDePantalla(estado.partida, elegidaPara(estado.partida, estado, ui))
+}
+
 export default function App() {
   const estado = usePartida()
   // undefined: el jugador todavía no cerró ningún fin de combate en esta visita.
@@ -163,5 +178,12 @@ export default function App() {
       }),
   }
 
-  return elegirPantalla(estado, ui)
+  useSonidoDeLaPartida(temaDe(estado, ui), estado.ultimaRonda, estado.partida)
+
+  return (
+    <>
+      {elegirPantalla(estado, ui)}
+      <BotonDeSonido />
+    </>
+  )
 }

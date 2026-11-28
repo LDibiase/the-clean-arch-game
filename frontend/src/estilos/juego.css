@@ -725,6 +725,45 @@
   font-size: 0.8125rem;
 }
 
+/*
+ * Botón de sonido: fijo abajo a la derecha en todas las pantallas (respetando la muesca de los celulares).
+ * Abajo a la derecha tapa lo menos posible: los textos se alinean a la izquierda y cada pantalla deja lugar
+ * al final (ver .pantalla en base.css). El foco es el contorno global de :focus-visible.
+ */
+.boton-sonido {
+  position: fixed;
+  right: max(var(--espacio-2), env(safe-area-inset-right));
+  bottom: max(var(--espacio-2), env(safe-area-inset-bottom));
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  width: var(--alto-minimo-toque);
+  height: var(--alto-minimo-toque);
+  padding: 0;
+  background: var(--color-superficie);
+  color: var(--color-texto);
+  border: 2px solid var(--color-borde);
+  border-radius: 0;
+  box-shadow: 3px 3px 0 var(--color-junta);
+  cursor: pointer;
+}
+
+.boton-sonido:hover {
+  border-color: var(--color-acento);
+  color: var(--color-acento);
+}
+
+.boton-sonido:active {
+  transform: translate(3px, 3px);
+  box-shadow: none;
+}
+
+/* El parlante en una grilla de 12 píxeles, a escala 2: los píxeles quedan enteros. */
+.boton-sonido svg {
+  width: 24px;
+  height: 24px;
+}
+
 /* Texto solo para lectores de pantalla. */
 .solo-lectores {
   position: absolute;

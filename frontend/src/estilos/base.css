@@ -91,6 +91,11 @@
   box-sizing: border-box;
 }
 
+/* Lo que se enfoca con el teclado y queda abajo se trae a la vista por encima del botón de sonido fijo. */
+html {
+  scroll-padding-bottom: calc(var(--alto-minimo-toque) + var(--espacio-3));
+}
+
 body {
   margin: 0;
   background: var(--color-fondo);
@@ -113,6 +118,8 @@ body {
   min-height: 100vh;
   min-height: 100dvh;
   padding-block: var(--espacio-4);
+  /* Al final, lugar para el botón de sonido fijo en la esquina: lo último de la página no queda debajo. */
+  padding-bottom: calc(var(--espacio-4) + var(--alto-minimo-toque) + var(--espacio-2));
   padding-inline: max(var(--espacio-3), calc((100% - var(--ancho-maximo)) / 2));
   background-color: var(--color-fondo);
   background-image:

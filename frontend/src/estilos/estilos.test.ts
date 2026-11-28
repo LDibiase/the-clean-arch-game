@@ -73,6 +73,22 @@ describe('estilos', () => {
     expect(regla(juego, '.boton--hechizo:disabled')).toMatch(/border-style: dashed;/)
   })
 
+  it('el_boton_de_sonido_queda_fijo_en_una_esquina_mide_al_menos_44px_y_se_ve_el_foco', () => {
+    const boton = regla(juego, '.boton-sonido')
+    expect(boton).toMatch(/position: fixed;/)
+    expect(boton).toMatch(/right: /)
+    expect(boton).toMatch(/bottom: /)
+    expect(boton).toMatch(/width: var\(--alto-minimo-toque\);/)
+    expect(boton).toMatch(/height: var\(--alto-minimo-toque\);/)
+    // El foco usa el contorno global de :focus-visible: nada lo apaga.
+    expect(juego).not.toMatch(/\.boton-sonido[^{]*\{[^}]*outline: none/)
+  })
+
+  it('el_final_de_cada_pantalla_deja_lugar_al_boton_de_sonido', () => {
+    // Al llegar al final de la página, lo último (casi siempre un botón) no queda debajo del botón fijo.
+    expect(regla(base, '.pantalla')).toMatch(/padding-bottom: calc\(var\(--espacio-4\) \+ var\(--alto-minimo-toque\)/)
+  })
+
   it('ningun_texto_se_atenua_con_opacity', () => {
     // Opacity solo sobre sprites (el parpadeo del corazón la anima en su @keyframes, sobre un ícono
     // decorativo con su texto al lado): atenuar un bloque con texto baja su contraste por debajo de AA.

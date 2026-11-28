@@ -4,9 +4,12 @@ import '@fontsource/press-start-2p'
 import './estilos/base.css'
 import './estilos/juego.css'
 import App from './App.tsx'
+import { SonidoProvider } from './sonido/SonidoContexto.tsx'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <SonidoProvider>
+      <App />
+    </SonidoProvider>
   </StrictMode>,
 )
