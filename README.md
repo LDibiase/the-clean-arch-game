@@ -10,6 +10,8 @@ de verdad. El juego está construido con la arquitectura que enseña, y esa es l
 
 ## Cómo jugar
 
+Se juega acá: <https://the-clean-arch-game.vercel.app>
+
 Seis calabozos, en orden. Para bajar al siguiente hay que vencer al boss. Cada enemigo te muestra una situación, vos
 elegís un hechizo y el hechizo puede ser un golpe crítico (2 de daño), uno parcial (1) o un error (0 de daño y perdés un
 corazón). Tenés 5 corazones por combate; si se te acaban, reiniciás ese combate y nada más.
