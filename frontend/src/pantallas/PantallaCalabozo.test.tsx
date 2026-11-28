@@ -2,7 +2,18 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { respuestaError, respuestaJson, simularFetch } from '../test/ayudas'
-import { enemigosDelCalabozo1, fabricaCalabozo, fabricaEnemigo, fabricaPartida, partidaEnCombate } from '../test/fabricas'
+import App from '../App'
+import { olvidarJugador } from '../estado/jugadorId'
+import {
+  enemigosDelCalabozo1,
+  fabricaCalabozo,
+  fabricaCombate,
+  fabricaEnemigo,
+  fabricaPartida,
+  partidaContraElMonolito,
+  partidaEnCombate,
+  partidaTerminada,
+} from '../test/fabricas'
 import { cuerpoDeLlamada, llamadas, montarApp } from '../test/montarApp'
 import { Sprite } from '../sprites/Sprite'
 import { sprites } from '../sprites/definiciones'
@@ -175,6 +186,34 @@ describe('PantallaCalabozo', () => {
     expect(desplazar.mock.contexts).toContain(screen.getByRole('main'))
   })
 
+  it('la_sala_muestra_el_diagrama_de_capas_de_su_calabozo_junto_a_la_introduccion_y_antes_de_los_enemigos', async () => {
+    montarApp(fetchMock, fabricaPartida({ calabozo: fabricaCalabozo({ numero: 3, introduccion: 'Una introducción larga.' }) }))
+    await screen.findByRole('heading', { level: 1 })
+
+    const diagrama = screen.getByRole('img', { name: 'Diagrama de capas' })
+    expect(diagrama.querySelector('[data-zona]')).toHaveAttribute('data-zona', 'casos-de-uso')
+    const introduccion = screen.getByText('Una introducción larga.')
+    const figura = diagrama.closest('figure')!
+    // Van juntos (en escritorio, lado a lado) y antes de la lista de enemigos.
+    expect(introduccion.parentElement).toHaveClass('sala__presentacion')
+    expect(figura.parentElement).toBe(introduccion.parentElement)
+    expect(introduccion.compareDocumentPosition(figura) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(figura.compareDocumentPosition(screen.getAllByRole('listitem')[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('el_diagrama_de_capas_sigue_al_calabozo_al_bajar', async () => {
+    const usuario = userEvent.setup()
+    montarApp(fetchMock, fabricaPartida({ puedeBajar: true }))
+    await screen.findByRole('heading', { level: 1 })
+    expect(document.querySelector('[data-zona]')).toHaveAttribute('data-zona', 'adapters')
+    fetchMock.mockResolvedValueOnce(respuestaJson(200, fabricaPartida({ calabozo: fabricaCalabozo({ numero: 2 }) })))
+
+    await usuario.click(screen.getByRole('button', { name: 'Bajar al siguiente calabozo' }))
+
+    await screen.findByText(/Calabozo 2 de 6/)
+    expect(document.querySelector('[data-zona]')).toHaveAttribute('data-zona', 'dominio')
+  })
+
   it('un_enemigo_sin_sprite_se_dibuja_igual', async () => {
     const enemigos = [fabricaEnemigo({ id: 'c9-sin-dibujo', nombre: 'Sin Dibujo', disponible: true })]
     montarApp(fetchMock, fabricaPartida({ calabozo: fabricaCalabozo({ enemigos }) }))
@@ -182,6 +221,60 @@ describe('PantallaCalabozo', () => {
     await screen.findByRole('heading', { name: 'Sin Dibujo' })
 
     expect(elemento('Sin Dibujo').querySelector('svg')).toHaveAttribute('data-sprite', 'desconocido')
+  })
+})
+
+describe('el diagrama de capas', () => {
+  let fetchMock: ReturnType<typeof simularFetch>
+
+  beforeEach(() => {
+    fetchMock = simularFetch()
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  function hayDiagrama(): boolean {
+    return document.querySelector('.capas') !== null || screen.queryByRole('img', { name: 'Diagrama de capas' }) !== null
+  }
+
+  it('esta_en_la_sala', async () => {
+    montarApp(fetchMock, fabricaPartida())
+    await screen.findByRole('heading', { level: 1, name: 'La Cripta del Controller' })
+
+    expect(hayDiagrama()).toBe(true)
+  })
+
+  /** El boss del calabozo 1 recién vencido: la victoria del calabozo. */
+  function bossVencido() {
+    return fabricaPartida({
+      calabozo: fabricaCalabozo({ enemigos: enemigosDelCalabozo1().map((e) => ({ ...e, vencido: true, disponible: false })) }),
+      combate: fabricaCombate({ enemigoId: 'c1-controller-obeso', vidaEnemigo: 0, vidaMaxima: 10, estado: 'GANADO', situacion: null }),
+      puedeBajar: true,
+    })
+  }
+
+  it.each([
+    ['el_combate', () => partidaEnCombate(), 'Slime de SQL'],
+    ['la_victoria_sobre_un_enemigo', () => partidaEnCombate({ estado: 'GANADO', vidaEnemigo: 0, situacion: null }), '¡Enemigo derrotado!'],
+    ['la_victoria_del_calabozo', bossVencido, '¡Calabozo superado!'],
+    ['la_eleccion_de_camino', () => partidaContraElMonolito(), /El Monolito/],
+    ['el_final', () => partidaTerminada(), /Lo lograste/],
+  ])('no_esta_en_%s', async (_, partida, titulo) => {
+    montarApp(fetchMock, partida())
+    await screen.findByRole('heading', { name: titulo })
+
+    expect(hayDiagrama()).toBe(false)
+  })
+
+  it('no_esta_en_el_titulo', async () => {
+    olvidarJugador()
+    fetchMock.mockResolvedValueOnce(respuestaError(404, 'no_encontrado', 'Jugador no registrado'))
+    render(<App />)
+    await screen.findByRole('heading', { level: 1, name: 'The Clean Arch Game' })
+
+    expect(hayDiagrama()).toBe(false)
   })
 })
 

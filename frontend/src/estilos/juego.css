@@ -116,6 +116,205 @@
   color: var(--color-acento-calabozo);
 }
 
+/* Presentación de la sala: la introducción y el diagrama de capas. Apilados; en escritorio, lado a lado. */
+.sala__presentacion {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espacio-3);
+}
+
+@media (min-width: 900px) {
+  .sala__presentacion {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 30rem);
+    gap: var(--espacio-4);
+    align-items: start;
+  }
+}
+
+/*
+ * Diagrama de capas: una tarjeta con los anillos (un SVG dibujado como un sprite, a escala entera), su leyenda
+ * y, debajo, la regla de dependencia y lo que anda mal en este calabozo. Anillos claros, contornos y letras
+ * oscuros, flechas blancas con contorno: las letras pasan 4.5:1 sobre cada anillo y sobre el acento de cada calabozo.
+ */
+.capas {
+  --capa-dominio: #dcd6f7;
+  --capa-casos-de-uso: #c3bce8;
+  --capa-adapters: #aaa2d6;
+  --capa-frameworks: #918ac4;
+  --capa-linea: #120f1c;
+  --capa-flecha: #f4f1ff;
+  --capa-escala: 5;
+  display: flex;
+  flex-direction: column;
+  gap: var(--espacio-3);
+  min-width: 0;
+  margin: 0;
+  padding: var(--espacio-3);
+  background: var(--color-superficie);
+  border: 2px solid var(--color-borde);
+}
+
+/* El dibujo a la izquierda (lejos del botón de sonido, abajo a la derecha) y la leyenda al lado o debajo. */
+.capas__cuadro {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--espacio-3);
+}
+
+.capas__svg {
+  flex: none;
+  width: calc(var(--lado) * var(--capa-escala) * 1px);
+  height: calc(var(--lado) * var(--capa-escala) * 1px);
+}
+
+.capas__tinta--dominio {
+  fill: var(--capa-dominio);
+}
+
+.capas__tinta--casos-de-uso {
+  fill: var(--capa-casos-de-uso);
+}
+
+.capas__tinta--adapters {
+  fill: var(--capa-adapters);
+}
+
+.capas__tinta--frameworks {
+  fill: var(--capa-frameworks);
+}
+
+.capas__tinta--linea {
+  fill: var(--capa-linea);
+}
+
+.capas__tinta--flecha {
+  fill: var(--capa-flecha);
+}
+
+/* Lo resaltado lleva el acento del calabozo, y además rayas, borde punteado o la flecha al revés. */
+.capas__tinta--acento,
+.capas__tinta--punteado,
+.capas__tinta--contraflecha {
+  fill: var(--color-acento-calabozo);
+}
+
+.capas__tinta--raya {
+  fill: color-mix(in srgb, var(--color-acento-calabozo) 40%, var(--capa-linea));
+}
+
+.capas__letra {
+  fill: var(--capa-linea);
+  font-family: var(--fuente-pixel);
+  font-size: 12px;
+}
+
+.capas__leyenda {
+  display: flex;
+  flex: 1 1 12rem;
+  flex-direction: column;
+  gap: var(--espacio-2);
+  min-width: 0;
+}
+
+.capas__orden {
+  color: var(--color-texto-suave);
+  font-size: 0.8125rem;
+}
+
+.capas__lista {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espacio-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Cada anillo: la muestra a la izquierda, el nombre (con "acá" si es el resaltado) y su detalle. */
+.capas__capa {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: var(--espacio-2);
+  align-items: center;
+}
+
+.capas__muestra {
+  grid-row: 1 / span 2;
+  grid-column: 1;
+  width: 20px;
+  height: 20px;
+}
+
+.capas__nombre {
+  grid-row: 1;
+  grid-column: 2;
+  font-family: var(--fuente-pixel);
+  font-size: 0.6875rem;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.capas__detalle {
+  grid-row: 2;
+  grid-column: 2;
+  color: var(--color-texto-suave);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
+/* "acá" sigue al texto que marca: nunca queda contra el borde derecho, donde está el botón de sonido. */
+.capas__aca {
+  display: inline-block;
+  margin-left: var(--espacio-2);
+  padding: 0 var(--espacio-1);
+  border: 2px solid var(--color-acento-calabozo);
+  color: var(--color-acento-calabozo);
+  font-family: var(--fuente-pixel);
+  font-size: 0.6875rem;
+  line-height: 1.8;
+}
+
+.capas__pie {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espacio-3);
+}
+
+.capas__regla {
+  display: flex;
+  align-items: center;
+  gap: var(--espacio-2);
+  font-family: var(--fuente-pixel);
+  font-size: 0.6875rem;
+  line-height: 1.6;
+}
+
+/* La flecha sobre su anillo, de 9x7 celdas, a escala 3. */
+.capas__icono {
+  flex: none;
+  width: 27px;
+  height: 21px;
+}
+
+.capas__problema {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espacio-2);
+  padding-top: var(--espacio-3);
+  border-top: 2px dashed var(--color-acento-calabozo);
+}
+
+.capas__titulo {
+  margin: 0;
+  color: var(--color-acento-calabozo);
+  font-family: var(--fuente-pixel);
+  font-size: 0.75rem;
+  font-weight: normal;
+  line-height: 1.5;
+}
+
 /* Enemigos de la sala: uno debajo del otro; en escritorio, los tres en fila. */
 .enemigos {
   display: flex;

@@ -16,6 +16,17 @@ function regla(css: string, selector: string): string {
   return css.slice(inicio, css.indexOf('}', inicio))
 }
 
+/** Contraste WCAG entre dos colores #rrggbb. */
+function contraste(a: string, b: string): number {
+  const canal = (c: number) => (c / 255 <= 0.04045 ? c / 255 / 12.92 : ((c / 255 + 0.055) / 1.055) ** 2.4)
+  const luminancia = (hex: string) => {
+    const n = parseInt(hex.slice(1), 16)
+    return 0.2126 * canal(n >> 16) + 0.7152 * canal((n >> 8) & 255) + 0.0722 * canal(n & 255)
+  }
+  const [clara, oscura] = [luminancia(a), luminancia(b)].sort((x, y) => y - x)
+  return (clara + 0.05) / (oscura + 0.05)
+}
+
 /** Las reglas que no son pasos de un @keyframes, como [selector, cuerpo]. */
 function reglas(css: string): [string, string][] {
   return [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
@@ -87,6 +98,48 @@ describe('estilos', () => {
   it('el_final_de_cada_pantalla_deja_lugar_al_boton_de_sonido', () => {
     // Al llegar al final de la página, lo último (casi siempre un botón) no queda debajo del botón fijo.
     expect(regla(base, '.pantalla')).toMatch(/padding-bottom: calc\(var\(--espacio-4\) \+ var\(--alto-minimo-toque\)/)
+  })
+
+  it('la_introduccion_y_el_diagrama_de_capas_van_apilados_y_en_escritorio_lado_a_lado', () => {
+    expect(regla(juego, '.sala__presentacion')).toMatch(/flex-direction: column;/)
+    const escritorio = [...juego.matchAll(/@media \(min-width: 900px\) \{([\s\S]*?)\n\}/g)]
+      .map(([, cuerpo]) => cuerpo)
+      .find((cuerpo) => cuerpo.includes('.sala__presentacion {'))
+    expect(escritorio, 'falta .sala__presentacion en escritorio').toBeDefined()
+    const enEscritorio = escritorio!.slice(escritorio!.indexOf('.sala__presentacion {'))
+    expect(enEscritorio).toMatch(/display: grid;/)
+    expect(enEscritorio).toMatch(/grid-template-columns: minmax\(0, 1fr\) /)
+  })
+
+  it('lo_resaltado_en_el_diagrama_de_capas_lleva_el_acento_del_calabozo', () => {
+    expect(juego).toMatch(
+      /\n\.capas__tinta--acento,\n\.capas__tinta--punteado,\n\.capas__tinta--contraflecha \{\n {2}fill: var\(--color-acento-calabozo\);/,
+    )
+    expect(regla(juego, '.capas__tinta--raya')).toMatch(/fill: color-mix\(in srgb, var\(--color-acento-calabozo\) /)
+  })
+
+  it('los_colores_del_diagrama_de_capas_contrastan', () => {
+    const capas = regla(juego, '.capas')
+    const color = (variable: string) => {
+      const valor = new RegExp(`${variable}: (#[0-9a-f]{6});`).exec(capas)?.[1]
+      expect(valor, variable).toBeDefined()
+      return valor!
+    }
+    const linea = color('--capa-linea')
+    const anillos = ['--capa-dominio', '--capa-casos-de-uso', '--capa-adapters', '--capa-frameworks'].map(color)
+    // Las letras del dibujo (texto) y los contornos entre anillos van con --capa-linea; las flechas, claras, con contorno.
+    for (const anillo of anillos) expect(contraste(linea, anillo), anillo).toBeGreaterThanOrEqual(4.5)
+    expect(contraste(color('--capa-flecha'), linea)).toBeGreaterThanOrEqual(4.5)
+    for (let numero = 1; numero <= 6; numero++) {
+      const tema = regla(base, `[data-calabozo='${numero}']`)
+      const fondo = /--color-fondo: (#[0-9a-f]{6});/.exec(tema)![1]
+      const superficie = /--color-superficie: (#[0-9a-f]{6});/.exec(tema)![1]
+      // El anillo de afuera se despega del fondo de la tarjeta (borde de un gráfico: 3:1).
+      expect(contraste(anillos[3], superficie), `calabozo ${numero}`).toBeGreaterThanOrEqual(3)
+      expect(contraste(anillos[3], fondo), `calabozo ${numero}`).toBeGreaterThanOrEqual(3)
+      // Las letras sobre la placa resaltada, que lleva el acento del calabozo.
+      expect(contraste(linea, ACENTOS[numero]), `calabozo ${numero}`).toBeGreaterThanOrEqual(4.5)
+    }
   })
 
   it('ningun_texto_se_atenua_con_opacity', () => {

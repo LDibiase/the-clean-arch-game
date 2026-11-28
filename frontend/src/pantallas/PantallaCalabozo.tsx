@@ -1,5 +1,6 @@
 import type { VistaEnemigo, VistaPartida } from '../api/tipos'
 import { AvisoDeError } from '../componentes/AvisoDeError'
+import { DiagramaDeCapas } from '../componentes/DiagramaDeCapas'
 import { useMostrarElPrincipio } from '../componentes/desdeArriba'
 import { Sprite } from '../sprites/Sprite'
 
@@ -72,7 +73,10 @@ export function PantallaCalabozo({ partida, enviando, error, onEnfrentar, onBaja
         </p>
         <h1 className="titulo-pantalla">{calabozo.nombre}</h1>
       </header>
-      <p className="texto-largo">{calabozo.introduccion}</p>
+      <div className="sala__presentacion">
+        <p className="texto-largo">{calabozo.introduccion}</p>
+        <DiagramaDeCapas calabozo={calabozo.numero} />
+      </div>
       {error && <AvisoDeError mensaje={error} />}
       <ol className="enemigos">
         {calabozo.enemigos.map((enemigo) => (
