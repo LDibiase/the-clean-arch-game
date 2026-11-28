@@ -409,7 +409,7 @@ enemigos:
             explicacion: >
               Los null se van de la vista, pero ahora el curso 0 y el nombre vacío
               quieren decir "cualquiera": el repository tiene que conocer el truco,
-              y la primera llamada que no lo sepa busca alumnos del curso 0.
+              y la primera consulta que no lo sepa busca de verdad el curso 0.
 
       - id: c3-mimico-flags-3
         contexto: >
@@ -523,7 +523,7 @@ enemigos:
               Cargar y corregir eran dos intenciones con un boolean en el medio.
               Ahora cargar no tiene atajo, y corregir un boletín cerrado pide un
               motivo y deja registrada la nota anterior: lo que era un atajo
-              silencioso pasa a ser una corrección con firma.
+              silencioso pasa a ser una corrección con motivo y rastro.
           - id: b
             nombre: Reservar el forzar a RectificarNotaUseCase y pasar false al importar
             efectividad: PARCIAL
@@ -584,18 +584,18 @@ enemigos:
             return new Constancia(this, fecha);
           }
 
-          // EmitirConstanciaUseCase: sin base, con su
-          // único colaborador
+          // EmitirConstanciaUseCase, sin clase base:
+          insc.vigenteDe(alumnoId); // falla si hay baja
           Alumno a = alumnos.buscar(alumnoId);
           return a.constanciaDeRegular(hoy);
-          // Cada caso de uso pide lo que usa, y cada
-          // operación de Alumno cuida su regla.
+          // La baja vive en Inscripcion (el osario); el
+          // egreso, en Alumno. Cada uno cuida la suya.
         hechizos:
           - id: a
             nombre: Dejar en la clase base solo noEgresado() y el AlumnoRepository
             efectividad: PARCIAL
             explicacion: >
-              Los tests pasan de 11 mocks a uno: avance real. Pero la regla sobre
+              La clase base pasa de 11 mocks a uno: avance real. Pero la regla sobre
               el alumno vive en una clase padre y no en el Alumno, y el caso de uso
               que no herede de ella la saltea sin enterarse.
           - id: b
@@ -611,15 +611,15 @@ enemigos:
             explicacion: >
               La herencia juntaba en un lugar lo que necesitaban todos, y con eso
               volvía el service grande. Ahora la regla viaja con el Alumno, como en
-              el osario, y cada caso de uso declara solo lo que usa: un
-              colaborador, un fake.
+              el osario, y cada caso de uso declara solo lo que usa: la constancia,
+              dos colaboradores en vez de once.
           - id: d
             nombre: Copiar noEgresado() en cada caso de uso y borrar la clase base
             efectividad: ERROR
             explicacion: >
               Cada caso de uso queda con lo suyo, pero la regla se multiplica:
-              cuando tampoco pueda pedir constancia el alumno con el pase ya
-              pedido, alguna de las copias se va a quedar atrás.
+              cuando cambie qué cuenta como egresado (el acta firmada en vez de la
+              fecha), alguna de las copias se va a quedar atrás.
 
       - id: c3-service-mil-cabezas-2
         contexto: >
@@ -910,7 +910,7 @@ enemigos:
           // de división: la importación ya no avisa.
         hechizos:
           - id: a
-            nombre: Dejar que guardar() solo guarde y avisar desde su propia intención
+            nombre: Dejar que guardar() solo guarde y que avise CambiarDeDivisionUseCase
             efectividad: CRITICO
             explicacion: >
               Avisar es parte de cambiar de división, no de guardar una fila:
