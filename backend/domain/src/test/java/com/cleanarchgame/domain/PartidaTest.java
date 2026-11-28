@@ -449,14 +449,29 @@ class PartidaTest {
 
     @Test
     void rehidratar_conserva_los_valores_guardados_sin_revalidarlos() {
-        Combate combate = Combate.rehidratar("boss-final", 6, 3, 1, List.of("a"), Camino.ESTRANGULAR,
-                EstadoCombate.EN_CURSO);
+        Combate combate = Combate.rehidratar("boss-final", 0, 3, 1, List.of("a"), Camino.ESTRANGULAR,
+                EstadoCombate.GANADO);
 
-        Partida partida = enElCalabozo(6, Set.of("m1", "m2"), combate, null, false);
+        Partida partida = enElCalabozo(6, Set.of("m1", "m2", "boss-final"), combate, Camino.ESTRANGULAR, true);
 
         assertThat(partida.calabozoActual()).isEqualTo(6);
         assertThat(partida.combate()).containsSame(combate);
         assertThat(partida.apodo()).isEqualTo("Ada");
         assertThat(partida.jugadorId()).isEqualTo(jugador);
+        assertThat(partida.enemigosVencidos()).containsExactlyInAnyOrder("m1", "m2", "boss-final");
+        assertThat(partida.caminoElegido()).contains(Camino.ESTRANGULAR);
+        assertThat(partida.terminada()).isTrue();
+    }
+
+    @Test
+    void una_partida_terminada_rehidratada_permite_repetir_al_boss_final() {
+        Combate ganado = Combate.rehidratar("boss-final", 0, 3, 1, List.of("a"), Camino.ESTRANGULAR,
+                EstadoCombate.GANADO);
+        Partida partida = enElCalabozo(6, Set.of("m1", "m2", "boss-final"), ganado, Camino.ESTRANGULAR, true);
+
+        partida.iniciarCombate(seis, "boss-final", IDENTIDAD);
+
+        assertThat(partida.combate().orElseThrow().estado()).isEqualTo(EstadoCombate.EN_CURSO);
+        assertThat(partida.combate().orElseThrow()).isNotSameAs(ganado);
     }
 }
