@@ -1,0 +1,113 @@
+package com.cleanarchgame.domain;
+
+import java.util.List;
+
+/** Combate por turnos contra un enemigo. Solo guarda el id del enemigo para poder persistirse. */
+public class Combate {
+
+    public static final int CORAZONES_INICIALES = 5;
+
+    private final String enemigoId;
+    private int vidaEnemigo;
+    private int corazones;
+    private int cursor;
+    private List<String> ordenHechizos;
+    private Camino camino;
+    private EstadoCombate estado;
+
+    private Combate(String enemigoId, int vidaEnemigo, int corazones, int cursor,
+            List<String> ordenHechizos, Camino camino, EstadoCombate estado) {
+        this.enemigoId = enemigoId;
+        this.vidaEnemigo = vidaEnemigo;
+        this.corazones = corazones;
+        this.cursor = cursor;
+        this.ordenHechizos = List.copyOf(ordenHechizos);
+        this.camino = camino;
+        this.estado = estado;
+    }
+
+    public static Combate iniciar(Enemigo enemigo, Barajador barajador) {
+        Validacion.requerido(enemigo, "El enemigo");
+        Validacion.requerido(barajador, "El barajador");
+        List<String> orden = barajador.barajar(idsDe(enemigo.situacionesDe(null).get(0)));
+        return new Combate(enemigo.id(), enemigo.tipo().vida(), CORAZONES_INICIALES, 0, orden, null,
+                EstadoCombate.EN_CURSO);
+    }
+
+    /** Reconstruye un combate guardado, sin revalidar su historia (para el adaptador de persistencia). */
+    public static Combate rehidratar(String enemigoId, int vidaEnemigo, int corazones, int cursor,
+            List<String> ordenHechizos, Camino camino, EstadoCombate estado) {
+        return new Combate(enemigoId, vidaEnemigo, corazones, cursor, ordenHechizos, camino, estado);
+    }
+
+    public ResultadoRonda lanzar(String hechizoId, Enemigo enemigo, Barajador barajador) {
+        if (estado != EstadoCombate.EN_CURSO) {
+            throw new ReglaVioladaException("El combate no está en curso: " + estado);
+        }
+        Situacion situacion = situacionActual(enemigo);
+        Hechizo hechizo = situacion.hechizo(hechizoId);
+        Efectividad efectividad = hechizo.efectividad();
+
+        if (efectividad == Efectividad.ERROR) {
+            corazones--;
+            if (corazones <= 0) {
+                estado = EstadoCombate.PERDIDO;
+            } else {
+                // Se baraja el orden actual: la misma situación, con los hechizos en otro orden.
+                ordenHechizos = List.copyOf(barajador.barajar(ordenHechizos));
+            }
+            return new ResultadoRonda(efectividad, hechizo.explicacion(), null, 0);
+        }
+
+        vidaEnemigo = Math.max(0, vidaEnemigo - efectividad.danio());
+        if (vidaEnemigo == 0) {
+            estado = EstadoCombate.GANADO;
+        } else {
+            cursor++;
+            ordenHechizos = List.copyOf(barajador.barajar(idsDe(situacionActual(enemigo))));
+        }
+        return new ResultadoRonda(efectividad, hechizo.explicacion(), situacion.codigoArreglado(),
+                efectividad.danio());
+    }
+
+    public Situacion situacionActual(Enemigo enemigo) {
+        if (!enemigo.id().equals(enemigoId)) {
+            throw new IllegalArgumentException(
+                    "El enemigo " + enemigo.id() + " no es el del combate (" + enemigoId + ")");
+        }
+        List<Situacion> situaciones = enemigo.situacionesDe(camino);
+        return situaciones.get(cursor % situaciones.size());
+    }
+
+    private static List<String> idsDe(Situacion situacion) {
+        return situacion.hechizos().stream().map(Hechizo::id).toList();
+    }
+
+    public String enemigoId() {
+        return enemigoId;
+    }
+
+    public int vidaEnemigo() {
+        return vidaEnemigo;
+    }
+
+    public int corazones() {
+        return corazones;
+    }
+
+    public int cursor() {
+        return cursor;
+    }
+
+    public List<String> ordenHechizos() {
+        return ordenHechizos;
+    }
+
+    public Camino camino() {
+        return camino;
+    }
+
+    public EstadoCombate estado() {
+        return estado;
+    }
+}
