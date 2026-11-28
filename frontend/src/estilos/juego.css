@@ -1,0 +1,197 @@
+/* Sala del calabozo y combate. Usa las variables de base.css. */
+
+.sobretitulo {
+  color: var(--color-texto-suave);
+  font-size: 0.875rem;
+}
+
+.subtitulo {
+  margin: 0;
+  font-family: var(--fuente-pixel);
+  font-size: 0.75rem;
+  font-weight: normal;
+  color: var(--color-acento);
+}
+
+/* Texto corrido: línea de ~65 caracteres para leer cómodo, aunque la pantalla sea más ancha. */
+.texto-largo {
+  max-width: 65ch;
+  line-height: 1.7;
+  overflow-wrap: break-word;
+}
+
+.sprite {
+  flex: none;
+  max-width: 100%;
+  height: auto;
+  image-rendering: pixelated;
+}
+
+/* Enemigos de la sala */
+.enemigos {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espacio-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.enemigo {
+  display: flex;
+  gap: var(--espacio-3);
+  align-items: flex-start;
+  padding: var(--espacio-3);
+  background: var(--color-superficie);
+  border: 2px solid var(--color-borde);
+}
+
+.enemigo--jefe {
+  border-color: var(--color-acento);
+  border-width: 3px;
+}
+
+.enemigo--vencido {
+  opacity: 0.55;
+}
+
+.enemigo__datos {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--espacio-2);
+  min-width: 0;
+}
+
+.enemigo__nombre {
+  margin: 0;
+  font-size: 0.875rem;
+  font-family: var(--fuente-pixel);
+  font-weight: normal;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.enemigo__concepto {
+  color: var(--color-texto-suave);
+}
+
+.insignia {
+  padding: 0 var(--espacio-2);
+  border: 2px solid var(--color-borde);
+  color: var(--color-texto-suave);
+  font-size: 0.8125rem;
+}
+
+.insignia--jefe {
+  border-color: var(--color-acento);
+  color: var(--color-acento);
+  font-family: var(--fuente-pixel);
+  font-size: 0.6875rem;
+}
+
+/* Combate */
+.combate__enemigo {
+  display: flex;
+  gap: var(--espacio-3);
+  align-items: center;
+}
+
+.combate__datos {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espacio-2);
+  min-width: 0;
+}
+
+.vida__barra {
+  height: 12px;
+  background: var(--color-superficie);
+  border: 2px solid var(--color-borde);
+}
+
+.vida__relleno {
+  height: 100%;
+  background: var(--color-error);
+}
+
+.vida__texto,
+.corazones {
+  font-size: 0.875rem;
+}
+
+.corazones__iconos {
+  color: var(--color-error);
+  letter-spacing: 0.1em;
+}
+
+/* Código: ~50 columnas caben en los 328px útiles de un celular de 360px. */
+.codigo {
+  margin: 0;
+  padding: var(--espacio-3);
+  border: 2px solid var(--color-borde);
+  font-size: 10.5px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.codigo code {
+  font-family: inherit;
+}
+
+@media (min-width: 480px) {
+  .codigo {
+    font-size: 13px;
+  }
+}
+
+.hechizos {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espacio-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Los nombres de hechizo son largos: botón de ancho completo y texto que se parte, sin recortar. */
+.boton--hechizo {
+  width: 100%;
+  text-align: left;
+  line-height: 1.6;
+  font-size: 0.75rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.resultado {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--espacio-3);
+}
+
+.resultado__titulo {
+  margin: 0;
+  font-family: var(--fuente-pixel);
+  font-size: 1rem;
+  font-weight: normal;
+  line-height: 1.5;
+}
+
+.resultado--critico .resultado__titulo {
+  color: var(--color-acento);
+}
+
+.resultado--error .resultado__titulo {
+  color: var(--color-error);
+}
+
+.resultado__consecuencia {
+  font-weight: bold;
+}
+
+.resultado .codigo {
+  align-self: stretch;
+}

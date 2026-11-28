@@ -1,0 +1,297 @@
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { Codigo } from '../componentes/Codigo'
+import { respuestaError, respuestaJson, simularFetch } from '../test/ayudas'
+import {
+  fabricaHechizos,
+  fabricaPartida,
+  fabricaRonda,
+  fabricaSituacion,
+  partidaEnCombate,
+} from '../test/fabricas'
+import { cuerpoDeLlamada, llamadas, montarApp } from '../test/montarApp'
+
+const NOMBRES = fabricaHechizos().map((h) => h.nombre)
+
+describe('PantallaCombate', () => {
+  let fetchMock: ReturnType<typeof simularFetch>
+
+  beforeEach(() => {
+    fetchMock = simularFetch()
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  async function conCombateEnCurso(parcial: Parameters<typeof partidaEnCombate>[0] = {}) {
+    const usuario = userEvent.setup()
+    montarApp(fetchMock, partidaEnCombate(parcial))
+    await screen.findByRole('heading', { level: 1, name: 'Slime de SQL' })
+    return usuario
+  }
+
+  async function lanzarPrimerHechizo(usuario: ReturnType<typeof userEvent.setup>, ronda = fabricaRonda()) {
+    fetchMock.mockResolvedValueOnce(respuestaJson(200, ronda))
+    await usuario.click(screen.getByRole('button', { name: NOMBRES[0] }))
+  }
+
+  it('si_hay_un_combate_en_curso_muestra_el_combate_y_no_la_sala', async () => {
+    await conCombateEnCurso()
+
+    expect(screen.getByRole('img', { name: 'Slime de SQL' })).toBeInTheDocument()
+    expect(screen.getByText('vida 4 de 4')).toBeInTheDocument()
+    expect(screen.getByText('Corazones: 5 de 5')).toBeInTheDocument()
+    expect(screen.getByText('Secretaría necesitaba la lista de alumnos de cada curso.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Enfrentar' })).not.toBeInTheDocument()
+    expect(screen.queryByText(/Calabozo 1 de 6/)).not.toBeInTheDocument()
+  })
+
+  it('los_corazones_se_muestran_como_iconos_y_como_texto', async () => {
+    await conCombateEnCurso({ corazones: 3 })
+
+    expect(screen.getByText('Corazones: 3 de 5')).toBeInTheDocument()
+    expect(document.querySelector('.corazones__iconos')).toHaveTextContent('♥ ♥ ♥ ♡ ♡')
+    expect(document.querySelector('.corazones__iconos')).toHaveAttribute('aria-hidden', 'true')
+  })
+
+  it('muestra_el_codigo_dentro_de_pre_y_code', async () => {
+    await conCombateEnCurso()
+
+    const code = document.querySelector('pre > code')!
+    expect(code).toHaveTextContent('public List<Map<String, Object>> alumnos(Long id) {')
+    expect(code).toHaveTextContent('return jdbc.queryForList("SELECT 1", id);')
+  })
+
+  it('muestra_un_boton_por_hechizo_en_el_orden_recibido', async () => {
+    await conCombateEnCurso()
+
+    const botones = within(screen.getByRole('list', { name: 'Hechizos' })).getAllByRole('button')
+    expect(botones.map((b) => b.textContent)).toEqual(NOMBRES)
+  })
+
+  it('al_aparecer_una_situacion_el_foco_va_al_primer_hechizo', async () => {
+    await conCombateEnCurso()
+
+    expect(screen.getByRole('button', { name: NOMBRES[0] })).toHaveFocus()
+  })
+
+  it('tras_lanzar_muestra_el_resultado_y_oculta_los_hechizos_hasta_continuar', async () => {
+    const siguiente = partidaEnCombate({ vidaEnemigo: 2, situacion: fabricaSituacion({ contexto: 'Segunda situación' }) })
+    const usuario = await conCombateEnCurso()
+
+    await lanzarPrimerHechizo(usuario, fabricaRonda({ partida: siguiente }))
+
+    expect(await screen.findByRole('heading', { name: '¡Golpe crítico!' })).toBeInTheDocument()
+    expect(screen.getByText('El controller ya no sabe que existe una tabla.')).toBeInTheDocument()
+    expect(screen.queryByRole('list', { name: 'Hechizos' })).not.toBeInTheDocument()
+    expect(screen.queryByText('Segunda situación')).not.toBeInTheDocument()
+    expect(cuerpoDeLlamada(fetchMock, 1)).toEqual({ hechizoId: 'c' })
+    expect(llamadas(fetchMock)[1]).toBe('POST /api/combates/actual/hechizos')
+
+    await usuario.click(screen.getByRole('button', { name: 'Continuar' }))
+
+    expect(screen.getByText('Segunda situación')).toBeInTheDocument()
+    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(NOMBRES)
+    expect(screen.queryByRole('heading', { name: '¡Golpe crítico!' })).not.toBeInTheDocument()
+  })
+
+  it('el_foco_pasa_al_titulo_del_resultado_y_luego_al_primer_hechizo', async () => {
+    const usuario = await conCombateEnCurso()
+
+    await lanzarPrimerHechizo(usuario)
+
+    expect(await screen.findByRole('heading', { name: '¡Golpe crítico!' })).toHaveFocus()
+
+    await usuario.click(screen.getByRole('button', { name: 'Continuar' }))
+
+    expect(screen.getByRole('button', { name: NOMBRES[0] })).toHaveFocus()
+  })
+
+  it('la_vida_y_los_corazones_se_actualizan_al_mostrar_el_resultado', async () => {
+    const usuario = await conCombateEnCurso()
+
+    await lanzarPrimerHechizo(usuario, fabricaRonda({ partida: partidaEnCombate({ vidaEnemigo: 2, corazones: 4 }) }))
+
+    await screen.findByRole('heading', { name: '¡Golpe crítico!' })
+    expect(screen.getByText('vida 2 de 4')).toBeInTheDocument()
+    expect(screen.getByText('Corazones: 4 de 5')).toBeInTheDocument()
+  })
+
+  it('el_dano_mostrado_es_el_de_VistaRonda_no_el_nominal_de_la_efectividad', async () => {
+    const usuario = await conCombateEnCurso()
+
+    await lanzarPrimerHechizo(usuario, fabricaRonda({ efectividad: 'CRITICO', danio: 1 }))
+
+    expect(await screen.findByText('−1 de vida')).toBeInTheDocument()
+    expect(screen.queryByText('−2 de vida')).not.toBeInTheDocument()
+  })
+
+  it('un_golpe_parcial_se_titula_y_muestra_su_dano', async () => {
+    const usuario = await conCombateEnCurso()
+
+    await lanzarPrimerHechizo(usuario, fabricaRonda({ efectividad: 'PARCIAL', danio: 1, codigoArreglado: 'parcial();' }))
+
+    expect(await screen.findByRole('heading', { name: 'Golpe parcial' })).toBeInTheDocument()
+    expect(screen.getByText('−1 de vida')).toBeInTheDocument()
+  })
+
+  it('un_critico_con_codigo_arreglado_lo_muestra_bajo_Asi_queda', async () => {
+    const usuario = await conCombateEnCurso()
+
+    await lanzarPrimerHechizo(usuario, fabricaRonda({ codigoArreglado: 'return listarAlumnos.ejecutar(id);' }))
+
+    expect(await screen.findByRole('heading', { name: 'Así queda' })).toBeInTheDocument()
+    expect(document.querySelector('pre > code')).toHaveTextContent('return listarAlumnos.ejecutar(id);')
+    expect(screen.queryByText(/queryForList/)).not.toBeInTheDocument()
+  })
+
+  it('un_error_pierde_un_corazon_y_no_muestra_Asi_queda', async () => {
+    const usuario = await conCombateEnCurso()
+    const ronda = fabricaRonda({
+      efectividad: 'ERROR',
+      danio: 0,
+      codigoArreglado: null,
+      explicacion: 'Mejoraste algo, pero el framework quedó adentro.',
+      partida: partidaEnCombate({ corazones: 4 }),
+    })
+
+    await lanzarPrimerHechizo(usuario, ronda)
+
+    expect(await screen.findByRole('heading', { name: '¡Fallaste!' })).toBeInTheDocument()
+    expect(screen.getByText('Perdiste un corazón')).toBeInTheDocument()
+    expect(screen.getByText('Mejoraste algo, pero el framework quedó adentro.')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Así queda' })).not.toBeInTheDocument()
+    expect(screen.queryByText(/de vida$/)).not.toBeInTheDocument()
+    expect(screen.getByText('Corazones: 4 de 5')).toBeInTheDocument()
+  })
+
+  it('los_botones_se_deshabilitan_mientras_se_envia', async () => {
+    const usuario = await conCombateEnCurso()
+    fetchMock.mockReturnValueOnce(new Promise<Response>(() => {}))
+
+    await usuario.click(screen.getByRole('button', { name: NOMBRES[0] }))
+
+    for (const nombre of NOMBRES) {
+      expect(screen.getByRole('button', { name: nombre })).toBeDisabled()
+    }
+    await usuario.click(screen.getByRole('button', { name: NOMBRES[1] }))
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('error_409_muestra_el_mensaje_y_recarga_la_partida', async () => {
+    const usuario = await conCombateEnCurso()
+    fetchMock.mockResolvedValueOnce(respuestaError(409, 'regla_violada', 'Ese hechizo no está en esta situación'))
+    fetchMock.mockResolvedValueOnce(respuestaJson(200, partidaEnCombate({ situacion: fabricaSituacion({ contexto: 'Situación recargada' }) })))
+
+    await usuario.click(screen.getByRole('button', { name: NOMBRES[0] }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Ese hechizo no está en esta situación')
+    expect(llamadas(fetchMock)).toEqual(['GET /api/partida', 'POST /api/combates/actual/hechizos', 'GET /api/partida'])
+    expect(screen.getByText('Situación recargada')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: NOMBRES[0] })).toBeEnabled()
+  })
+
+  it('el_error_desaparece_con_la_siguiente_accion_exitosa', async () => {
+    const usuario = await conCombateEnCurso()
+    fetchMock.mockResolvedValueOnce(respuestaError(409, 'conflicto', 'La partida cambió'))
+    fetchMock.mockResolvedValueOnce(respuestaJson(200, partidaEnCombate()))
+    await usuario.click(screen.getByRole('button', { name: NOMBRES[0] }))
+    await screen.findByRole('alert')
+
+    await lanzarPrimerHechizo(usuario)
+
+    expect(await screen.findByRole('heading', { name: '¡Golpe crítico!' })).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('al_ganar_el_ultimo_golpe_se_muestra_primero_el_resultado_y_recien_al_continuar_el_final', async () => {
+    const usuario = await conCombateEnCurso()
+    const ganado = partidaEnCombate({ vidaEnemigo: 0, estado: 'GANADO', situacion: null })
+
+    await lanzarPrimerHechizo(usuario, fabricaRonda({ partida: ganado }))
+
+    expect(await screen.findByRole('heading', { name: '¡Golpe crítico!' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Volver a la sala' })).not.toBeInTheDocument()
+    expect(screen.getByText('vida 0 de 4')).toBeInTheDocument()
+
+    await usuario.click(screen.getByRole('button', { name: 'Continuar' }))
+
+    expect(screen.getByRole('heading', { name: '¡Enemigo derrotado!' })).toHaveFocus()
+    expect(screen.getByRole('button', { name: 'Volver a la sala' })).toBeInTheDocument()
+  })
+
+  it('ganado_ofrece_volver_a_la_sala_y_la_sala_se_muestra_sin_llamar_al_servidor', async () => {
+    const usuario = userEvent.setup()
+    montarApp(fetchMock, partidaEnCombate({ estado: 'GANADO', vidaEnemigo: 0, situacion: null }))
+
+    await usuario.click(await screen.findByRole('button', { name: 'Volver a la sala' }))
+
+    expect(screen.getByRole('heading', { level: 1, name: 'La Cripta del Controller' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Volver a la sala' })).not.toBeInTheDocument()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('perdido_ofrece_reintentar', async () => {
+    const usuario = userEvent.setup()
+    montarApp(fetchMock, partidaEnCombate({ estado: 'PERDIDO', corazones: 0, situacion: null }))
+    expect(await screen.findByRole('heading', { name: 'Te quedaste sin corazones' })).toHaveFocus()
+    expect(screen.queryByRole('button', { name: 'Volver a la sala' })).not.toBeInTheDocument()
+    fetchMock.mockResolvedValueOnce(respuestaJson(200, partidaEnCombate()))
+
+    await usuario.click(screen.getByRole('button', { name: 'Reintentar' }))
+
+    expect(await screen.findByRole('button', { name: NOMBRES[0] })).toBeInTheDocument()
+    expect(llamadas(fetchMock)).toEqual(['GET /api/partida', 'POST /api/combates'])
+    expect(cuerpoDeLlamada(fetchMock, 1)).toEqual({ enemigoId: 'c1-slime-sql' })
+    expect(screen.getByText('Corazones: 5 de 5')).toBeInTheDocument()
+  })
+
+  it('perder_el_ultimo_corazon_muestra_el_resultado_y_despues_reintentar', async () => {
+    const usuario = await conCombateEnCurso({ corazones: 1 })
+    const perdido = partidaEnCombate({ estado: 'PERDIDO', corazones: 0, situacion: null })
+
+    await lanzarPrimerHechizo(usuario, fabricaRonda({ efectividad: 'ERROR', danio: 0, codigoArreglado: null, partida: perdido }))
+
+    expect(await screen.findByRole('heading', { name: '¡Fallaste!' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Reintentar' })).not.toBeInTheDocument()
+
+    await usuario.click(screen.getByRole('button', { name: 'Continuar' }))
+
+    expect(screen.getByRole('button', { name: 'Reintentar' })).toBeInTheDocument()
+  })
+
+  it('esperando_camino_muestra_el_marcador_pendiente', async () => {
+    montarApp(fetchMock, partidaEnCombate({ estado: 'ESPERANDO_CAMINO', situacion: null }))
+
+    expect(await screen.findByRole('heading', { name: 'Pantalla pendiente' })).toBeInTheDocument()
+    expect(screen.getByText(/elección de camino/)).toBeInTheDocument()
+  })
+
+  it('una_partida_terminada_muestra_el_marcador_pendiente', async () => {
+    montarApp(fetchMock, fabricaPartida({ terminada: true, repoUrl: 'https://example.com/repo' }))
+
+    expect(await screen.findByRole('heading', { name: 'Pantalla pendiente' })).toBeInTheDocument()
+    expect(screen.getByText(/fin del juego/)).toBeInTheDocument()
+  })
+})
+
+describe('Codigo', () => {
+  it('resalta_la_sintaxis_de_Java_y_parte_las_lineas_largas', () => {
+    const { container } = render(<Codigo fuente={'@Override\npublic String nombre() { return "x"; }\n'} />)
+
+    const pre = container.querySelector('pre')!
+    expect(pre).toHaveStyle({ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' })
+    expect(pre.querySelector('code')).toBeInTheDocument()
+    expect(screen.getByText('public')).toHaveStyle({ color: '#ff9ecb' })
+    expect(screen.getByText('"x"')).toHaveStyle({ color: '#9be37f' })
+    expect(screen.getByText('@Override')).toHaveStyle({ color: '#ffb36b' })
+  })
+
+  it('no_agrega_una_linea_vacia_por_el_salto_final', () => {
+    const { container } = render(<Codigo fuente={'a();\nb();\n'} />)
+
+    expect(container.querySelectorAll('code > div')).toHaveLength(2)
+  })
+})

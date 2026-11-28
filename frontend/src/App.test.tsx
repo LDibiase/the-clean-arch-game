@@ -61,7 +61,7 @@ describe('App', () => {
 
     expect(await screen.findByRole('heading', { level: 1, name: /La Cripta del Controller/ })).toBeInTheDocument()
     expect(screen.getByText(/Ana/)).toBeInTheDocument()
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Calabozo 1')
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('La Cripta del Controller')
     const [url, init] = fetchMock.mock.calls[1]
     expect(String(url)).toMatch(/\/api\/jugadores$/)
     expect(init?.method).toBe('POST')
@@ -97,7 +97,7 @@ describe('App', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2) // GET inicial + un solo POST
 
     terminar(respuestaJson(200, partidaDeEjemplo('Ana')))
-    expect(await screen.findByRole('heading', { level: 1, name: /Calabozo 1/ })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: /La Cripta del Controller/ })).toBeInTheDocument()
   })
 
   it('datos_invalidos_muestra_el_mensaje_del_servidor_junto_al_campo', async () => {
@@ -126,7 +126,7 @@ describe('App', () => {
     expect(screen.queryByLabelText('Tu apodo')).not.toBeInTheDocument()
     await usuario.click(screen.getByRole('button', { name: 'Reintentar' }))
 
-    expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent('Calabozo 1')
+    expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent('La Cripta del Controller')
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(fetchMock).toHaveBeenCalledTimes(2)
   })
@@ -143,6 +143,34 @@ describe('App', () => {
     expect(await screen.findByLabelText('Tu apodo')).toBeInTheDocument()
     await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
     expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('un_404_sin_cuerpo_de_error_del_servidor_muestra_el_error_y_no_el_titulo', async () => {
+    fetchMock.mockResolvedValueOnce(new Response('<html>Not Found</html>', { status: 404 }))
+
+    render(<App />)
+
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Reintentar' })).toBeInTheDocument()
+    expect(screen.queryByLabelText('Tu apodo')).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'The Clean Arch Game' })).not.toBeInTheDocument()
+  })
+
+  it('sin_conexion_el_titulo_de_error_es_Sin_conexion', async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+
+    render(<App />)
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Sin conexión' })).toBeInTheDocument()
+  })
+
+  it('un_500_no_dice_que_no_hay_conexion', async () => {
+    fetchMock.mockResolvedValueOnce(respuestaError(500, 'error_interno', 'Error interno del servidor'))
+
+    render(<App />)
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Algo salió mal' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Sin conexión' })).not.toBeInTheDocument()
   })
 
   it('cada pantalla tiene un solo h1', async () => {

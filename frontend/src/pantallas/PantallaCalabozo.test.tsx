@@ -1,0 +1,216 @@
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { respuestaError, respuestaJson, simularFetch } from '../test/ayudas'
+import { enemigosDelCalabozo1, fabricaCalabozo, fabricaEnemigo, fabricaPartida, partidaEnCombate } from '../test/fabricas'
+import { cuerpoDeLlamada, llamadas, montarApp } from '../test/montarApp'
+import { Sprite } from '../sprites/Sprite'
+import { sprites } from '../sprites/definiciones'
+
+describe('PantallaCalabozo', () => {
+  let fetchMock: ReturnType<typeof simularFetch>
+
+  beforeEach(() => {
+    fetchMock = simularFetch()
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  function elemento(nombre: string): HTMLElement {
+    return screen.getByRole('heading', { name: nombre }).closest('li')!
+  }
+
+  it('muestra_el_numero_del_calabozo_su_nombre_y_su_introduccion', async () => {
+    montarApp(fetchMock, fabricaPartida({ calabozo: fabricaCalabozo({ numero: 2, total: 6, introduccion: 'Una introducción larga.' }) }))
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'La Cripta del Controller' })).toBeInTheDocument()
+    expect(screen.getByText(/Calabozo 2 de 6/)).toBeInTheDocument()
+    expect(screen.getByText('Una introducción larga.')).toBeInTheDocument()
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+  })
+
+  it('lista_los_enemigos_en_orden_con_su_concepto', async () => {
+    montarApp(fetchMock, fabricaPartida())
+
+    await screen.findByRole('heading', { level: 1 })
+
+    const items = screen.getAllByRole('listitem')
+    expect(items.map((i) => within(i).getByRole('heading').textContent)).toEqual([
+      'Slime de SQL',
+      'Duende de Validaciones',
+      'Controller Obeso',
+    ])
+    expect(within(items[0]).getByText('El acceso a datos no va en el controller')).toBeInTheDocument()
+  })
+
+  it('solo_el_enemigo_disponible_es_clickeable', async () => {
+    const enemigos = [
+      fabricaEnemigo({ vencido: true }),
+      fabricaEnemigo({ id: 'c1-duende-validaciones', nombre: 'Duende de Validaciones', disponible: true }),
+      fabricaEnemigo({ id: 'c1-controller-obeso', nombre: 'Controller Obeso', tipo: 'BOSS' }),
+    ]
+    const usuario = userEvent.setup()
+    montarApp(fetchMock, fabricaPartida({ calabozo: fabricaCalabozo({ enemigos }) }))
+    await screen.findByRole('heading', { level: 1 })
+
+    const botones = screen.getAllByRole('button')
+    expect(botones).toHaveLength(1)
+    expect(within(elemento('Duende de Validaciones')).getByRole('button', { name: 'Enfrentar' })).toBeEnabled()
+    expect(within(elemento('Slime de SQL')).queryByRole('button')).not.toBeInTheDocument()
+    expect(within(elemento('Controller Obeso')).queryByRole('button')).not.toBeInTheDocument()
+
+    fetchMock.mockResolvedValueOnce(respuestaJson(200, partidaEnCombate({ enemigoId: 'c1-duende-validaciones' })))
+    await usuario.click(botones[0])
+
+    expect(llamadas(fetchMock)).toEqual(['GET /api/partida', 'POST /api/combates'])
+    expect(cuerpoDeLlamada(fetchMock, 1)).toEqual({ enemigoId: 'c1-duende-validaciones' })
+  })
+
+  it('los_enemigos_vencidos_y_bloqueados_tienen_una_etiqueta_de_texto', async () => {
+    const enemigos = enemigosDelCalabozo1()
+    enemigos[0] = { ...enemigos[0], vencido: true, disponible: false }
+    enemigos[1] = { ...enemigos[1], disponible: true }
+    montarApp(fetchMock, fabricaPartida({ calabozo: fabricaCalabozo({ enemigos }) }))
+    await screen.findByRole('heading', { level: 1 })
+
+    expect(within(elemento('Slime de SQL')).getByText('Vencido')).toBeInTheDocument()
+    expect(elemento('Slime de SQL')).toHaveClass('enemigo--vencido')
+    expect(within(elemento('Controller Obeso')).getByText('Bloqueado')).toBeInTheDocument()
+    expect(within(elemento('Duende de Validaciones')).queryByText('Bloqueado')).not.toBeInTheDocument()
+    expect(within(elemento('Duende de Validaciones')).queryByText('Vencido')).not.toBeInTheDocument()
+  })
+
+  it('el_jefe_se_distingue_con_la_etiqueta_Jefe', async () => {
+    montarApp(fetchMock, fabricaPartida())
+    await screen.findByRole('heading', { level: 1 })
+
+    expect(within(elemento('Controller Obeso')).getByText('Jefe')).toBeInTheDocument()
+    expect(within(elemento('Slime de SQL')).queryByText('Jefe')).not.toBeInTheDocument()
+    expect(screen.getAllByText('Jefe')).toHaveLength(1)
+  })
+
+  it('bajar_solo_aparece_si_puedeBajar', async () => {
+    const usuario = userEvent.setup()
+    const { unmount } = montarApp(fetchMock, fabricaPartida({ puedeBajar: false }))
+    await screen.findByRole('heading', { level: 1 })
+    expect(screen.queryByRole('button', { name: 'Bajar al siguiente calabozo' })).not.toBeInTheDocument()
+    unmount()
+
+    montarApp(fetchMock, fabricaPartida({ puedeBajar: true }))
+    const boton = await screen.findByRole('button', { name: 'Bajar al siguiente calabozo' })
+    fetchMock.mockResolvedValueOnce(respuestaJson(200, fabricaPartida({ calabozo: fabricaCalabozo({ numero: 2 }) })))
+    await usuario.click(boton)
+
+    expect(await screen.findByText(/Calabozo 2 de 6/)).toBeInTheDocument()
+    expect(llamadas(fetchMock).at(-1)).toBe('POST /api/partida/bajar')
+  })
+
+  it('los_botones_se_deshabilitan_mientras_se_envia', async () => {
+    const usuario = userEvent.setup()
+    montarApp(fetchMock, fabricaPartida({ puedeBajar: true }))
+    const enfrentar = await screen.findByRole('button', { name: 'Enfrentar' })
+    fetchMock.mockReturnValueOnce(new Promise<Response>(() => {}))
+
+    await usuario.click(enfrentar)
+
+    expect(screen.getByRole('button', { name: 'Enfrentar' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Bajar al siguiente calabozo' })).toBeDisabled()
+    await usuario.click(screen.getByRole('button', { name: 'Enfrentar' }))
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('error_409_muestra_el_mensaje_y_recarga_la_partida', async () => {
+    const usuario = userEvent.setup()
+    montarApp(fetchMock, fabricaPartida())
+    const enfrentar = await screen.findByRole('button', { name: 'Enfrentar' })
+    fetchMock.mockResolvedValueOnce(respuestaError(409, 'regla_violada', 'Ese enemigo todavía no está disponible'))
+    fetchMock.mockResolvedValueOnce(respuestaJson(200, fabricaPartida({ puedeBajar: true })))
+
+    await usuario.click(enfrentar)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Ese enemigo todavía no está disponible')
+    expect(llamadas(fetchMock)).toEqual(['GET /api/partida', 'POST /api/combates', 'GET /api/partida'])
+    expect(screen.getByRole('button', { name: 'Bajar al siguiente calabozo' })).toBeInTheDocument()
+  })
+
+  it('el_error_desaparece_con_la_siguiente_accion_exitosa', async () => {
+    const usuario = userEvent.setup()
+    montarApp(fetchMock, fabricaPartida())
+    fetchMock.mockResolvedValueOnce(respuestaError(409, 'conflicto', 'La partida cambió'))
+    fetchMock.mockResolvedValueOnce(respuestaJson(200, fabricaPartida()))
+    await usuario.click(await screen.findByRole('button', { name: 'Enfrentar' }))
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+
+    fetchMock.mockResolvedValueOnce(respuestaJson(200, partidaEnCombate()))
+    await usuario.click(screen.getByRole('button', { name: 'Enfrentar' }))
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Slime de SQL' })).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('un_enemigo_sin_sprite_se_dibuja_igual', async () => {
+    const enemigos = [fabricaEnemigo({ id: 'c9-sin-dibujo', nombre: 'Sin Dibujo', disponible: true })]
+    montarApp(fetchMock, fabricaPartida({ calabozo: fabricaCalabozo({ enemigos }) }))
+
+    await screen.findByRole('heading', { name: 'Sin Dibujo' })
+
+    expect(elemento('Sin Dibujo').querySelector('svg')).toHaveAttribute('data-sprite', 'desconocido')
+  })
+})
+
+describe('Sprite', () => {
+  function pixelesNoTransparentes(id: string): number {
+    return sprites[id].filas.join('').split('').filter((c) => c !== '.').length
+  }
+
+  it('dibuja_un_rect_por_pixel_no_transparente_con_bordes_nitidos_y_escala', () => {
+    const { container } = render(<Sprite id="c1-slime-sql" escala={5} />)
+
+    const svg = container.querySelector('svg')!
+    expect(svg).toHaveAttribute('shape-rendering', 'crispEdges')
+    expect(svg.querySelectorAll('rect')).toHaveLength(pixelesNoTransparentes('c1-slime-sql'))
+    expect(svg).toHaveAttribute('width', '80')
+    expect(svg).toHaveAttribute('height', '80')
+    expect(svg).toHaveAttribute('viewBox', '0 0 16 16')
+  })
+
+  it('sprite_desconocido_no_rompe', () => {
+    const { container } = render(<Sprite id="no-existe" />)
+
+    expect(container.querySelector('svg')).toHaveAttribute('data-sprite', 'desconocido')
+    expect(container.querySelectorAll('rect')).toHaveLength(pixelesNoTransparentes('desconocido'))
+  })
+
+  it('un_id_heredado_de_Object_tambien_cae_en_desconocido', () => {
+    const { container } = render(<Sprite id="constructor" />)
+
+    expect(container.querySelector('svg')).toHaveAttribute('data-sprite', 'desconocido')
+  })
+
+  it('con_etiqueta_es_una_imagen_y_sin_ella_es_decorativo', () => {
+    const { rerender } = render(<Sprite id="heroe" etiqueta="Tu personaje" />)
+    expect(screen.getByRole('img', { name: 'Tu personaje' })).toBeInTheDocument()
+
+    rerender(<Sprite id="heroe" />)
+    expect(screen.queryByRole('img')).not.toBeInTheDocument()
+    expect(document.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
+  })
+
+  it.each(Object.keys(sprites))('la_definicion_%s_es_rectangular_y_usa_solo_colores_de_su_paleta', (id) => {
+    const { paleta, filas } = sprites[id]
+
+    expect(new Set(filas.map((f) => f.length)).size).toBe(1)
+    for (const caracter of filas.join('')) {
+      expect(caracter === '.' || caracter in paleta).toBe(true)
+    }
+  })
+
+  it('estan_las_definiciones_del_calabozo_1_el_heroe_y_el_de_reserva', () => {
+    expect(Object.keys(sprites)).toEqual(
+      expect.arrayContaining(['heroe', 'desconocido', 'c1-slime-sql', 'c1-duende-validaciones', 'c1-controller-obeso']),
+    )
+    expect(sprites['c1-controller-obeso'].filas).toHaveLength(24)
+  })
+})

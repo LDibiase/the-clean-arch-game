@@ -71,8 +71,9 @@ export function usePartida(): EstadoPartida {
       try {
         setPartida(await cliente.verPartida())
       } catch (e) {
-        // Un jugador sin registrar no tiene partida: es el estado inicial normal.
-        if (e instanceof ErrorDeApi && e.status === 404) {
+        // Un jugador sin registrar no tiene partida: es el estado inicial normal. Un 404 sin el
+        // cuerpo de error del servidor (por ejemplo, una URL de API mal configurada) no lo es.
+        if (e instanceof ErrorDeApi && e.status === 404 && e.codigo === 'no_encontrado') {
           setPartida(null)
         } else {
           throw e

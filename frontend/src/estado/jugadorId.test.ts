@@ -54,6 +54,36 @@ describe('obtenerJugadorId', () => {
     expect(segundo).toBe(primero)
   })
 
+  describe('sin crypto.randomUUID (contexto no seguro, por ejemplo http por la red local)', () => {
+    const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+
+    beforeEach(() => {
+      vi.stubGlobal('crypto', { getRandomValues: crypto.getRandomValues.bind(crypto) })
+    })
+
+    afterEach(() => {
+      vi.unstubAllGlobals()
+    })
+
+    it('arma un UUID v4 canonico con getRandomValues', () => {
+      const id = obtenerJugadorId()
+
+      expect(id).toMatch(UUID_V4)
+      expect(localStorage.getItem('cag.jugadorId')).toBe(id)
+    })
+
+    it('genera ids distintos y mantiene los bits de version y variante', () => {
+      const ids = new Set<string>()
+      for (let i = 0; i < 50; i++) {
+        olvidarJugador()
+        const id = obtenerJugadorId()
+        expect(id).toMatch(UUID_V4)
+        ids.add(id)
+      }
+      expect(ids.size).toBe(50)
+    })
+  })
+
   it('olvidarJugador borra el id guardado', () => {
     const id = obtenerJugadorId()
 

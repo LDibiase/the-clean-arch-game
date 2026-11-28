@@ -44,6 +44,16 @@ describe('usePartida', () => {
     expect(result.current.error).toBeNull()
   })
 
+  it('un 404 sin el cuerpo de error del servidor al cargar es un error, no un jugador sin partida', async () => {
+    fetchMock.mockResolvedValueOnce(new Response('<html>Not Found</html>', { status: 404 }))
+
+    const { result } = renderHook(() => usePartida())
+
+    await waitFor(() => expect(result.current.listo).toBe(true))
+    expect(result.current.error).toMatchObject({ status: 404, codigo: 'respuesta_invalida' })
+    expect(result.current.partida).toBeNull()
+  })
+
   it('un fallo de red al cargar expone el error y reintentar vuelve a pedir la partida', async () => {
     fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
     fetchMock.mockResolvedValueOnce(respuestaJson(200, partidaDeEjemplo('Ana')))

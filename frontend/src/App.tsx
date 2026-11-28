@@ -1,35 +1,86 @@
-import type { ReactNode } from 'react'
-import type { VistaPartida } from './api/tipos'
+import { useState, type ReactNode } from 'react'
+import type { VistaCombate, VistaPartida, VistaRonda } from './api/tipos'
 import { ErrorDeConexion } from './componentes/ErrorDeConexion'
+import { PantallaPendiente } from './componentes/PantallaPendiente'
+import { PantallaCalabozo } from './pantallas/PantallaCalabozo'
+import { PantallaCombate } from './pantallas/PantallaCombate'
 import { PantallaTitulo } from './pantallas/PantallaTitulo'
 import { usePartida, type EstadoPartida } from './estado/usePartida'
 
-// Sin respuesta del servidor (status 0) o un fallo suyo (5xx): no hay nada que mostrar salvo reintentar.
+// Sin respuesta del servidor (status 0), un fallo suyo (5xx) o una ruta que no existe (404, por
+// ejemplo una URL de API mal configurada): no hay nada que mostrar salvo reintentar.
 function esErrorDeConexion(error: EstadoPartida['error']): boolean {
-  return error !== null && (error.status === 0 || error.status >= 500)
+  return error !== null && (error.status === 0 || error.status >= 500 || error.status === 404)
 }
 
-// Provisoria: las tareas siguientes la reemplazan por la sala del calabozo y el combate.
-function PartidaProvisoria({ partida, error }: { partida: VistaPartida; error: string | null }) {
+/**
+ * Elige la pantalla de una partida ya registrada. Una rama por estado:
+ * - ronda pendiente de cerrar: el combate (muestra el resultado, aunque ya haya terminado)
+ * - partida terminada / combate ESPERANDO_CAMINO: pendientes de implementar
+ * - combate EN_CURSO o PERDIDO, o GANADO sin descartar: el combate
+ * - cualquier otro caso: la sala del calabozo
+ */
+function pantallaDePartida(
+  partida: VistaPartida,
+  { ultimaRonda, cargando, error, acciones }: EstadoPartida,
+  victoriaDescartada: boolean,
+  descartarVictoria: () => void,
+): ReactNode {
+  const mensajeDeError = error?.mensaje ?? null
+  const combate = partida.combate
+
+  const pantallaCombate = (c: VistaCombate, ronda: VistaRonda | null) => (
+    <PantallaCombate
+      partida={partida}
+      combate={c}
+      ronda={ronda}
+      enviando={cargando}
+      error={mensajeDeError}
+      onLanzar={(hechizoId) => void acciones.lanzarHechizo(hechizoId)}
+      onContinuar={acciones.cerrarRonda}
+      onReintentar={(enemigoId) => void acciones.iniciarCombate(enemigoId)}
+      onVolver={descartarVictoria}
+    />
+  )
+
+  if (combate !== null && ultimaRonda !== null) {
+    return pantallaCombate(combate, ultimaRonda)
+  }
+  if (partida.terminada) {
+    return <PantallaPendiente nombre="fin del juego" error={mensajeDeError} />
+  }
+  if (combate?.estado === 'ESPERANDO_CAMINO') {
+    return <PantallaPendiente nombre="elección de camino" error={mensajeDeError} />
+  }
+  if (combate !== null && !(combate.estado === 'GANADO' && victoriaDescartada)) {
+    return pantallaCombate(combate, null)
+  }
   return (
-    <main className="pantalla">
-      <h1 className="titulo-pantalla">
-        Calabozo {partida.calabozo.numero}: {partida.calabozo.nombre}
-      </h1>
-      <p>Aprendiz: {partida.apodo}</p>
-      {error && (
-        <p role="alert" className="mensaje-error">
-          {error}
-        </p>
-      )}
-    </main>
+    <PantallaCalabozo
+      partida={partida}
+      enviando={cargando}
+      error={mensajeDeError}
+      onEnfrentar={(enemigoId) => void acciones.iniciarCombate(enemigoId)}
+      onBajar={() => void acciones.bajar()}
+    />
   )
 }
 
 // Único lugar donde se decide qué pantalla se dibuja.
-function elegirPantalla({ partida, cargando, listo, error, acciones }: EstadoPartida): ReactNode {
+function elegirPantalla(
+  estado: EstadoPartida,
+  victoriaDescartada: boolean,
+  descartarVictoria: () => void,
+): ReactNode {
+  const { partida, cargando, listo, error, acciones } = estado
   if (esErrorDeConexion(error)) {
-    return <ErrorDeConexion mensaje={error!.mensaje} onReintentar={() => void acciones.reintentar()} />
+    return (
+      <ErrorDeConexion
+        mensaje={error!.mensaje}
+        sinConexion={error!.status === 0}
+        onReintentar={() => void acciones.reintentar()}
+      />
+    )
   }
   if (!listo) {
     return (
@@ -47,9 +98,16 @@ function elegirPantalla({ partida, cargando, listo, error, acciones }: EstadoPar
       />
     )
   }
-  return <PartidaProvisoria partida={partida} error={error?.mensaje ?? null} />
+  return pantallaDePartida(partida, estado, victoriaDescartada, descartarVictoria)
 }
 
 export default function App() {
-  return elegirPantalla(usePartida())
+  const estado = usePartida()
+  // "Volver a la sala" tras ganar es solo estado de la interfaz: el servidor conserva el combate
+  // terminado hasta que empieza otro. Se recuerda a qué enemigo corresponde la victoria descartada.
+  const [victoriaDescartadaDe, setVictoriaDescartadaDe] = useState<string | null>(null)
+  const combate = estado.partida?.combate ?? null
+  const victoriaDescartada = combate !== null && combate.enemigoId === victoriaDescartadaDe
+
+  return elegirPantalla(estado, victoriaDescartada, () => setVictoriaDescartadaDe(combate?.enemigoId ?? null))
 }
