@@ -47,12 +47,13 @@ enemigos:
           // Y el SQL vive en el repository, solo ahí.
         hechizos:
           - id: a
-            nombre: Mover la consulta a un AlumnoService con su JdbcTemplate
+            nombre: Mover la consulta a un caso de uso con su JdbcTemplate
             efectividad: ERROR
             explicacion: >
-              Cambió de clase, no de responsabilidad: ahora la capa de negocio
-              decide y además habla SQL. La consulta tiene que vivir en un
-              repository.
+              Ganancia real: el controller ya no habla con la base. Pero el SQL
+              y JdbcTemplate se mudaron al caso de uso, y este juego cuenta un
+              framework adentro del negocio como error, aunque el cambio mejore
+              algo.
           - id: b
             nombre: Pasar el SQL a un repository, detrás de un caso de uso
             efectividad: CRITICO
@@ -67,11 +68,12 @@ enemigos:
               Más prolijo, igual de acoplado: el controller sigue hablando con
               la base. Mover texto dentro de la misma clase no separa nada.
           - id: d
-            nombre: Reescribir la consulta en JPQL con un EntityManager
+            nombre: Pasar el SQL a un repository y llamarlo desde el controller
             efectividad: ERROR
             explicacion: >
-              Cambiaste de herramienta, no de lugar. El controller sigue armando
-              consultas, ahora en otro idioma.
+              El SQL salió del controller, pero el controller sigue yendo directo
+              a los datos, salteándose la capa de negocio. La primera regla sobre
+              quién va al acto no va a tener otro lugar que el controller.
 
       - id: c1-slime-sql-2
         contexto: >
@@ -116,16 +118,16 @@ enemigos:
             nombre: Llamar desde el controller a un @Query que cruce todo en la base
             efectividad: ERROR
             explicacion: >
-              Una consulta en vez de veinte, sí. Pero el controller sigue
-              salteándose la capa de negocio para hablar con los datos, y la
-              regla de las 20 faltas queda escondida adentro de un string.
+              Una sola consulta en vez de una por alumno, sí. Pero el controller
+              sigue salteándose la capa de negocio para hablar con los datos, y
+              la regla de las 20 faltas queda escondida adentro de un string.
           - id: c
-            nombre: Filtrar en el front y que el endpoint devuelva a todos
+            nombre: Devolver a todos desde un caso de uso y filtrar en el front
             efectividad: ERROR
             explicacion: >
-              La regla se mudó a la vista: el informe en PDF y la app de
-              familias van a tener que copiarla, y el backend manda datos de
-              más.
+              El caso de uso no decide nada y la regla se muda a la vista: el
+              informe en PDF y la app de familias van a tener que copiarla, y el
+              backend manda datos de más.
           - id: d
             nombre: Mover la búsqueda y el cruce de datos a un caso de uso
             efectividad: CRITICO
@@ -171,7 +173,7 @@ enemigos:
               repository. El controller deja de saber que existe Hibernate, y el
               "No tocar" se va con él.
           - id: b
-            nombre: Dejar open-in-view activado y borrar los initialize
+            nombre: Activar open-in-view y borrar los initialize
             efectividad: ERROR
             explicacion: >
               La excepción desaparece porque ahora el JSON puede ir a la base
@@ -231,12 +233,13 @@ enemigos:
           // La importación la anota en su informe.
         hechizos:
           - id: a
-            nombre: Copiar el mismo if en la importación de planillas
+            nombre: Copiar el if en un caso de uso nuevo para la importación
             efectividad: ERROR
             explicacion: >
-              Tapa el agujero de hoy y abre el de mañana: la regla queda escrita
-              dos veces, y ninguna en la capa de negocio. Cuando llegue "salvo
-              plan de pagos", una de las copias se va a olvidar.
+              Ahora hay dos casos de uso para inscribir y la regla copiada en dos
+              lugares, mientras el original, el que va a usar la próxima entrada,
+              sigue sin mirar la deuda. Con "salvo plan de pagos", una copia se
+              olvida.
           - id: b
             nombre: Agregar un trigger en la base que rechace inscripciones con deuda
             efectividad: PARCIAL
@@ -429,12 +432,12 @@ enemigos:
               usuario, token y que la web esté arriba. Y la lógica sigue presa
               en el controller.
           - id: b
-            nombre: Copiar el código del controller adentro del job
-            efectividad: ERROR
+            nombre: Mover el cierre al BoletinService, que ya tiene otros 30 métodos
+            efectividad: PARCIAL
             explicacion: >
-              Dos copias de un cierre de 400 líneas. La próxima corrección del
-              promedio va a entrar en una sola, y los boletines de la noche van
-              a decir otra cosa que los del mediodía.
+              El job y el controller llaman a lo mismo y nadie finge un request:
+              eso resuelve. Pero el cierre queda enterrado entre otros 30 métodos,
+              y para probarlo hay que armar todo lo que ese service necesita.
           - id: c
             nombre: Extraer el cierre a un caso de uso para el job y el controller
             efectividad: CRITICO
@@ -443,11 +446,12 @@ enemigos:
               a lo mismo. Cada uno traduce lo suyo (un cron, un request) y el
               caso de uso hace el trabajo.
           - id: d
-            nombre: Mover el armado del request falso a un helper reutilizable
+            nombre: Mover el armado del request falso a un caso de uso reutilizable
             efectividad: ERROR
             explicacion: >
-              Cosmético: el truco queda más prolijo y más fácil de copiar. El
-              job sigue disfrazado de navegador para poder cerrar un trimestre.
+              Ahora hay un caso de uso cuyo trabajo es fingir un request: HTTP y
+              una clase de test de Spring adentro del negocio. Y el cierre sigue
+              preso en el controller.
 
       - id: c1-controller-obeso-2
         contexto: >
@@ -538,11 +542,13 @@ enemigos:
             notificador.boletinCerrado(b);
           }
 
-          // NotificadorDeBoletines, aparte:
-          public void boletinCerrado(Boletin b) {
-            String html = plantillas.boletin(b);
-            mailSender.send(mailPara(
-                b.getAlumno().getMailFamilia(), html));
+          // Fuera del negocio, junto a los repositories:
+          class NotificadorDeBoletines {
+            void boletinCerrado(Boletin b) {
+              String html = plantillas.boletin(b);
+              mailSender.send(mailPara(
+                  b.getAlumno().getMailFamilia(), html));
+            }
           }
           // Cambiar el texto ya no toca el cierre.
         hechizos:
@@ -570,7 +576,7 @@ enemigos:
 
       - id: c1-controller-obeso-4
         contexto: >
-          Ayer se cayó el servidor de mail en el alumno 31 de 4° B. El cierre
+          Ayer se cayó el servidor de mail en el alumno 31 de 4.º B. El cierre
           hizo rollback, pero 30 familias ya habían recibido un boletín que
           oficialmente no existe.
         codigo: |
@@ -587,17 +593,18 @@ enemigos:
             return ResponseEntity.ok().build();
           }
         codigoArreglado: |
-          // En el caso de uso CerrarTrimestre:
-          List<Boletin> boletines =
-              boletinRepository.delCurso(cursoId);
+          // CerrarTrimestreUseCase, que no corre
+          // dentro de ninguna transacción:
+          List<Boletin> boletines = boletinRepository
+              .delCursoConNotas(cursoId);
           boletines.forEach(this::cerrar);
 
-          // Todo o nada: se guardan juntos.
+          // guardarTodos abre su transacción y la
+          // confirma: todo o nada.
           boletinRepository.guardarTodos(boletines);
 
-          // Recién con el cierre guardado, se avisa.
-          // Si un mail falla, el cierre ya es un hecho
-          // y el aviso se puede reintentar.
+          // Recién con el cierre confirmado, se avisa.
+          // Si un mail falla, no deshace nada.
           boletines.forEach(notificador::boletinCerrado);
         hechizos:
           - id: a
@@ -626,9 +633,9 @@ enemigos:
             nombre: Guardar todo junto y avisar recién después del commit
             efectividad: CRITICO
             explicacion: >
-              La transacción cubre solo lo que tiene que ser todo o nada: los
-              boletines. El mail sale cuando el cierre ya es un hecho, y si
-              falla se reintenta sin deshacer nada.
+              La transacción cubre solo lo que tiene que ser todo o nada:
+              guardar los boletines. El mail sale cuando el cierre ya está
+              confirmado; si falla, no deshace nada y se puede volver a mandar.
 
       - id: c1-controller-obeso-5
         contexto: >
@@ -668,9 +675,9 @@ enemigos:
             nombre: Devolver desde el caso de uso el Map listo para el JSON
             efectividad: ERROR
             explicacion: >
-              Ahora el negocio sabe de JSON y de formatos de fecha, y el job
-              nocturno recibe un Map pensado para una pantalla. La respuesta
-              HTTP es trabajo del controller.
+              El desorden se muda al lugar que comparten todos: el job nocturno
+              recibe un Map con la fecha como texto y claves pensadas para la
+              app, y cada pantalla nueva va a pedir su propia versión del cierre.
           - id: b
             nombre: Devolver las entidades con @JsonIgnore en lo que sobra
             efectividad: ERROR

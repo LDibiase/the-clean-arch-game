@@ -60,12 +60,17 @@ enemigos:
 Detalles de YAML que muerden:
 
 - La prosa (`introduccion`, `contexto`, `explicacion`) va con `>`. Un texto
-  suelto que contiene `: ` rompe el YAML.
+  suelto (sin `>` ni comillas) que contiene `: ` rompe el YAML.
+- En un texto suelto, ` #` (espacio y numeral) empieza un comentario y corta
+  el texto **sin avisar**: `nombre: Extraer el paso #2` queda en "Extraer el
+  paso". Dentro de `>`, `|` o comillas no pasa.
 - El código va con `|`, que respeta saltos de línea e indentación.
 - El salto de línea final de `>` y `|` lo saca el adapter: no hace falta `|-`.
-- Un `nombre` no puede empezar con `@`, comillas ni `*`. Si hace falta, se
-  pone entre comillas.
-- Una clave desconocida (`camnio`, `explicaion`) hace fallar la carga.
+- Un texto suelto no puede empezar con `@`, `` ` ``, `"`, `'`, `*`, `&`, `!`,
+  `%`, `|`, `>`, `[`, `{` ni `#`, ni con `- `, `? ` o `: `. Si un `nombre`
+  necesita empezar así, va entre comillas dobles.
+- Una clave desconocida (`camnio`, `explicaion`) o un `numero` que falta hacen
+  fallar la carga, con el nombre del archivo en el mensaje.
 - Los enemigos se pelean en el orden del archivo: primero los menores, el boss
   al final.
 
@@ -128,8 +133,12 @@ Detalles de YAML que muerden:
 - Se nombran como acciones, en infinitivo y con lo concreto: "Mover el
   chequeo de deuda adentro del caso de uso", no "Usar Clean Architecture".
 - Todos igual de específicos y con largos parecidos. Si el CRITICO es siempre
-  el más largo o el único que dice "caso de uso", se adivina sin leer el
-  código. Usá el vocabulario correcto también en opciones incorrectas.
+  el más largo o el único que dice "caso de uso" (o "repository", o
+  "entidad"), se adivina sin leer el código. Usá el vocabulario correcto
+  también en opciones que son ERROR: "Mover la consulta a un caso de uso con
+  su JdbcTemplate" obliga a leer, y de paso enseña por qué es ERROR. Prueba
+  rápida: si elegir siempre la opción con la palabra de moda nunca cuesta un
+  corazón contra un enemigo, reescribí un distractor.
 - Explicaciones de 2 o 3 líneas. El ERROR dice por qué empeora o no resuelve
   (después de un ERROR la misma situación se repite con los hechizos
   reordenados). El PARCIAL dice qué resuelve y qué deja pendiente. El CRITICO
@@ -137,26 +146,41 @@ Detalles de YAML que muerden:
 
 ## Doctrina: CRITICO, PARCIAL y ERROR
 
-Se sigue a Robert Martin, sin extremismo. Solo dos cosas son siempre ERROR:
+Se sigue a Robert Martin, sin extremismo. Solo dos cosas son siempre ERROR, y
+se leen al pie de la letra:
 
-1. **Saltearse capas.** El controller, un job o una vista que hablan directo
-   con la base o con un repository; una regla de negocio escrita en un
-   controller, un job o una vista; un caso de uso que arma la respuesta HTTP
-   (el `Map` del JSON, el status); un adapter que llama a otro adapter (un job
-   que le pega al endpoint); un validador web que consulta la base.
+1. **Saltearse capas**: una pieza de afuera (controller, job, vista,
+   validador web) que habla con la base, con un repository o con la API de
+   persistencia (`JdbcTemplate`, `EntityManager`, open-in-view) sin pasar por
+   la capa de negocio.
 2. **Meter un framework donde no va**: en el dominio o en los casos de uso
    (`JdbcTemplate`, `JavaMailSender`, `HttpServletRequest`,
    `ResponseStatusException`, anotaciones de JPA o de Jackson).
 
-También es ERROR lo **cosmético que no resuelve nada** (pasar el SQL a una
-constante, juntar los `if` en un método privado, cambiar `409` por
-`HttpStatus.CONFLICT`) y lo que empeora las cosas (sacar el `@Transactional`
-para que no haya rollback).
+Además puede ser ERROR lo **cosmético que no resuelve nada** (pasar el SQL a
+una constante, juntar los `if` en un método privado, cambiar `409` por
+`HttpStatus.CONFLICT`) y lo que **empeora las cosas**. Esto no sale de una
+regla: la explicación tiene que demostrarlo en esa situación. Ejemplos del
+calabozo 1:
+- sacar el `@Transactional` para que no haya rollback deja cursos cerrados a
+  medias;
+- copiar una regla en una segunda entrada deja a la tercera sin ella;
+- un job que le pega al propio endpoint suma HTTP, login y disponibilidad para
+  llamar a un método;
+- un caso de uso que devuelve el `Map` del JSON deja al negocio cortado a
+  medida de una pantalla;
+- esconder un botón no impide nada.
 
-Lo demás es criterio y ahí viven los PARCIAL: dónde vive una validación entre
-lugares razonables, granularidad (un caso de uso propio o un método más en un
-service grande), excepciones o códigos de resultado, nombres. **Una discusión
-de nombres o de granularidad nunca es ERROR.**
+El mismo movimiento puede ser PARCIAL en otra situación. En El Monolito, que el
+módulo nuevo llame al endpoint viejo mientras dura la migración es una
+transición legítima.
+
+Lo demás es criterio y ahí viven los PARCIAL: **dónde vive una regla o una
+validación**, incluido un chequeo extra en el borde (`@Min`/`@Max` en el form)
+o en la base (un trigger, una restricción); granularidad (un caso de uso
+propio o un método más en un service grande); excepciones o códigos de
+resultado; nombres. **Una discusión de nombres o de granularidad nunca es
+ERROR.**
 
 Se juzga **el movimiento que propone el hechizo**, no todo lo que queda en el
 código. Si el movimiento mismo saltea una capa o mete un framework, es ERROR
@@ -166,25 +190,23 @@ ser PARCIAL, y la explicación nombra lo que queda pendiente.
 El CRITICO no saltea capas ni mete frameworks en su `codigoArreglado`, y no es
 siempre el mismo movimiento: dos situaciones seguidas de un mismo enemigo no
 comparten la respuesta crítica (las situaciones se reciclan, así que la última
-también va seguida de la primera).
+también va seguida de la primera). El test solo compara los nombres; que no
+sea el mismo movimiento con otras palabras lo revisa la lista de abajo.
 
 ### Ejemplos resueltos (del calabozo 1)
 
-**Mover el SQL a un service es ERROR, no PARCIAL.** En el Slime de SQL, el
-controller hace un `jdbc.queryForList(...)`. "Mover la consulta a un
-AlumnoService con su JdbcTemplate" parece un avance, pero el movimiento lleva
-JDBC a la capa de negocio: framework donde no va. Es ERROR. (El ejemplo de
-formato del plan lo marcaba PARCIAL; manda la doctrina.) El CRITICO es "Pasar
-el SQL a un repository, detrás de un caso de uso".
+**"Mover la consulta a un caso de uso (o a un service) con su JdbcTemplate"**:
+ERROR por la regla 2; decisión del dueño del producto pendiente de confirmar,
+puede pasar a PARCIAL.
 
-**Tres lugares para una misma regla.** En el Duende de las Validaciones, "no
-se inscribe a un alumno con deuda" está en el controller y la importación de
-planillas la saltea:
+**Dónde vive una regla.** En el Duende de las Validaciones, "no se inscribe a
+un alumno con deuda" está en el controller y la importación de planillas, que
+llama directo al caso de uso, la saltea:
 
 | Hechizo | Efectividad | Por qué |
 |---|---|---|
-| Copiar el mismo if en la importación de planillas | ERROR | Escribe la regla en otra entrada: saltea la capa de negocio y deja dos copias. |
-| Agregar un trigger en la base que rechace inscripciones con deuda | PARCIAL | La integridad en la base es un lugar defendible: ya nadie entra con deuda. Pendiente: la regla queda escondida, el error llega como SQL y el `if` del controller sigue. |
+| Copiar el if en un caso de uso nuevo para la importación | ERROR | No saltea capas, pero empeora: dos casos de uso para inscribir, la regla copiada y el original (el que va a usar la próxima entrada) sin revisar la deuda. |
+| Agregar un trigger en la base que rechace inscripciones con deuda | PARCIAL | Dónde vive la regla es criterio, y en la base cubre todas las entradas. Pendiente: la regla queda escondida, el error llega como SQL y el `if` del controller sigue. |
 | Mover el chequeo de deuda adentro del caso de uso | CRITICO | La regla vive donde pasa la inscripción; el controller solo traduce el rechazo a un 400. |
 
 **Quién arma la respuesta.** En El Controller Obeso, el final del método arma
@@ -192,7 +214,7 @@ un `Map` para el JSON y decide de paso quién aprobó:
 
 | Hechizo | Efectividad | Por qué |
 |---|---|---|
-| Devolver desde el caso de uso el Map listo para el JSON | ERROR | El negocio pasa a saber de JSON y de formatos de fecha. |
+| Devolver desde el caso de uso el Map listo para el JSON | ERROR | Empeora: el formato de una pantalla se muda al lugar que comparten todos, y el job nocturno recibe fechas como texto. |
 | Devolver tal cual el resultado del caso de uso | PARCIAL | Razonable (este juego lo hace): menos código. Pendiente: el JSON queda pegado al resultado del caso de uso. |
 | Armar en el controller un DTO a partir del resultado | CRITICO | El caso de uso dice qué pasó; el controller decide cómo se ve. |
 
@@ -207,12 +229,20 @@ un `Map` para el JSON y decide de paso quién aprobó:
 
 ## Lo que revisan los tests
 
-Al cargar: cantidades, campos obligatorios, 3 o 4 hechizos con al menos un
-CRITICO y un ERROR, ids de hechizo únicos, numeración de calabozos y lugar del
-`BOSS_FINAL`. En `ContenidoValidoTest`: 15 líneas y 50 columnas, explicaciones
-no vacías, ids únicos en todo el juego y con la convención de arriba,
-`codigoArreglado` distinto de `codigo`, la letra del CRITICO que varía y
-situaciones seguidas sin el mismo hechizo CRITICO.
+Al cargar se revisan:
+- cantidades y campos obligatorios (incluido `numero`);
+- claves desconocidas;
+- 3 o 4 hechizos con al menos un CRITICO y un ERROR, e ids de hechizo únicos;
+- numeración de calabozos y lugar del `BOSS_FINAL`.
+
+En `ContenidoValidoTest`:
+- 15 líneas y 50 columnas;
+- explicaciones no vacías;
+- ids únicos en todo el juego y con la convención de arriba;
+- `codigoArreglado` distinto de `codigo`;
+- la letra del CRITICO que varía;
+- situaciones seguidas sin el mismo nombre de hechizo CRITICO. Compara solo
+  nombres: el mismo movimiento con otras palabras pasa el test.
 
 Lo que ningún test ve es si la situación enseña. Para eso está la lista de
 abajo.
@@ -222,11 +252,13 @@ abajo.
 - [ ] ¿Es una decisión sobre este código, o se responde sin mirarlo?
 - [ ] ¿El contexto dice qué duele, de modo que la decisión sea evaluable?
 - [ ] ¿Se puede decidir con lo que enseñaron este calabozo y los anteriores?
-- [ ] ¿Algún ERROR es en realidad una cuestión de gusto, nombres o granularidad?
+- [ ] ¿Algún ERROR es en realidad una cuestión de gusto, nombres, granularidad o de dónde vive una regla?
+- [ ] ¿Cada ERROR que no sale de las reglas 1 o 2 demuestra en su explicación por qué empeora o no resuelve?
 - [ ] ¿Algún PARCIAL saltea capas o mete un framework? Entonces es ERROR.
-- [ ] ¿El CRITICO es distinto del de la situación anterior y la siguiente?
-- [ ] ¿El `codigoArreglado` muestra el CRITICO sin saltear capas y se entiende también después de un PARCIAL?
+- [ ] ¿El CRITICO es un movimiento distinto del de la situación anterior y la siguiente, aunque se nombre distinto?
+- [ ] ¿El `codigoArreglado` muestra el CRITICO sin saltear capas, deja explícitos los límites de los que depende (dónde empieza y termina una transacción, en qué capa vive cada clase) y se entiende también después de un PARCIAL?
 - [ ] ¿Los nombres de hechizo tienen largos parecidos y la letra del CRITICO cambia?
+- [ ] ¿Elegir siempre la opción con "caso de uso" (o la palabra de moda del calabozo) cuesta algún corazón contra este enemigo?
 - [ ] ¿Cada explicación tiene 2 o 3 líneas, sin sermón, y el PARCIAL dice qué deja pendiente?
 - [ ] ¿Acentos correctos y términos técnicos en inglés?
 
