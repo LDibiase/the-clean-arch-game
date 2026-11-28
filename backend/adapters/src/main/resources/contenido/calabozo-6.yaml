@@ -3,19 +3,18 @@
 numero: 6
 nombre: La Cámara del Gran Registro
 introduccion: >
-  Al fondo late El Monolito: el Gran Registro entero, Grails y Spring Boot
-  viejo, doce años de reglas que nadie anotó. Lo de arriba es la forma a la
-  que se quiere llegar; acá se aprende a llegar sin parar la escuela.
-  Reescribir todo de una deja meses sin nada en producción y lo apuesta a un
-  día de corte: se migra de a partes, y cada parte llega a producción con
-  vuelta atrás. Antes de tocar código viejo, tests de caracterización: fijan
-  lo que hace hoy, rarezas incluidas, no lo que debería hacer. Se corta por
-  capacidad de la escuela (inscripciones, boletines) y no por capa técnica,
-  se empieza por sus reglas, y lo que nadie usa no se migra. Lo nuevo no usa
-  tablas ni clases viejas directo: les habla por un puerto, en sus palabras,
-  y un adapter traduce; si una regla todavía la decide el monolito, el
-  adapter se la pregunta. Cada dato tiene un solo dueño, que es el que lo
-  escribe. Después elegís camino. Estrangular: un sistema nuevo al lado le
+  Al fondo late El Monolito: doce años de Grails y Spring Boot viejo, que hay
+  que llevar a la forma de arriba sin parar la escuela. Reescribirlo todo de
+  una deja meses sin nada en producción y lo apuesta a un día de corte: se
+  migra de a partes, y cada parte llega a producción con vuelta atrás. Antes
+  de tocar código viejo, tests de caracterización: fijan lo que hace hoy,
+  rarezas incluidas, no lo que debería hacer. Se corta por capacidad de la
+  escuela (inscripciones, boletines) y no por capa técnica, se empieza por
+  sus reglas, y lo que nadie usa no se migra. Lo nuevo no usa tablas ni
+  clases viejas directo: les habla por un puerto, en sus palabras, y un
+  adapter traduce; si una regla todavía la decide el monolito, se le pide a
+  él. Cada dato tiene un solo dueño, que es el que lo escribe. Después elegís
+  camino. Estrangular: un sistema nuevo al lado le
   saca funcionalidades de a una con una ruta en la puerta de entrada, sin
   escribir en dos bases a la vez, hasta apagar y borrar lo viejo; se paga
   operando dos sistemas mientras dure. O refactorizar desde adentro: módulos
@@ -41,7 +40,7 @@ enemigos:
           // nada en producción. Corte: "cuando esté todo".
           // RegistroDeAsistencia (2.0), ya probada:
           public boolean quedaLibre() {
-            return faltas() / diasDeClase > 0.25;
+            return (double) faltas() / diasDeClase > 0.25;
           }
 
           // Monolito, congelado hasta el corte:
@@ -55,9 +54,9 @@ enemigos:
           // RegistroDeAsistencia (2.0), con la regla de
           // marzo, en producción como primera parte:
           public boolean quedaLibre() {
-            return injustificadas() / diasDeClase > 0.15;
+            return (double) injustificadas() / diasDeClase
+                > 0.15;
           }
-
           // El monolito se descongela y le pregunta:
           class AsistenciaService { // Grails
             def asistencias // la parte nueva
@@ -66,15 +65,15 @@ enemigos:
             }
           }
           // Al lado o adentro, según el camino. Las
-          // otras 145 pantallas esperan su turno.
+          // demás pantallas esperan su turno, de a una.
         hechizos:
           - id: a
             nombre: Adelantar a marzo el corte del 2.0 entero, para que la regla esté en producción
             efectividad: ERROR
             explicacion: >
-              Para una regla, 146 pantallas sin terminar salen juntas un fin de
-              semana, y si algo falla, falla todo a la vez. El blanco móvil no se
-              esquiva apurando el día del corte: se lo agranda.
+              Para una regla, 146 pantallas sin terminar, que nunca atendieron a
+              una escuela, salen juntas un fin de semana: si algo falla en
+              cualquiera, falla todo a la vez.
           - id: b
             nombre: Programar la regla también en el monolito congelado, y seguir con el plan del 2.0
             efectividad: PARCIAL
@@ -95,8 +94,8 @@ enemigos:
             efectividad: ERROR
             explicacion: >
               En marzo la regla no la aplica nadie: el 2.0 no atiende a ninguna
-              escuela y el monolito sigue con el 25 %. Lo que no está en producción
-              no cumple ninguna normativa.
+              escuela y el monolito sigue con el 25 %, así que los libres de marzo
+              se calculan con la regla vieja.
 
       - id: c6-heraldo-big-bang-2
         contexto: >
@@ -125,23 +124,24 @@ enemigos:
           // Si después falla boletines, se apaga solo
           // boletines, y solo donde estaba prendido.
           // Cada parte ensaya antes cómo vuelve, con
-          // sus datos.
+          // sus datos. La puerta es un gateway si lo
+          // nuevo vive al lado, o el front controller
+          // del monolito si vive adentro.
         hechizos:
           - id: a
             nombre: Darle a cada parte su propio flag y prenderla de a pocas escuelas
             efectividad: CRITICO
             explicacion: >
               Una falla en boletines apaga boletines, no la escuela entera, y cada
-              paso toca a pocas escuelas: volver atrás es chico y se ensaya en
-              serio. El corte deja de ser un día y pasa a ser una serie de pasos
-              aburridos.
+              paso toca a pocas escuelas: volver atrás es chico, y se puede ensayar
+              en serio antes de cada paso.
           - id: b
             nombre: Ensayar el corte completo dos veces más y conservar el flag global
             efectividad: ERROR
             explicacion: >
               Más ensayos encuentran más errores, pero el corte sigue siendo un
               solo día: 900 escuelas juntas y un flag que, al apagarse, devuelve
-              todo. Ensayar mejor no achica lo que se juega.
+              todo, también lo que andaba bien.
           - id: c
             nombre: Prender el flag global de a escuelas, empezando por cinco
             efectividad: PARCIAL
@@ -154,9 +154,9 @@ enemigos:
             nombre: Sacar el plan B, que con el flag prendido cada parte se arregla para adelante
             efectividad: ERROR
             explicacion: >
-              Si no hay vuelta atrás, no se vuelve: un lunes con boletines caídos
-              se arregla en caliente en 900 escuelas. El riesgo no desapareció; se
-              quedó sin salida.
+              Apagar el flag ya no devuelve nada, porque no hay a dónde volver: un
+              lunes con boletines caídos se arregla en caliente, en 900 escuelas a
+              la vez.
 
       - id: c6-heraldo-big-bang-3
         contexto: >
@@ -181,24 +181,25 @@ enemigos:
           // (inscripciones: 3 tablas, no 40):
           for (Map<String, Object> fila : leer("INS")) {
             try {
-              inscripciones.guardar(aInscripcion(fila));
+              inscripciones.guardar(rehidratar(fila));
             } catch (FilaRechazadaException e) {
               apartadas.guardar(fila, e.motivo());
             }
           }
-          // aInscripcion arma la Inscripcion (y su Dni)
-          // y traduce su rechazo: lo apartado se revisa
-          // con Secretaría antes de prender la parte.
-          // Las otras 37 tablas esperan su turno, y qué
-          // es una nota "AUS" lo decide boletines.
+          // Sin caso de uso, a propósito: migrar
+          // rehidrata lo que ya pasó, no vuelve a
+          // revisar deuda ni cupo. Dni y fechas sí se
+          // validan, y lo rechazado se revisa con
+          // Secretaría. Una transacción por fila, que
+          // abre el script.
         hechizos:
           - id: a
             nombre: Saltear las filas que no convierten y terminar la noche igual
             efectividad: ERROR
             explicacion: >
               La noche termina y el 3 % desaparece sin ruido: alumnos que no
-              figuran, notas que faltan en el boletín. Lo que no convierte no es
-              basura: es una regla que nadie anotó o un dato que hay que corregir.
+              figuran en ningún curso y notas que faltan en el boletín, hasta que
+              pregunte una familia.
           - id: b
             nombre: Pasar a texto las columnas nuevas, que solo así entran las 40 tablas
             efectividad: ERROR
@@ -350,15 +351,14 @@ enemigos:
             explicacion: >
               Ahora el dominio nuevo importa una clase del monolito: cada código que
               sume el viejo cambia el nuevo, y BP sigue ocupando cupo hasta que
-              alguien toque Inscripcion. El parásito pasó de la fila a la clase.
+              alguien toque Inscripcion.
           - id: d
             nombre: Que el adapter traduzca los códigos a Estado y tome CONFIRMADA ante uno que no conoce
             efectividad: ERROR
             explicacion: >
               El dominio queda sin códigos viejos, pero la traducción se traga lo
               que no entiende: BP entra como CONFIRMADA y 4.º B sigue rechazando con
-              bancos libres. Un valor por defecto escondió justo lo que había que
-              ver.
+              bancos libres, ahora sin un solo error a la vista.
 
       - id: c6-parasito-compartido-3
         contexto: >
@@ -389,8 +389,9 @@ enemigos:
           // esta llamada, dentro de la transacción que
           // abre quien llama. Si vive al lado, el
           // monolito expone una puerta chica que llama
-          // a lo mismo, y el adapter decide qué hacer
-          // si no responde: reintentar o avisar.
+          // a lo mismo; el pedido se guarda con la
+          // inscripción, en su misma transacción, y se
+          // reenvía hasta que el monolito responda.
           // Descuento e historial: siempre del dueño.
         hechizos:
           - id: a
@@ -399,18 +400,17 @@ enemigos:
             explicacion: >
               Con cuotas en código nuevo, la matrícula la escribe su dueño:
               resuelve. Pero es una segunda capacidad migrada a las apuradas, con
-              sus propias rarezas, e inscripciones queda esperando: la parte se
-              agrandó justo cuando había que achicarla.
+              sus propias rarezas, e inscripciones queda meses esperando.
           - id: b
-            nombre: Que el adapter le pida la matrícula a CuotaService, no a su tabla
+            nombre: Que el adapter de cuotas le pida la matrícula al CuotaService viejo
             efectividad: CRITICO
             explicacion: >
-              La matrícula la escribe quien es dueño de las cuotas, con su descuento
-              y su historial. Que lo nuevo llame a lo viejo mientras dura la
-              migración es una transición legítima; cuando cuotas se migre, cambia
-              este adapter y nadie más.
+              La matrícula la escribe el dueño de las cuotas, con su descuento y su
+              historial, y cuando cuotas se migre cambia solo este adapter. Si lo
+              nuevo vive al lado cuesta más: un pedido guardado con la inscripción
+              que se reenvía hasta que el monolito conteste.
           - id: c
-            nombre: Copiar en el adapter el descuento por hermanos y el INSERT al historial
+            nombre: Copiar en el adapter el descuento por hermanos y el INSERT al historial viejo
             efectividad: ERROR
             explicacion: >
               Las familias dejan de pagar de más, con la regla escrita dos veces.
@@ -528,10 +528,11 @@ enemigos:
             inscripciones.guardar(c.inscribir(
                 alumnos.buscar(alumnoId), hoy));
           }
-          // Cupo y hermanos, en Curso.inscribir(). Los
-          // puertos los implementa GORM, por ahora. El
-          // controller de Grails lo llama dentro de un
-          // withTransaction y traduce las excepciones.
+          // Cupo y hermanos, en Curso.inscribir(). Si
+          // vive adentro, el controller de Grails lo
+          // llama en un withTransaction y los puertos
+          // usan GORM; si vive al lado, lo llama por un
+          // endpoint y la transacción es del nuevo.
         hechizos:
           - id: a
             nombre: Pasar las reglas a un caso de uso en Java y que el controller de Grails lo llame
@@ -611,12 +612,11 @@ enemigos:
             nombre: Pedir la condición a un puerto y que su adapter la calcule con las tablas de asistencia
             efectividad: ERROR
             explicacion: >
-              El puerto está bien, pero el adapter calcula: la regla se copió igual,
-              ahora escondida en el borde. Leer un dato de una tabla vieja es una
-              cosa; recalcular lo que decide el monolito es otra, y se desactualiza
-              con la próxima normativa.
+              El puerto está bien, pero el adapter recalcula lo que decide el
+              monolito: la regla se copió igual, escondida en el borde, y la próxima
+              normativa llega al monolito y no al adapter.
           - id: c
-            nombre: Pedir la condición a un puerto, y que el adapter se la pregunte al monolito
+            nombre: Pedir la condición a un puerto y que su adapter la consulte en el monolito
             efectividad: CRITICO
             explicacion: >
               La regla vive donde se mantiene, y boletines la usa sin copiarla:
@@ -676,9 +676,9 @@ enemigos:
             nombre: Terminar exámenes de punta a punta y en producción antes de empezar otra capacidad
             efectividad: CRITICO
             explicacion: >
-              Una capacidad entera se usa, se prueba y se apaga en el monolito: el
-              bug de calificar tiene un solo lugar. Las capas sirven para ordenar lo
-              de adentro de cada parte, no para ordenar el plan.
+              Una capacidad entera se usa, se prueba y se apaga en el monolito, y el
+              bug de calificar tiene un solo lugar donde mirar. Las demás
+              capacidades esperan su turno tal como están.
           - id: c
             nombre: Cortar por capacidad, pero exámenes con todo lo académico, como una sola parte
             efectividad: PARCIAL
@@ -691,8 +691,8 @@ enemigos:
             efectividad: ERROR
             explicacion: >
               Vas a encontrar este bug, y el próximo va a estar igual de repartido:
-              la mezcla sigue y la escuela sigue sin ver nada. Como en la cripta, los
-              logs no separan lo que está mezclado.
+              la mezcla sigue y la escuela sigue sin ver nada, como con los logs del
+              cierre en la cripta.
 
       - id: c6-monolito-5
         contexto: >
@@ -747,8 +747,8 @@ enemigos:
             nombre: Que un job nocturno revise el cupo y avise de los cursos excedidos
             efectividad: ERROR
             explicacion: >
-              Avisa a la mañana lo que ya pasó: los 38 siguen entrando y alguien
-              tiene que reacomodar alumnos a mano. Detectar no es cumplir una regla.
+              Avisa a la mañana lo que ya pasó: los 38 siguen entrando, y alguien
+              tiene que reacomodar alumnos a mano con las clases empezadas.
           - id: d
             nombre: Que la pantalla vieja le pida el pase a CambiarDeDivisionUseCase
             efectividad: CRITICO
@@ -795,8 +795,7 @@ enemigos:
             explicacion: >
               Un año de accesos cubre el calendario escolar entero: lo de marzo y
               lo de diciembre se usa, aunque poco. Lo que no se tocó en doce meses
-              se avisa, se apaga y se borra: no hay código más barato de migrar que
-              el que no se migra.
+              se avisa, se apaga y se borra, y no hay que reescribirlo ni probarlo.
           - id: b
             nombre: Migrar lo diario y dejar en el monolito lo que se usa poco
             efectividad: PARCIAL
@@ -811,16 +810,14 @@ enemigos:
             explicacion: >
               Se apagan reinscribirTodos y pasarDeAnio, que se usan poco porque son
               de una vez por año: en diciembre nadie puede pasar de año a los
-              alumnos. Contar visitas sin mirar el calendario confunde raro con
-              muerto.
+              alumnos, y en marzo nadie puede reinscribirlos.
           - id: d
             nombre: Migrar las 22 acciones de una vez y tal cual, para que nadie extrañe ninguna
             efectividad: ERROR
             explicacion: >
               Se reescribe, se prueba y se mantiene código que nadie usa, como un
-              export a DBF. Paridad total suena prudente, pero cada acción muerta es
-              trabajo, y reglas viejas que viajan al código nuevo sin que nadie las
-              pida.
+              export a DBF, y sus reglas viejas viajan al código nuevo sin que nadie
+              las haya pedido.
 
       - id: c6-monolito-7
         camino: ESTRANGULAR
@@ -866,16 +863,16 @@ enemigos:
             efectividad: CRITICO
             explicacion: >
               La puerta de entrada decide, y ni los clientes ni el monolito se
-              enteran: pasar o volver es cambiar una ruta. Es el corazón de
-              estrangular, con su costo: una pieza más delante de todo, que tiene
-              que estar siempre arriba.
+              enteran: pasar o volver es cambiar una ruta. El costo: una pieza más
+              delante de todo, que tiene que estar siempre arriba, y dos sistemas
+              detrás.
           - id: c
             nombre: Apuntar registro.edu al sistema nuevo y dejar de operar dos sistemas desde el lunes
             efectividad: ERROR
             explicacion: >
               Suena a ahorro, pero el sistema nuevo sabe de inscripciones y de nada
-              más: el lunes, todo lo demás da 404. Es el corte de un día que este
-              calabozo viene evitando, ahora por DNS.
+              más: el lunes todo lo demás da 404, y volver atrás depende de que los
+              DNS se actualicen.
           - id: d
             nombre: Volver los links a registro.edu y que el monolito redirija con un 302
             efectividad: ERROR
@@ -918,9 +915,9 @@ enemigos:
             nombre: Envolver las dos escrituras en un solo @Transactional en el caso de uso
             efectividad: ERROR
             explicacion: >
-              Spring entra al caso de uso, y ni así alcanza: son dos bases, y una
-              transacción local abarca una sola. Si la segunda falla después del
-              commit de la primera, vuelven las mismas 40.
+              Spring entra al caso de uso, y ni así alcanza: la transacción cubre
+              una sola base y la otra confirma por su cuenta, así que un corte entre
+              las dos deja otra vez una inscripción en una sola.
           - id: b
             nombre: Que los reportes viejos lean del sistema nuevo por endpoint
             efectividad: PARCIAL
@@ -934,15 +931,15 @@ enemigos:
             efectividad: ERROR
             explicacion: >
               Como en la cripta, una caída larga dura más que tres intentos, y si el
-              proceso se corta entre guardar y copiar, no queda nadie que reintente.
-              Las 40 vuelven, más despacio.
+              proceso se corta entre guardar y copiar, no queda nadie que reintente:
+              vuelven a faltar inscripciones en los reportes.
           - id: d
             nombre: Guardar solo en la base nueva, con un outbox, y copiar desde ahí a la vieja
             efectividad: CRITICO
             explicacion: >
               Una sola escritura que confirma todo junto, y la copia sale de un
-              registro durable que se reintenta hasta llegar: no se pierde nada. A
-              cambio, los reportes viejos ven el alta unos segundos tarde, y hay un
+              registro durable que se reintenta hasta llegar: no se pierde nada. El
+              costo: los reportes viejos ven el alta unos segundos tarde, y hay un
               relay más que operar.
 
       - id: c6-monolito-9
@@ -1001,17 +998,17 @@ enemigos:
             nombre: Pasar la baja por inasistencias a un caso de uso nuevo y apagar el job
             efectividad: CRITICO
             explicacion: >
-              Estrangular no es solo mover pantallas: los jobs, los reportes y las
-              integraciones también son entradas. La regla pasa al dueño de las
-              inscripciones, y en el monolito no queda nada que escriba en la copia.
+              La regla pasa al dueño de las inscripciones, y en el monolito no queda
+              nada que escriba en la copia. El costo: hay que encontrar cada job,
+              reporte e integración que toque inscripciones, y el gateway no los
+              muestra.
           - id: d
             nombre: Que el job viejo escriba sus bajas en la base nueva, salteando el caso de uso
             efectividad: ERROR
             explicacion: >
               El job del monolito escribe en la base del sistema nuevo salteando sus
-              casos de uso: la baja no deja motivo y no pasa por Inscripcion.
-              Saltearse la capa de negocio desde otro sistema sigue siendo
-              saltearla.
+              casos de uso: la baja no deja motivo, no pasa por Inscripcion, y el
+              sistema nuevo deja de ser el único que escribe sus datos.
 
       - id: c6-monolito-10
         camino: ESTRANGULAR
@@ -1051,17 +1048,17 @@ enemigos:
             nombre: Servir desde el sistema nuevo la misma exportación, compararla, y recién ahí borrar
             efectividad: CRITICO
             explicacion: >
-              El contrato con el ministerio se respeta columna por columna, comparado
-              unas noches con el viejo, y recién ahí cambia la ruta y se borra el
-              código. Apagar lo viejo es eso: mudar hasta el último cliente, aunque
-              llame una vez por noche.
+              El contrato con el ministerio se respeta columna por columna, y recién
+              después de compararlo cambia la ruta y se borra el código. El costo:
+              una exportación más que escribir, y el monolito andando hasta que
+              termine la comparación.
           - id: b
             nombre: Borrar igual el código viejo, que un pedido por noche no justifica mantenerlo
             efectividad: ERROR
             explicacion: >
               El ministerio se queda sin su archivo a la mañana siguiente, y el
-              reclamo llega por la escuela, no por un log. Un cliente que nadie anotó
-              sigue siendo un cliente.
+              reclamo llega por la escuela, días después, sin un log que lo
+              explique.
           - id: c
             nombre: Dejar viva en el monolito solo la exportación y borrar el resto de inscripciones
             efectividad: PARCIAL
@@ -1131,9 +1128,10 @@ enemigos:
             nombre: Darle a inscripciones una API pública y mudar ahí a los 37 que leen Inscripcion
             efectividad: CRITICO
             explicacion: >
-              Qué es estar inscripto se decide adentro del módulo, una vez, y los de
-              afuera preguntan. La próxima regla, como la lista de espera, toca el
-              módulo y su test, no 37 consultas desparramadas.
+              Qué es estar inscripto se decide una vez, adentro del módulo, y la
+              próxima regla toca el módulo y su test, no 37 consultas. A cambio,
+              mudar a los 37 lleva semanas, y el módulo sigue compartiendo deploy,
+              base y versión de Grails con todo lo demás.
           - id: d
             nombre: Que el reporte de matrícula le pida los inscriptos al controller por HTTP
             efectividad: ERROR
@@ -1184,10 +1182,10 @@ enemigos:
             nombre: Que cuotas declare un PadronDeAlumnos e inscripciones lo implemente aparte
             efectividad: CRITICO
             explicacion: >
-              La dependencia se invierte como en la guarida: cuotas dice qué necesita
-              e inscripciones se lo da. Implementarlo en una clase aparte, sin
-              CuotaService, corta también el ciclo de Spring: los módulos compilan
-              solos y la aplicación arranca.
+              La dependencia se invierte como en la guarida, y con la clase aparte
+              Spring tampoco ve un ciclo: cada módulo compila solo. El costo: una
+              interfaz y una clase más, y las tablas siguen en la misma base, donde
+              un JOIN apurado vuelve a atarlas.
           - id: b
             nombre: Que inscripciones declare la interfaz PadronDeAlumnos y que CuotaService la reciba
             efectividad: ERROR
@@ -1202,8 +1200,7 @@ enemigos:
             explicacion: >
               El ciclo desaparece del compilador y se esconde en la base: cuotas
               decide por su cuenta qué es estar activo y se saltea lo que sabe
-              inscripciones, lista de espera incluida. Es el Parásito, ahora adentro
-              del monolito.
+              inscripciones, lista de espera incluida.
           - id: d
             nombre: Juntar inscripciones y cuotas en un solo módulo de Gradle, sin ciclo afuera
             efectividad: PARCIAL
@@ -1255,23 +1252,21 @@ enemigos:
             efectividad: ERROR
             explicacion: >
               La revisión ya tenía que verlo y no lo vio: un renglón más en la lista
-              no cambia eso. Lo que depende de que alguien se acuerde, un viernes
-              apurado se olvida.
+              no cambia eso, y el próximo PR apurado pasa igual.
           - id: c
             nombre: Pasar el InscripcionRepository a la API pública, ya que boletines lo necesita
             efectividad: ERROR
             explicacion: >
               Lo que era un atajo pasa a ser la puerta oficial: cualquier módulo
               cuenta inscriptos a su manera, y la API deja de decidir qué es estar
-              cursando. Los 8 sin boletín pasan a ser la regla.
+              cursando: el próximo módulo que cuente a mano repite lo de los 8.
           - id: d
             nombre: Agregar un test de ArchUnit que haga fallar el build si alguien usa lo interno
             efectividad: CRITICO
             explicacion: >
-              El límite lo cuida la máquina en cada build, no la memoria del
-              revisor: el PR apurado no pasa. Separar API e implementación en dos
-              módulos de build daría lo mismo; lo que importa es que lo frene algo
-              que no se cansa.
+              El límite lo cuida el build en cada corrida, no la memoria del
+              revisor: el PR apurado no pasa. A cambio, la regla hay que escribirla
+              y mantenerla: frena lo que alguien anotó, no lo que nadie previó.
 
       - id: c6-monolito-14
         camino: REFACTOR_INTERNO
@@ -1315,13 +1310,13 @@ enemigos:
               todas pasan juntas y sin red, y si el promedio nuevo da distinto en
               alguna, vuelve el corte de un día que el flag evitaba.
           - id: b
-            nombre: Poner los dos promedios detrás de una interfaz, y el flag en un solo lugar
+            nombre: Poner los dos promedios detrás de una interfaz que les esconda el flag
             efectividad: CRITICO
             explicacion: >
               Los doce piden un promedio y no saben que hay dos: no queda ternario
-              que olvidar. En la guarida sobraba una interfaz con una sola
-              implementación; acá hay dos de verdad mientras dura el reemplazo, y se
-              borra junto con la vieja.
+              que olvidar, y a diferencia de la guarida hay dos implementaciones de
+              verdad. El costo: mientras dure, cada arreglo del promedio va en las
+              dos, y alguien tiene que borrar la vieja al final.
           - id: c
             nombre: Agregar al PDF del boletín el ternario que le faltaba, entre los dos promedios
             efectividad: PARCIAL
