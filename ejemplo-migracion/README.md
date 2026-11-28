@@ -120,7 +120,8 @@ public ResponseEntity<Map<String, Object>> cerrarBoletin(@PathVariable Long alum
 ```
 
 **Qué duele.** El cierre solo existe como respuesta a un request. Si Dirección pide que corra solo a la noche, el job
-no tiene a quién llamar sin fingir un request. Y para probar un redondeo hay que levantar Spring y una base.
+no tiene a quién llamar sin fingir un request. Y para probar una regla del cierre (no cerrar dos veces, no cerrar con
+notas faltantes) hay que levantar Spring y una base.
 
 **El movimiento.** Cada cosa a su lugar: el controller traduce HTTP y delega, y el trabajo lo hace un caso de uso que
 no sabe de HTTP.
@@ -142,9 +143,9 @@ public BoletinCerradoDto cerrar(@PathVariable long alumnoId, @RequestParam int p
 
 ### 2. El Espectro Anémico: las reglas se mudan a `Boletin`
 
-**En `antes/`.** [`model/Boletin`](antes/src/main/java/com/cleanarchgame/ejemplo/antes/model/Boletin.java) son tres
-campos con getters y setters: cualquiera lo arma y lo guarda. Las reglas son `if` en el controller, y "ya cerrado" se
-revisa en un solo lugar, con un `SELECT COUNT(*)`:
+**En `antes/`.** [`model/Boletin`](antes/src/main/java/com/cleanarchgame/ejemplo/antes/model/Boletin.java) tiene tres
+campos con getters y setters, y nada más: cualquiera lo arma y lo guarda. Las reglas son `if` en el controller, y
+"ya cerrado" se revisa en un solo lugar, con un `SELECT COUNT(*)`:
 
 <!-- fragmento: antes/src/main/java/com/cleanarchgame/ejemplo/antes/controller/BoletinController.java -->
 ```java
@@ -162,8 +163,9 @@ boletin.setFechaCierre(LocalDate.now());
 ```
 
 **Qué duele.** La próxima entrada que cierre boletines (el job nocturno, una importación) tiene que acordarse de
-copiar los dos `if`; si se olvida de uno, el boletín se cierra igual. Y una nota es un `BigDecimal` suelto: que vaya
-de 1 a 10 lo sabe solo la base.
+copiar los dos `if`. Si se olvida, en el mejor caso la frena la clave primaria de la tabla o una división por cero,
+con un error que no dice qué regla se rompió. Y una nota es un `BigDecimal` suelto: que vaya de 1 a 10 lo sabe solo
+la base.
 
 **El movimiento.** Una entidad con comportamiento cuida lo suyo: `Boletin` sabe si se puede cerrar. Los valores con
 reglas propias tienen su tipo: [`Nota`](despues/src/main/java/com/cleanarchgame/ejemplo/despues/domain/Nota.java)
@@ -214,7 +216,7 @@ public Map<String, Object> armarMateria(Materia materia, List<Nota> notas) {
 
 **Qué duele.** La intención "cerrar un boletín" está partida entre el controller y el service, y el `Map` de la
 respuesta hace de modelo: el controller guarda en la base la condición que saca de ese `Map`
-(`fila.get("condicion")`). Si la app de familias pide otro formato, cambiar el JSON toca el cálculo.
+(`fila.get("condicion")`). Si la app de familias pide otro formato, cambiar el JSON toca el método que calcula.
 
 **El movimiento.** Un caso de uso por intención, con el nombre que le da la escuela, su propia entrada (`Pedido`), su
 propio resultado (`BoletinCerrado`) y solo los colaboradores que usa: el puerto y un reloj.
@@ -316,8 +318,8 @@ if (notas.isEmpty()) {
 }
 ```
 
-**Qué duele.** La regla de negocio sabe de status HTTP y de la transacción de Spring. Probar cualquier parte del
-cierre es levantar Spring, y un upgrade del framework toca el cierre.
+**Qué duele.** La regla de negocio sabe de status HTTP y de la transacción de Spring. Probar las reglas del cierre es
+levantar Spring, y un upgrade del framework toca el cierre.
 
 **El movimiento.** El framework es un invitado del borde. El dominio y el caso de uso no llevan anotaciones
 ([`ArquitecturaTest`](despues/src/test/java/com/cleanarchgame/ejemplo/despues/ArquitecturaTest.java) lo vigila); la
