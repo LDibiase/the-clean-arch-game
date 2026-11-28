@@ -269,3 +269,11 @@ where actualizada_en < now() - interval '90 days'
   and calabozo_actual = 1
   and combate_enemigo_id is null;
 ```
+
+## Licencia
+
+El código está bajo la licencia MIT: ver [`LICENSE`](LICENSE). El contenido del juego (las situaciones de los
+calabozos, los textos, los sprites y la documentación) está bajo Creative Commons Atribución 4.0: ver
+[`LICENSE-CONTENIDO.md`](LICENSE-CONTENIDO.md). En los dos casos podés usarlo, copiarlo y adaptarlo, dando crédito.
+
+La tipografía Press Start 2P es de The Press Start 2P Project Authors, bajo la SIL Open Font License 1.1.
