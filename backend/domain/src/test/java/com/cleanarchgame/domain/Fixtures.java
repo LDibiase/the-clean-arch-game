@@ -1,0 +1,71 @@
+package com.cleanarchgame.domain;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Fábricas de contenido válido para los tests.
+ *
+ * <p>Los hechizos de toda situación válida tienen ids fijos, y otros tests dependen de ello:
+ * "a" = CRITICO, "b" = PARCIAL, "c" = ERROR.
+ */
+public final class Fixtures {
+
+    private Fixtures() {}
+
+    public static List<Hechizo> hechizos() {
+        return List.of(
+                new Hechizo("a", "Hechizo critico", Efectividad.CRITICO, "Explicacion critica"),
+                new Hechizo("b", "Hechizo parcial", Efectividad.PARCIAL, "Explicacion parcial"),
+                new Hechizo("c", "Hechizo erroneo", Efectividad.ERROR, "Explicacion erronea"));
+    }
+
+    public static Situacion situacion(String id) {
+        return new Situacion(id, "contexto " + id, "codigo " + id, "codigo arreglado " + id, null, hechizos());
+    }
+
+    public static Situacion situacionDeCamino(String id, Camino camino) {
+        return new Situacion(id, "contexto " + id, "codigo " + id, "codigo arreglado " + id, camino, hechizos());
+    }
+
+    public static Enemigo menor(String id) {
+        return enemigo(id, TipoEnemigo.MENOR, 3);
+    }
+
+    public static Enemigo boss(String id) {
+        return enemigo(id, TipoEnemigo.BOSS, 6);
+    }
+
+    public static Enemigo bossFinal(String id) {
+        List<Situacion> situaciones = new ArrayList<>();
+        for (int i = 1; i <= 4; i++) {
+            situaciones.add(situacion(id + "-s" + i));
+        }
+        for (Camino camino : Camino.values()) {
+            for (int i = 1; i <= 3; i++) {
+                situaciones.add(situacionDeCamino(id + "-" + camino.name() + "-" + i, camino));
+            }
+        }
+        return new Enemigo(id, "Enemigo " + id, TipoEnemigo.BOSS_FINAL, "concepto " + id, situaciones);
+    }
+
+    /** Calabozo con los menores "m1", "m2" y el boss "boss". */
+    public static Calabozo calabozo(int numero) {
+        return new Calabozo(numero, "Calabozo " + numero, "introduccion " + numero,
+                List.of(menor("m1"), menor("m2"), boss("boss")));
+    }
+
+    /** Calabozo con los menores "m1", "m2" y el boss final "boss-final". */
+    public static Calabozo calabozoFinal(int numero) {
+        return new Calabozo(numero, "Calabozo " + numero, "introduccion " + numero,
+                List.of(menor("m1"), menor("m2"), bossFinal("boss-final")));
+    }
+
+    private static Enemigo enemigo(String id, TipoEnemigo tipo, int cantidadSituaciones) {
+        List<Situacion> situaciones = new ArrayList<>();
+        for (int i = 1; i <= cantidadSituaciones; i++) {
+            situaciones.add(situacion(id + "-s" + i));
+        }
+        return new Enemigo(id, "Enemigo " + id, tipo, "concepto " + id, situaciones);
+    }
+}
