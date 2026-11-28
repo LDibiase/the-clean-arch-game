@@ -196,8 +196,9 @@ sea el mismo movimiento con otras palabras lo revisa la lista de abajo.
 ### Ejemplos resueltos (del calabozo 1)
 
 **"Mover la consulta a un caso de uso (o a un service) con su JdbcTemplate"**:
-ERROR por la regla 2; decisión del dueño del producto pendiente de confirmar,
-puede pasar a PARCIAL.
+ERROR por la regla 2, en todos los calabozos. La explicación reconoce primero
+la mejora real (el controller deja de hablar con la base) y después dice qué
+quedó mal: un framework dentro de la capa de negocio.
 
 **Dónde vive una regla.** En el Duende de las Validaciones, "no se inscribe a
 un alumno con deuda" está en el controller y la importación de planillas, que
