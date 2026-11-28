@@ -150,11 +150,11 @@ class ContenidoTest {
 
     @Test
     void solo_el_boss_final_admite_situaciones_con_camino() {
-        List<Situacion> conCamino = new ArrayList<>(situaciones("x", 5));
+        List<Situacion> conCamino = new ArrayList<>(situaciones("x", 6));
         conCamino.add(Fixtures.situacionDeCamino("y", Camino.ESTRANGULAR));
         assertThatThrownBy(() -> enemigo(TipoEnemigo.BOSS, conCamino))
                 .isInstanceOf(IllegalArgumentException.class);
-        List<Situacion> menorConCamino = new ArrayList<>(situaciones("x", 2));
+        List<Situacion> menorConCamino = new ArrayList<>(situaciones("x", 3));
         menorConCamino.add(Fixtures.situacionDeCamino("y", Camino.REFACTOR_INTERNO));
         assertThatThrownBy(() -> enemigo(TipoEnemigo.MENOR, menorConCamino))
                 .isInstanceOf(IllegalArgumentException.class);
