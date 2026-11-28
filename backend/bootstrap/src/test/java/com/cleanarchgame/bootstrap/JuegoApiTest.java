@@ -14,10 +14,12 @@ import com.cleanarchgame.adapters.contenido.CalabozoYamlRepository;
 import com.cleanarchgame.application.port.CalabozoRepository;
 import com.cleanarchgame.application.vista.VistaPartidaAssembler;
 import com.cleanarchgame.domain.Calabozo;
+import com.cleanarchgame.domain.Camino;
 import com.cleanarchgame.domain.Efectividad;
 import com.cleanarchgame.domain.Enemigo;
 import com.cleanarchgame.domain.Hechizo;
 import com.cleanarchgame.domain.Situacion;
+import com.cleanarchgame.domain.TipoEnemigo;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -44,24 +46,27 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * La API de punta a punta: HTTP real contra un puerto aleatorio, Postgres real (Testcontainers) y el contenido real:
- * se pelea el calabozo 1 y se baja al 2. El test sabe cuál es el hechizo crítico leyendo el YAML directamente, nunca
- * desde la API.
+ * se pelea el calabozo 1, se baja al 2 y se juega la partida entera, con El Monolito por los dos caminos. El test sabe
+ * cuál es el hechizo crítico leyendo el YAML directamente, nunca desde la API.
  */
-@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
+@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT, properties = "juego.repo-url=" + JuegoApiTest.REPO_URL)
 @Testcontainers
 class JuegoApiTest {
+
+    static final String REPO_URL = "https://example.com/the-clean-arch-game";
 
     private static final String SLIME = "c1-slime-sql";
     private static final String DUENDE = "c1-duende-validaciones";
     private static final String BOSS = "c1-controller-obeso";
     private static final List<String> ENEMIGOS_EN_ORDEN = List.of(SLIME, DUENDE, BOSS);
+    private static final String MONOLITO = "c6-monolito";
 
     @Container
     @ServiceConnection
     static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:17");
 
     /** Lo que el test sabe del contenido, leído del YAML y no de la API. */
-    private static final Calabozo CALABOZO_1 = new CalabozoYamlRepository().buscar(1);
+    private static final CalabozoYamlRepository CONTENIDO = new CalabozoYamlRepository();
 
     private static final String LOGGER_DEL_HANDLER = "com.cleanarchgame.adapters.web.GlobalExceptionHandler";
 
@@ -132,6 +137,30 @@ class JuegoApiTest {
                 .containsExactlyElementsOf(new CalabozoYamlRepository().buscar(2).enemigos().stream()
                         .map(Enemigo::id).toList());
         assertThat(enemigos.valueStream().noneMatch(e -> e.get("vencido").asBoolean())).isTrue();
+    }
+
+    @Test
+    void partida_completa_por_ambos_caminos() throws Exception {
+        UUID jugador = UUID.randomUUID();
+        registrar(jugador, "Ana");
+        llegarAlMonolito(jugador);
+
+        JsonNode enLaEleccion = pelearHastaElegirCamino(jugador);
+        assertThat(enLaEleccion.get("terminada").asBoolean()).isFalse();
+        assertSinRepoUrl(enLaEleccion);
+
+        JsonNode porEstrangular = vencerPorElCamino(jugador, Camino.ESTRANGULAR);
+        assertThat(porEstrangular.get("terminada").asBoolean()).isTrue();
+        assertThat(porEstrangular.get("caminoElegido").asText()).isEqualTo("ESTRANGULAR");
+        assertThat(porEstrangular.get("repoUrl").asText()).isEqualTo(REPO_URL);
+        assertThat(porEstrangular.get("puedeBajar").asBoolean()).isFalse();
+
+        // Terminada la partida, El Monolito se puede volver a pelear para probar el otro camino.
+        pelearHastaElegirCamino(jugador);
+        JsonNode porRefactor = vencerPorElCamino(jugador, Camino.REFACTOR_INTERNO);
+        assertThat(porRefactor.get("terminada").asBoolean()).isTrue();
+        assertThat(porRefactor.get("caminoElegido").asText()).isEqualTo("REFACTOR_INTERNO");
+        assertThat(porRefactor.get("repoUrl").asText()).isEqualTo(REPO_URL);
     }
 
     @Test
@@ -323,6 +352,21 @@ class JuegoApiTest {
         Resp bajada = bajar(jugador);
         assertThat(bajada.status).isEqualTo(200);
         assertThat(bajada.json.get("calabozo").get("numero").asInt()).isEqualTo(2);
+    }
+
+    @Test
+    void bajar_desde_el_ultimo_calabozo_409() throws Exception {
+        UUID jugador = UUID.randomUUID();
+        registrar(jugador, "Ana");
+        llegarAlMonolito(jugador);
+        pelearHastaElegirCamino(jugador);
+        vencerPorElCamino(jugador, Camino.ESTRANGULAR);
+        Resp antes = get("/api/partida", jugador.toString());
+        assertThat(antes.json.get("terminada").asBoolean()).isTrue();
+
+        assertError(bajar(jugador), 409, "regla_violada");
+
+        assertThat(get("/api/partida", jugador.toString()).json).isEqualTo(antes.json);
     }
 
     @Test
@@ -585,20 +629,79 @@ class JuegoApiTest {
 
     /** Inicia el combate contra el enemigo y lo gana lanzando solo críticos. */
     private void ganar(UUID jugador, String enemigoId) throws IOException, InterruptedException {
-        JsonNode partida = iniciar(jugador, enemigoId).json;
+        JsonNode partida = lanzarCriticosMientrasSigaEnCurso(jugador, iniciar(jugador, enemigoId).json);
+        assertThat(partida.get("combate").get("estado").asText()).isEqualTo("GANADO");
+    }
+
+    /** Lanza el crítico de cada situación hasta que el combate deja de estar EN_CURSO; devuelve la partida final. */
+    private JsonNode lanzarCriticosMientrasSigaEnCurso(UUID jugador, JsonNode partida)
+            throws IOException, InterruptedException {
         List<Integer> guardia = new ArrayList<>();
         while ("EN_CURSO".equals(partida.get("combate").get("estado").asText())) {
             assertThat(guardia.size()).isLessThan(20);
             guardia.add(1);
             partida = lanzar(jugador, hechizoCritico(partida)).json.get("partida");
         }
-        assertThat(partida.get("combate").get("estado").asText()).isEqualTo("GANADO");
+        return partida;
     }
 
-    /** La situación del contenido que corresponde al código que muestra la partida. */
+    /** Vence los calabozos 1 a 5, bajando después de cada boss, y a los menores del 6: queda frente a El Monolito. */
+    private void llegarAlMonolito(UUID jugador) throws IOException, InterruptedException {
+        int total = CONTENIDO.cantidad();
+        for (int numero = 1; numero <= total; numero++) {
+            for (Enemigo enemigo : CONTENIDO.buscar(numero).enemigos()) {
+                if (enemigo.tipo() != TipoEnemigo.BOSS_FINAL) {
+                    ganar(jugador, enemigo.id());
+                }
+            }
+            if (numero < total) {
+                Resp bajada = bajar(jugador);
+                assertThat(bajada.status).as(bajada.body).isEqualTo(200);
+                assertThat(bajada.json.get("calabozo").get("numero").asInt()).isEqualTo(numero + 1);
+                assertThat(bajada.json.get("terminada").asBoolean()).isFalse();
+                assertSinRepoUrl(bajada.json);
+            }
+        }
+    }
+
+    /** Inicia El Monolito y lo pelea con críticos hasta el final de la fase común, donde espera la elección. */
+    private JsonNode pelearHastaElegirCamino(UUID jugador) throws IOException, InterruptedException {
+        Resp inicio = iniciar(jugador, MONOLITO);
+        assertThat(inicio.status).as(inicio.body).isEqualTo(200);
+        JsonNode partida = lanzarCriticosMientrasSigaEnCurso(jugador, inicio.json);
+        JsonNode combate = partida.get("combate");
+        assertThat(combate.get("estado").asText()).isEqualTo("ESPERANDO_CAMINO");
+        assertThat(combate.get("vidaEnemigo").asInt()).isEqualTo(6);
+        assertThat(combate.get("situacion") == null || combate.get("situacion").isNull()).isTrue();
+        return partida;
+    }
+
+    /** Elige el camino, comprueba que las situaciones pasan a ser las de ese camino y gana el combate. */
+    private JsonNode vencerPorElCamino(UUID jugador, Camino camino) throws IOException, InterruptedException {
+        Resp eleccion = request("POST", "/api/combates/actual/camino", jugador.toString(),
+                "{\"camino\":\"" + camino.name() + "\"}");
+        assertThat(eleccion.status).as(eleccion.body).isEqualTo(200);
+        JsonNode combate = eleccion.json.get("combate");
+        assertThat(combate.get("estado").asText()).isEqualTo("EN_CURSO");
+        assertThat(combate.get("vidaEnemigo").asInt()).isEqualTo(6);
+        assertThat(combate.path("situacion").isObject()).as(combate.toString()).isTrue();
+        assertThat(situacionDe(eleccion.json).camino()).isEqualTo(camino);
+
+        JsonNode partida = lanzarCriticosMientrasSigaEnCurso(jugador, eleccion.json);
+        assertThat(partida.get("combate").get("estado").asText()).isEqualTo("GANADO");
+        return partida;
+    }
+
+    /** Mientras la partida no terminó, la URL del repositorio no viaja: ni con valor ni con un texto vacío. */
+    private static void assertSinRepoUrl(JsonNode partida) {
+        assertThat(partida.get("repoUrl") == null || partida.get("repoUrl").isNull()).as(partida.toString()).isTrue();
+    }
+
+    /** La situación del contenido que corresponde al código que muestra la partida, en el calabozo en el que está. */
     private Situacion situacionDe(JsonNode partida) {
         JsonNode combate = partida.get("combate");
-        Enemigo enemigo = CALABOZO_1.enemigo(combate.get("enemigoId").asText());
+        Calabozo calabozo = CONTENIDO.buscar(partida.get("calabozo").get("numero").asInt());
+        Enemigo enemigo = calabozo.enemigo(combate.get("enemigoId").asText());
         String codigo = combate.get("situacion").get("codigo").asText();
         Situacion situacion = enemigo.situaciones().stream()
                 .filter(s -> s.codigo().equals(codigo))

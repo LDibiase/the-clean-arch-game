@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.cleanarchgame.application.NoEncontradoException;
+import com.cleanarchgame.domain.Enemigo;
 import com.cleanarchgame.domain.TipoEnemigo;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -13,6 +14,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -35,6 +37,22 @@ class CalabozoYamlRepositoryTest {
         assertThat(repository.buscar(1).boss().nombre()).isEqualTo("El Controller Obeso");
         assertThat(repository.cantidad()).isGreaterThanOrEqualTo(1);
         assertThatThrownBy(() -> repository.buscar(99)).isInstanceOf(NoEncontradoException.class);
+    }
+
+    @Test
+    void el_juego_tiene_6_calabozos_y_termina_en_el_monolito() {
+        CalabozoYamlRepository repository = new CalabozoYamlRepository();
+
+        assertThat(repository.cantidad()).isEqualTo(6);
+        assertThat(repository.buscar(6).boss().tipo()).isEqualTo(BOSS_FINAL);
+        assertThat(IntStream.rangeClosed(1, 6).mapToObj(numero -> repository.buscar(numero).boss().nombre()))
+                .containsExactly("El Controller Obeso", "El Espectro Anémico", "El Service de Mil Cabezas",
+                        "El Dragón de la Base de Datos", "El Golem del Framework", "El Monolito");
+        List<String> enemigos = IntStream.rangeClosed(1, 6).boxed()
+                .flatMap(numero -> repository.buscar(numero).enemigos().stream())
+                .map(Enemigo::id)
+                .toList();
+        assertThat(enemigos).hasSize(18).doesNotHaveDuplicates();
     }
 
     @Test

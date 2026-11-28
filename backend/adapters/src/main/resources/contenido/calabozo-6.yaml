@@ -1,0 +1,1338 @@
+# Calabozo 6: migrar de a partes. El boss final, con sus dos caminos.
+# Reglas de escritura en docs/contenido/guia-de-contenido.md.
+numero: 6
+nombre: La Cámara del Gran Registro
+introduccion: >
+  Al fondo late El Monolito: el Gran Registro entero, Grails y Spring Boot
+  viejo, doce años de reglas que nadie anotó. Lo de arriba es la forma a la
+  que se quiere llegar; acá se aprende a llegar sin parar la escuela.
+  Reescribir todo de una deja meses sin nada en producción y lo apuesta a un
+  día de corte: se migra de a partes, y cada parte llega a producción con
+  vuelta atrás. Antes de tocar código viejo, tests de caracterización: fijan
+  lo que hace hoy, rarezas incluidas, no lo que debería hacer. Se corta por
+  capacidad de la escuela (inscripciones, boletines) y no por capa técnica,
+  se empieza por sus reglas, y lo que nadie usa no se migra. Lo nuevo no usa
+  tablas ni clases viejas directo: les habla por un puerto, en sus palabras,
+  y un adapter traduce; si una regla todavía la decide el monolito, el
+  adapter se la pregunta. Cada dato tiene un solo dueño, que es el que lo
+  escribe. Después elegís camino. Estrangular: un sistema nuevo al lado le
+  saca funcionalidades de a una con una ruta en la puerta de entrada, sin
+  escribir en dos bases a la vez, hasta apagar y borrar lo viejo; se paga
+  operando dos sistemas mientras dure. O refactorizar desde adentro: módulos
+  con una API pública, dependencias en una sola dirección, límites que hace
+  cumplir el build y cada reemplazo decidido en un solo lugar; se paga
+  quedándose un tiempo en el framework viejo. Ninguno es el correcto.
+enemigos:
+
+  - id: c6-heraldo-big-bang
+    nombre: Heraldo del Big Bang
+    tipo: MENOR
+    concepto: Se migra de a partes que llegan a producción, no con una reescritura que espera el día del corte
+    situaciones:
+
+      - id: c6-heraldo-big-bang-1
+        contexto: >
+          Registro 2.0 lleva once meses reescribiendo todo, con el monolito
+          congelado "para no correr detrás de un blanco móvil". Ahora el
+          ministerio cambió la regla de alumnos libres para marzo, y del 2.0 no
+          hay nada en producción.
+        codigo: |
+          // Registro 2.0: 11 meses, 14 de 160 pantallas,
+          // nada en producción. Corte: "cuando esté todo".
+          // RegistroDeAsistencia (2.0), ya probada:
+          public boolean quedaLibre() {
+            return faltas() / diasDeClase > 0.25;
+          }
+
+          // Monolito, congelado hasta el corte:
+          class AsistenciaService { // Grails
+            boolean esLibre(Alumno a) {
+              faltasDe(a) / diasDe(a) > 0.25
+            }
+          }
+          // Marzo: libre con 15 % de injustificadas.
+        codigoArreglado: |
+          // RegistroDeAsistencia (2.0), con la regla de
+          // marzo, en producción como primera parte:
+          public boolean quedaLibre() {
+            return injustificadas() / diasDeClase > 0.15;
+          }
+
+          // El monolito se descongela y le pregunta:
+          class AsistenciaService { // Grails
+            def asistencias // la parte nueva
+            boolean esLibre(Alumno a) {
+              asistencias.quedaLibre(a.id)
+            }
+          }
+          // Al lado o adentro, según el camino. Las
+          // otras 145 pantallas esperan su turno.
+        hechizos:
+          - id: a
+            nombre: Adelantar a marzo el corte del 2.0 entero, para que la regla esté en producción
+            efectividad: ERROR
+            explicacion: >
+              Para una regla, 146 pantallas sin terminar salen juntas un fin de
+              semana, y si algo falla, falla todo a la vez. El blanco móvil no se
+              esquiva apurando el día del corte: se lo agranda.
+          - id: b
+            nombre: Programar la regla también en el monolito congelado, y seguir con el plan del 2.0
+            efectividad: PARCIAL
+            explicacion: >
+              Marzo queda cubierto: el monolito aplica la regla nueva. Pero cada
+              cambio se va a escribir dos veces mientras dure la reescritura, el
+              congelamiento ya no congela nada, y el 2.0 sigue sin una pantalla en
+              producción.
+          - id: c
+            nombre: Poner en producción la asistencia del 2.0 como primera parte
+            efectividad: CRITICO
+            explicacion: >
+              La regla se escribe una vez y llega a tiempo, y el 2.0 deja de ser
+              una apuesta a un solo día: asistencias aprende en producción lo que
+              ningún ensayo enseña. Las otras pantallas siguen, de a una.
+          - id: d
+            nombre: Programar la regla como parte del 2.0, que es el sistema que va a quedar
+            efectividad: ERROR
+            explicacion: >
+              En marzo la regla no la aplica nadie: el 2.0 no atiende a ninguna
+              escuela y el monolito sigue con el 25 %. Lo que no está en producción
+              no cumple ninguna normativa.
+
+      - id: c6-heraldo-big-bang-2
+        contexto: >
+          El plan de corte: un viernes a la noche pasan juntas las 160 pantallas y
+          las 40 tablas, con un flag global como plan B. En el ensayo falló el
+          cierre de boletines, y apagar el flag devolvió al monolito también
+          inscripciones y asistencias, que andaban bien.
+        codigo: |
+          // En la puerta, para las 160 pantallas:
+          if (flags.activo("todo-lo-nuevo")) {
+            return nuevo.atender(pedido);
+          }
+          return monolito.atender(pedido);
+
+          // Viernes 20 h: migrar las 40 tablas y
+          // prender el flag para las 900 escuelas.
+          // Plan B: apagarlo, para todo y para todas.
+        codigoArreglado: |
+          // Cada parte con su flag, de a escuelas:
+          if (flags.activo("inscripciones", escuela)) {
+            return nuevo.atender(pedido);
+          }
+          return monolito.atender(pedido);
+
+          // Primero inscripciones, en cinco escuelas.
+          // Si después falla boletines, se apaga solo
+          // boletines, y solo donde estaba prendido.
+          // Cada parte ensaya antes cómo vuelve, con
+          // sus datos.
+        hechizos:
+          - id: a
+            nombre: Darle a cada parte su propio flag y prenderla de a pocas escuelas
+            efectividad: CRITICO
+            explicacion: >
+              Una falla en boletines apaga boletines, no la escuela entera, y cada
+              paso toca a pocas escuelas: volver atrás es chico y se ensaya en
+              serio. El corte deja de ser un día y pasa a ser una serie de pasos
+              aburridos.
+          - id: b
+            nombre: Ensayar el corte completo dos veces más y conservar el flag global
+            efectividad: ERROR
+            explicacion: >
+              Más ensayos encuentran más errores, pero el corte sigue siendo un
+              solo día: 900 escuelas juntas y un flag que, al apagarse, devuelve
+              todo. Ensayar mejor no achica lo que se juega.
+          - id: c
+            nombre: Prender el flag global de a escuelas, empezando por cinco
+            efectividad: PARCIAL
+            explicacion: >
+              Cinco escuelas en vez de 900: el golpe es mucho más chico. Pero
+              adentro de cada escuela sigue siendo todo o nada: si falla boletines,
+              esas cinco vuelven al monolito con inscripciones y asistencias
+              incluidas.
+          - id: d
+            nombre: Sacar el plan B, que con el flag prendido cada parte se arregla para adelante
+            efectividad: ERROR
+            explicacion: >
+              Si no hay vuelta atrás, no se vuelve: un lunes con boletines caídos
+              se arregla en caliente en 900 escuelas. El riesgo no desapareció; se
+              quedó sin salida.
+
+      - id: c6-heraldo-big-bang-3
+        contexto: >
+          "Ya que migramos, un esquema prolijo": la migración convierte las 40
+          tablas viejas en una noche. En el ensayo, el 3 % de las filas no entró
+          (notas "AUS", alumnos con dos DNI, cursos sin año) y el script abortó a
+          las 4:10, en la tabla 23.
+        codigo: |
+          // MigracionTotal: las 40 tablas, una noche
+          for (String tabla : TABLAS_VIEJAS) { // 40
+            for (Map<String, Object> fila : leer(tabla)) {
+              nuevo.insertar(convertir(tabla, fila));
+            }
+          }
+          // Ensayo: el 3 % de las filas no convierte.
+          // nota = "AUS", alumnos con dos DNI, cursos
+          // sin año. Abortó a las 4:10, en la 23.
+          // El esquema nuevo se diseñó entero, para las
+          // 40, antes de mover una sola parte.
+        codigoArreglado: |
+          // Solo los datos de la parte que se migra
+          // (inscripciones: 3 tablas, no 40):
+          for (Map<String, Object> fila : leer("INS")) {
+            try {
+              inscripciones.guardar(aInscripcion(fila));
+            } catch (FilaRechazadaException e) {
+              apartadas.guardar(fila, e.motivo());
+            }
+          }
+          // aInscripcion arma la Inscripcion (y su Dni)
+          // y traduce su rechazo: lo apartado se revisa
+          // con Secretaría antes de prender la parte.
+          // Las otras 37 tablas esperan su turno, y qué
+          // es una nota "AUS" lo decide boletines.
+        hechizos:
+          - id: a
+            nombre: Saltear las filas que no convierten y terminar la noche igual
+            efectividad: ERROR
+            explicacion: >
+              La noche termina y el 3 % desaparece sin ruido: alumnos que no
+              figuran, notas que faltan en el boletín. Lo que no convierte no es
+              basura: es una regla que nadie anotó o un dato que hay que corregir.
+          - id: b
+            nombre: Pasar a texto las columnas nuevas, que solo así entran las 40 tablas
+            efectividad: ERROR
+            explicacion: >
+              Entra todo, y el esquema prolijo hereda las rarezas: una nota "AUS"
+              donde el dominio espera una Nota de 1 a 10. Ya no explota el script;
+              explota la primera vez que alguien arme ese boletín, en producción.
+          - id: c
+            nombre: Limpiar las rarezas en el monolito, parte por parte, y volver a migrar las 40
+            efectividad: PARCIAL
+            explicacion: >
+              Corregir en origen es trabajo real, y algunas rarezas lo merecen. Pero
+              sigue siendo una sola noche para 40 tablas: cualquier rareza nueva
+              vuelve a abortar todo, y nada se mueve hasta tener el esquema entero.
+          - id: d
+            nombre: Migrar solo las tablas de la parte que se mueve, y apartar lo que no convierte
+            efectividad: CRITICO
+            explicacion: >
+              Tres tablas en vez de cuarenta, cuando le toca a su parte, y lo que no
+              entra queda a la vista para decidirlo con Secretaría, en vez de abortar
+              la noche o perderse. Las rarezas de boletines esperan a boletines.
+
+  - id: c6-parasito-compartido
+    nombre: Parásito Compartido
+    tipo: MENOR
+    concepto: Lo nuevo no se alimenta de tablas ni clases viejas; les habla por un puerto y un adapter traduce
+    situaciones:
+
+      - id: c6-parasito-compartido-1
+        contexto: >
+          Armar los boletines nuevos necesita las materias del curso, que siguen
+          en el monolito. El test pide una copia de la base vieja, y cuando el
+          monolito partió PLA_MATERIA en dos tablas hubo que tocar este caso de
+          uso y otros cinco que la leían igual.
+        codigo: |
+          // ArmarBoletinesUseCase (código nuevo)
+          List<String> materias = jdbc.queryForList(
+              "SELECT MAT_NOMBRE FROM PLA_MATERIA"
+              + " WHERE CUR_ID = ?", String.class,
+              cursoId);
+          for (Long alumnoId : alumnos) {
+            boletines.guardar(Boletin.nuevo(alumnoId,
+                trimestre, materias));
+          }
+          // El plan de estudios sigue siendo del
+          // monolito. Otros cinco casos de uso nuevos
+          // leen PLA_MATERIA igual.
+        codigoArreglado: |
+          // Código nuevo: el puerto, en sus palabras
+          public interface PlanDeEstudios {
+            List<String> materiasDe(Long cursoId);
+          }
+          // ArmarBoletinesUseCase pide:
+          List<String> materias = plan.materiasDe(cursoId);
+
+          // Adapter: el único que conoce la tabla vieja
+          class PlanDeEstudiosDelMonolito
+              implements PlanDeEstudios { /* JDBC */ }
+          // El test usa un plan en memoria. Si el
+          // monolito vuelve a partir la tabla, cambia
+          // el adapter; cuando el plan se migre, también.
+        hechizos:
+          - id: a
+            nombre: Juntar la consulta en un adapter PlanDeEstudiosDao y llamarlo desde los seis
+            efectividad: PARCIAL
+            explicacion: >
+              La próxima vez que el monolito parta la tabla, se toca una clase y no
+              seis: avance real. Pero sin un puerto no hay inversión: los casos de
+              uso importan una clase JDBC atada a la tabla vieja, y sus tests siguen
+              pidiendo la base vieja.
+          - id: b
+            nombre: Copiar PLA_MATERIA a la base nueva con un job y que el caso de uso lea la copia
+            efectividad: ERROR
+            explicacion: >
+              El caso de uso sigue con SQL y JdbcTemplate, ahora contra una copia
+              que llega un día tarde. El test sigue necesitando una base, y la forma
+              de la tabla vieja se copió entera.
+          - id: c
+            nombre: Leer desde el caso de uso una vista SQL que haga de puerto
+            efectividad: ERROR
+            explicacion: >
+              Ganancia real: si el monolito parte la tabla, se arregla la vista.
+              Pero una vista no es un puerto: SQL y JdbcTemplate siguen en el caso de
+              uso, un framework donde no va, y su test sigue pidiendo la base vieja.
+          - id: d
+            nombre: Pedir las materias a un puerto PlanDeEstudios y que su adapter lea la tabla vieja
+            efectividad: CRITICO
+            explicacion: >
+              El caso de uso pide lo que necesita en palabras de la escuela, y su
+              test usa un plan en memoria. El acople con la tabla vieja no
+              desaparece: queda en un solo adapter, que es lo que cambia si el
+              monolito toca la tabla o cuando el plan se migre.
+
+      - id: c6-parasito-compartido-2
+        contexto: >
+          El adapter que lee las inscripciones viejas le pasa al dominio nuevo el
+          código del monolito tal cual. El monolito sumó "BP" (baja por pase), y
+          para el cupo nuevo esos 40 alumnos siguen ocupando lugar: 4.º B rechazó
+          inscripciones con bancos libres.
+        codigo: |
+          // Adapter que lee INS_INSCRIPCION (vieja):
+          Inscripcion aDominio(ResultSet rs)
+              throws SQLException {
+            return Inscripcion.rehidratar(
+                rs.getLong("INS_ID"),
+                rs.getString("INS_EST")); // "A", "B"...
+          }
+
+          // Inscripcion (dominio nuevo):
+          public boolean ocupaCupo() {
+            return !estado.equals("B");
+          }
+          // "BP" no es "B": ocupa cupo.
+        codigoArreglado: |
+          // Adapter: traduce, y lo que no conoce, avisa
+          Estado estado(String cod) {
+            return switch (cod) {
+              case "P" -> Estado.PENDIENTE;
+              case "A" -> Estado.CONFIRMADA;
+              case "B", "BP" -> Estado.BAJA;
+              default -> throw
+                  new CodigoDesconocidoException(cod);
+            };
+          }
+          // Inscripcion: ni un código del monolito
+          public boolean ocupaCupo() {
+            return estado != Estado.BAJA;
+          }
+          // Un código nuevo hace fallar el adapter.
+        hechizos:
+          - id: a
+            nombre: Traducir cada código del monolito a Estado en el adapter, y fallar si no lo conoce
+            efectividad: CRITICO
+            explicacion: >
+              El vocabulario del monolito se queda en el borde: el dominio habla de
+              PENDIENTE, CONFIRMADA y BAJA, como en el osario. Un código nuevo hace
+              fallar el adapter en voz alta la primera vez, en vez de ocupar bancos
+              en silencio.
+          - id: b
+            nombre: Sumar el código BP al chequeo de ocupaCupo() en Inscripcion
+            efectividad: PARCIAL
+            explicacion: >
+              4.º B vuelve a tener sus bancos: resuelve lo de hoy. Pero el dominio
+              nuevo sigue hablando en códigos del monolito, y el próximo que sume
+              el viejo se va a colar igual de callado.
+          - id: c
+            nombre: Traer al dominio nuevo el enum EstadoLegacy del monolito y comparar con él
+            efectividad: ERROR
+            explicacion: >
+              Ahora el dominio nuevo importa una clase del monolito: cada código que
+              sume el viejo cambia el nuevo, y BP sigue ocupando cupo hasta que
+              alguien toque Inscripcion. El parásito pasó de la fila a la clase.
+          - id: d
+            nombre: Que el adapter traduzca los códigos a Estado y tome CONFIRMADA ante uno que no conoce
+            efectividad: ERROR
+            explicacion: >
+              El dominio queda sin códigos viejos, pero la traducción se traga lo
+              que no entiende: BP entra como CONFIRMADA y 4.º B sigue rechazando con
+              bancos libres. Un valor por defecto escondió justo lo que había que
+              ver.
+
+      - id: c6-parasito-compartido-3
+        contexto: >
+          Inscripciones ya vive en código nuevo, pero la matrícula la sigue
+          cobrando el monolito. El PR la inserta directo en la tabla vieja de
+          cuotas y se saltea lo que hace CuotaService: 120 familias con hermanos
+          pagaron sin descuento y sin rastro en el historial.
+        codigo: |
+          // Adapter de cuotas (código nuevo)
+          public void matriculaDe(Inscripcion i) {
+            jdbc.update("INSERT INTO CUO_CUOTA"
+                + " (ALU_ID, CUO_TIPO, CUO_MONTO)"
+                + " VALUES (?, 'MAT', ?)",
+                i.alumnoId(), tarifas.matricula());
+          }
+
+          // Monolito, lo que se salteó:
+          // CuotaService.generarMatricula(alumnoId)
+          // aplica el descuento por hermanos y
+          // escribe CUO_HISTORIAL.
+        codigoArreglado: |
+          // Adapter de cuotas (código nuevo): le pide
+          // al dueño, que aplica sus reglas
+          public void matriculaDe(Inscripcion i) {
+            cuotaService.generarMatricula(i.alumnoId());
+          }
+          // Si lo nuevo vive adentro del monolito, es
+          // esta llamada, dentro de la transacción que
+          // abre quien llama. Si vive al lado, el
+          // monolito expone una puerta chica que llama
+          // a lo mismo, y el adapter decide qué hacer
+          // si no responde: reintentar o avisar.
+          // Descuento e historial: siempre del dueño.
+        hechizos:
+          - id: a
+            nombre: Migrar también las cuotas al código nuevo antes de terminar con las inscripciones
+            efectividad: PARCIAL
+            explicacion: >
+              Con cuotas en código nuevo, la matrícula la escribe su dueño:
+              resuelve. Pero es una segunda capacidad migrada a las apuradas, con
+              sus propias rarezas, e inscripciones queda esperando: la parte se
+              agrandó justo cuando había que achicarla.
+          - id: b
+            nombre: Que el adapter le pida la matrícula a CuotaService, no a su tabla
+            efectividad: CRITICO
+            explicacion: >
+              La matrícula la escribe quien es dueño de las cuotas, con su descuento
+              y su historial. Que lo nuevo llame a lo viejo mientras dura la
+              migración es una transición legítima; cuando cuotas se migre, cambia
+              este adapter y nadie más.
+          - id: c
+            nombre: Copiar en el adapter el descuento por hermanos y el INSERT al historial
+            efectividad: ERROR
+            explicacion: >
+              Las familias dejan de pagar de más, con la regla escrita dos veces.
+              Cuando Administración cambie el descuento del tercer hermano,
+              CuotaService lo va a tener y la copia no: la misma familia paga
+              distinto según por dónde se inscribió.
+          - id: d
+            nombre: Agregar un trigger en la tabla de cuotas que aplique el descuento por hermanos
+            efectividad: ERROR
+            explicacion: >
+              En la cripta un trigger podía ser una opción con costo; acá la regla
+              ya vive en CuotaService, que también inserta: las matrículas que
+              genera el monolito se descuentan dos veces. Y el historial sigue sin
+              escribirse.
+
+  - id: c6-monolito
+    nombre: El Monolito
+    tipo: BOSS_FINAL
+    concepto: Migrar sin parar la escuela, de a partes y con red, por el camino que elijas
+    situaciones:
+
+      - id: c6-monolito-1
+        contexto: >
+          Primera pieza: el promedio del boletín, que vive en un BoletinService de
+          Grails de 2014 sin un test. El PR lo pasa a Boletin, en Java, escrito
+          desde el reglamento, y "arregla de paso" lo de los talleres. Nadie sabe
+          si eso era una regla o un error.
+        codigo: |
+          // BoletinService.groovy (2014, sin tests)
+          def promedio(Alumno a) {
+            def notas = Nota.findAllByAlumno(a).findAll {
+              !it.materia.nombre.startsWith('Taller')
+            }
+            def suma = notas.sum {
+              it.recuperatorio ?: it.valor
+            }
+            Math.round(suma / notas.size() * 2) / 2
+          }
+
+          // El PR: Boletin.promedio(), en Java, según el
+          // reglamento. "Arreglé de paso lo de Taller."
+        codigoArreglado: |
+          // Antes de mover: fijar lo que da hoy
+          @ParameterizedTest
+          @MethodSource("boletinesDelAnioPasado")
+          void da_lo_mismo_que_el_monolito(Caso c) {
+            assertThat(Boletin.de(c.notas()).promedio())
+                .isEqualByComparingTo(c.promedioViejo());
+          }
+          // 31.000 casos reales, anonimizados; el
+          // promedioViejo sale de correr el
+          // BoletinService de Grails sobre esos datos.
+          // Taller queda como hoy. Si era un error, se
+          // cambia después, a propósito y con aviso.
+        hechizos:
+          - id: a
+            nombre: Mover el promedio viejo a Boletin y, de paso, arreglar lo de los talleres
+            efectividad: ERROR
+            explicacion: >
+              Cambia el promedio de cada alumno con taller y nadie lo decidió: el
+              lunes las familias ven otra nota y nadie sabe explicar por qué. Si
+              excluir los talleres era una regla, el arreglo la rompió en silencio.
+          - id: b
+            nombre: Anotar las reglas con quien conoce el BoletinService desde 2014
+            efectividad: PARCIAL
+            explicacion: >
+              Esa memoria vale oro, y seguro explica lo de los talleres. Pero doce
+              años no entran en una charla: lo que no se recuerde se pierde, y nada
+              comprueba que el Boletin nuevo dé lo mismo que el viejo.
+          - id: c
+            nombre: Escribir tests de caracterización para el Boletin nuevo, según el reglamento
+            efectividad: ERROR
+            explicacion: >
+              Eso no caracteriza nada: prueba lo que debería hacer, no lo que hace
+              hoy. El Boletin nuevo pasa sus tests y da distinto en cada boletín con
+              taller, que es justo lo que había que descubrir antes de mover.
+          - id: d
+            nombre: Fijar con tests lo que da el BoletinService viejo con datos reales, antes de mover
+            efectividad: CRITICO
+            explicacion: >
+              El monolito es la especificación más exacta que hay, rarezas
+              incluidas: el Boletin nuevo tiene que dar lo mismo en 31.000 casos. Lo
+              de los talleres deja de ser una sorpresa y pasa a ser una decisión,
+              que se toma aparte.
+
+      - id: c6-monolito-2
+        contexto: >
+          Arranca la migración de inscripciones. La prioridad de hermanos cambió
+          tres veces este año, y cada vez fue tocar este controller de 600 líneas
+          y probar a mano. Hay que elegir con qué empieza el primer mes.
+        codigo: |
+          // InscripcionController.groovy (600 líneas)
+          def save() {
+            def a = Alumno.get(params.alumnoId)
+            def c = Curso.get(params.cursoId)
+            if (Cuota.countByAlumnoAndPagada(a, false)) {
+              flash.message = 'Tiene deuda'
+              return redirect(action: 'create')
+            }
+            if (c.lleno() && !a.tieneHermanoEn(c)) {
+              flash.message = 'Sin cupo'
+              return redirect(action: 'create')
+            }
+            new Inscripcion(alumno: a, curso: c).save()
+            redirect(action: 'show', id: a.id)
+          }
+        codigoArreglado: |
+          // InscribirAlumnoUseCase, lo primero que migra
+          public void ejecutar(Long alumnoId,
+                               Long cursoId) {
+            if (cuotas.tieneDeuda(alumnoId)) {
+              throw new AlumnoConDeudaException(alumnoId);
+            }
+            Curso c = cursos.buscar(cursoId);
+            inscripciones.guardar(c.inscribir(
+                alumnos.buscar(alumnoId), hoy));
+          }
+          // Cupo y hermanos, en Curso.inscribir(). Los
+          // puertos los implementa GORM, por ahora. El
+          // controller de Grails lo llama dentro de un
+          // withTransaction y traduce las excepciones.
+        hechizos:
+          - id: a
+            nombre: Pasar las reglas a un caso de uso en Java y que el controller de Grails lo llame
+            efectividad: CRITICO
+            explicacion: >
+              Las reglas pasan a Java puro y entran a producción ya, por la pantalla
+              de siempre. El cuarto cambio de la prioridad de hermanos toca Curso y
+              su test, no el controller, y esas clases sirven igual al lado o adentro
+              del monolito.
+          - id: b
+            nombre: Empezar por pantallas nuevas en React, contra el mismo controller de Grails
+            efectividad: ERROR
+            explicacion: >
+              La escuela ve algo nuevo y el monolito no cambia nada: las reglas
+              siguen en el controller de 600 líneas, y el cuarto cambio de la
+              prioridad de hermanos va a ser igual que los tres anteriores.
+          - id: c
+            nombre: Empezar por el esquema nuevo de tablas de inscripciones y su migración
+            efectividad: ERROR
+            explicacion: >
+              Se diseña lo que menos duele y las reglas siguen en el controller.
+              Encima, ahora hay dos esquemas de inscripciones que mantener parejos,
+              y el próximo cambio de hermanos no es más fácil que el anterior.
+          - id: d
+            nombre: Escribir entero el módulo nuevo, caso de uso y reglas primero, y estrenarlo al final
+            efectividad: PARCIAL
+            explicacion: >
+              Empieza por donde corresponde, y las reglas van a quedar en su lugar.
+              Pero hasta el estreno nada llega a producción: el próximo cambio de
+              hermanos se hace en el controller viejo y después otra vez en lo
+              nuevo.
+
+      - id: c6-monolito-3
+        contexto: >
+          Boletines ya es código nuevo, pero la condición de libre la decide
+          todavía el monolito, que ya aplica la normativa de marzo y la expone en
+          un endpoint. El PR copió el cálculo de antes: 18 alumnos libres
+          recibieron promedio.
+        codigo: |
+          // CerrarTrimestreUseCase (boletines, nuevo).
+          // Lo llaman el controller y el job nocturno.
+          for (Boletin b : bs) {
+            // Copiado del monolito, versión vieja:
+            double faltas = faltasDe(b.alumnoId());
+            Condicion c = faltas / dias > 0.25
+                ? Condicion.LIBRE : Condicion.REGULAR;
+            b.cerrar(hoy, c); // un libre no promedia
+          }
+          // Monolito: AsistenciaService.esLibre(), con
+          // la normativa de marzo (15 % de faltas
+          // injustificadas), en el endpoint
+          // GET /api/asistencias/condicion.
+        codigoArreglado: |
+          // Boletines: el puerto, en sus palabras
+          public interface Asistencias {
+            Condicion condicionDe(Long alumnoId);
+          }
+          // CerrarTrimestreUseCase:
+          b.cerrar(hoy, asistencias.condicionDe(
+              b.alumnoId()));
+
+          // Adapter: se la pregunta al monolito, que
+          // decide (a AsistenciaService si boletines vive
+          // adentro, a su endpoint si vive al lado).
+          class AsistenciasDelMonolito
+              implements Asistencias { ... }
+          // Cuando asistencias se migre, cambia esto.
+        hechizos:
+          - id: a
+            nombre: Corregir la copia al 15 % y dejar el cálculo de la condición en el caso de uso
+            efectividad: ERROR
+            explicacion: >
+              Los 18 de hoy quedan bien, con la regla escrita dos veces. La próxima
+              normativa, como las llegadas tarde, llega al monolito y no a la copia,
+              y el mismo alumno vuelve a ser libre en un lado y regular en el otro.
+          - id: b
+            nombre: Pedir la condición a un puerto y que su adapter la calcule con las tablas de asistencia
+            efectividad: ERROR
+            explicacion: >
+              El puerto está bien, pero el adapter calcula: la regla se copió igual,
+              ahora escondida en el borde. Leer un dato de una tabla vieja es una
+              cosa; recalcular lo que decide el monolito es otra, y se desactualiza
+              con la próxima normativa.
+          - id: c
+            nombre: Pedir la condición a un puerto, y que el adapter se la pregunte al monolito
+            efectividad: CRITICO
+            explicacion: >
+              La regla vive donde se mantiene, y boletines la usa sin copiarla:
+              llamar a lo viejo mientras dura la migración es una transición
+              legítima. Cuando asistencias se migre, cambia el adapter y el cierre ni
+              se entera.
+          - id: d
+            nombre: Que el controller le pregunte la condición al monolito y se la pase al caso de uso
+            efectividad: PARCIAL
+            explicacion: >
+              Sin copia y sin framework en el caso de uso: resuelve. Pero la
+              condición depende de quién llama, y el job nocturno, que también
+              cierra trimestres, tiene que acordarse de preguntar o promedia libres
+              otra vez.
+
+      - id: c6-monolito-4
+        contexto: >
+          Otra parte del equipo migra por capas: primero las 120 consultas de todo
+          el monolito, después los 85 services, al final los 160 controllers. Van
+          cuatro meses, la escuela no vio ningún cambio, y un bug al calificar
+          exámenes quedó mitad en Groovy y mitad en Java.
+        codigo: |
+          // Plan por capas, mes 4:
+          // [x] 120 consultas a repositories Java
+          // [ ] 85 services   [ ] 160 controllers
+
+          // ExamenService.groovy, hoy:
+          def calificar(Long id, BigDecimal valor) {
+            def e = examenRepositoryNuevo.buscar(id)
+            if (valor < 1 || valor > 10) { ... } // Groovy
+            e.valor = valor
+            examenRepositoryNuevo.guardar(e) // Java
+          }
+          // El bug de calificar: ¿Groovy o Java?
+        codigoArreglado: |
+          // Exámenes de punta a punta, antes que nada:
+          // Examen y su Nota, CalificarExamenUseCase,
+          // su repository y el controller que lo llama.
+          public void ejecutar(Long examenId, Nota nota) {
+            Examen e = examenes.buscar(examenId);
+            e.calificar(nota);
+            examenes.guardar(e);
+          }
+          // Con exámenes entero en producción, se borra
+          // lo viejo de exámenes: un bug tiene un solo
+          // lugar donde mirar. Las otras capacidades
+          // siguen como estaban hasta su turno.
+        hechizos:
+          - id: a
+            nombre: Seguir el plan con los 85 services, y llegar a producción con la última capa
+            efectividad: ERROR
+            explicacion: >
+              Otros meses sin nada visible, y todas las capacidades un poco más
+              mezcladas: no se puede borrar nada del monolito hasta que esté la
+              última capa de todas, y el bug de calificar sigue repartido.
+          - id: b
+            nombre: Terminar exámenes de punta a punta y en producción antes de empezar otra capacidad
+            efectividad: CRITICO
+            explicacion: >
+              Una capacidad entera se usa, se prueba y se apaga en el monolito: el
+              bug de calificar tiene un solo lugar. Las capas sirven para ordenar lo
+              de adentro de cada parte, no para ordenar el plan.
+          - id: c
+            nombre: Cortar por capacidad, pero exámenes con todo lo académico, como una sola parte
+            efectividad: PARCIAL
+            explicacion: >
+              Vertical, que es lo que faltaba: cuando termine, lo académico se apaga
+              en el monolito. Pero es tan grande que vuelven los meses sin
+              producción, y un problema en asistencias frena también a exámenes.
+          - id: d
+            nombre: Loguear cada paso de calificar para ver si el bug es Groovy o Java
+            efectividad: ERROR
+            explicacion: >
+              Vas a encontrar este bug, y el próximo va a estar igual de repartido:
+              la mezcla sigue y la escuela sigue sin ver nada. Como en la cripta, los
+              logs no separan lo que está mezclado.
+
+      - id: c6-monolito-5
+        contexto: >
+          Inscripciones ya tiene su caso de uso nuevo, con la regla de cupo. Pero
+          el pase de división de la pantalla vieja sigue escribiendo la tabla por
+          su cuenta: 4.º B quedó con 38 alumnos en un aula de 32.
+        codigo: |
+          // Pase de división, pantalla vieja (Grails)
+          def pasar(Long alumnoId, Long cursoId) {
+            def i = Inscripcion.vigenteDe(alumnoId)
+            i.curso = Curso.get(cursoId) // sin cupo
+            i.save(flush: true)
+            redirect(action: 'show', id: alumnoId)
+          }
+
+          // Código nuevo, que también escribe la tabla:
+          // InscribirAlumnoUseCase y
+          // CambiarDeDivisionUseCase, con el cupo en
+          // Curso. Dos que escriben, dos reglas.
+        codigoArreglado: |
+          // Pase de división, pantalla vieja: pide
+          def pasar(Long alumnoId, Long cursoId) {
+            try {
+              inscripciones.cambiarDeDivision(alumnoId,
+                  cursoId)
+            } catch (SinCupoException e) {
+              flash.message = 'Sin cupo en ese curso'
+            }
+            redirect(action: 'show', id: alumnoId)
+          }
+          // inscripciones llega al caso de uso nuevo:
+          // en un withTransaction, si lo nuevo vive
+          // adentro, o por su endpoint, si vive al lado.
+          // Un solo dueño escribe, con su regla de cupo.
+        hechizos:
+          - id: a
+            nombre: Que la pantalla vieja le pregunte a lo nuevo si hay cupo y siga escribiendo
+            efectividad: PARCIAL
+            explicacion: >
+              Ya no se pasa de 32 por esta pantalla, y la regla no se copió. Pero la
+              tabla sigue con dos que escriben: entre la pregunta y el save, dos
+              pases a la vez se pasan de cupo, y la próxima regla de pases hay que
+              acordarse de preguntarla.
+          - id: b
+            nombre: Copiar el chequeo de cupo de Curso en la pantalla vieja de pases de Grails
+            efectividad: ERROR
+            explicacion: >
+              Dos copias del cupo, en dos lenguajes. Cuando los alumnos con
+              integración cuenten doble, Curso lo va a saber y la pantalla vieja no,
+              y 4.º B se vuelve a llenar según por dónde entró el pase.
+          - id: c
+            nombre: Que un job nocturno revise el cupo y avise de los cursos excedidos
+            efectividad: ERROR
+            explicacion: >
+              Avisa a la mañana lo que ya pasó: los 38 siguen entrando y alguien
+              tiene que reacomodar alumnos a mano. Detectar no es cumplir una regla.
+          - id: d
+            nombre: Que la pantalla vieja le pida el pase a CambiarDeDivisionUseCase
+            efectividad: CRITICO
+            explicacion: >
+              Las inscripciones tienen un solo dueño, que escribe con sus reglas, y
+              lo viejo pasa a ser un cliente más. El cupo se cumple venga el pase de
+              donde venga, y cuando la pantalla vieja se apague, no queda nada que
+              desenredar.
+
+      - id: c6-monolito-6
+        contexto: >
+          Antes de migrar el controller de inscripciones se miraron los accesos de
+          los últimos doce meses, acción por acción. Hay que decidir qué se migra
+          y qué no.
+        codigo: |
+          class InscripcionController { // Grails
+            def index() { ... }        // 41.200 visitas
+            def create() { ... }       // 9.800
+            def save() { ... }         // 9.750
+            def reinscribirTodos() {...} // 3, en marzo
+            def pasarDeAnio() { ... }  // 12, en diciembre
+            def exportarDbf() { ... }  // 0
+            def fichaVieja() { ... }   // 0
+            // ...y 15 acciones más, con sus visitas
+          }
+          // Accesos de los últimos doce meses.
+        codigoArreglado: |
+          class InscripcionController { // lo que migra
+            def index() { ... }
+            def create() { ... }
+            def save() { ... }
+            def reinscribirTodos() { ... } // marzo
+            def pasarDeAnio() { ... }      // diciembre
+            // ...y las otras que se usaron en el año
+          }
+          // exportarDbf y fichaVieja: cero en un año que
+          // incluye marzo y diciembre. Se avisa, se
+          // apagan y se borran; no se migran. Lo dudoso
+          // se confirma con Secretaría antes.
+        hechizos:
+          - id: a
+            nombre: Migrar lo que se usó en el año, aunque sea una vez, y apagar lo que no
+            efectividad: CRITICO
+            explicacion: >
+              Un año de accesos cubre el calendario escolar entero: lo de marzo y
+              lo de diciembre se usa, aunque poco. Lo que no se tocó en doce meses
+              se avisa, se apaga y se borra: no hay código más barato de migrar que
+              el que no se migra.
+          - id: b
+            nombre: Migrar lo diario y dejar en el monolito lo que se usa poco
+            efectividad: PARCIAL
+            explicacion: >
+              Lo diario sale rápido y nada se rompe. Pero inscripciones queda
+              partida: dos acciones de una vez por año obligan a mantener vivo lo
+              viejo, con sus tablas y sus reglas, por un uso en marzo y otro en
+              diciembre.
+          - id: c
+            nombre: Migrar solo las acciones con más de mil visitas y apagar el resto
+            efectividad: ERROR
+            explicacion: >
+              Se apagan reinscribirTodos y pasarDeAnio, que se usan poco porque son
+              de una vez por año: en diciembre nadie puede pasar de año a los
+              alumnos. Contar visitas sin mirar el calendario confunde raro con
+              muerto.
+          - id: d
+            nombre: Migrar las 22 acciones de una vez y tal cual, para que nadie extrañe ninguna
+            efectividad: ERROR
+            explicacion: >
+              Se reescribe, se prueba y se mantiene código que nadie usa, como un
+              export a DBF. Paridad total suena prudente, pero cada acción muerta es
+              trabajo, y reglas viejas que viajan al código nuevo sin que nadie las
+              pida.
+
+      - id: c6-monolito-7
+        camino: ESTRANGULAR
+        contexto: >
+          Inscripciones ya atiende en el sistema nuevo. El viernes se pasó
+          cambiando los links de cada cliente a la URL nueva; el lunes hubo un
+          error, y volver atrás pidió un deploy del monolito mientras la app de
+          familias, ya publicada, seguía apuntando a la URL nueva.
+        codigo: |
+          // Hoy todo entra por registro.edu al monolito.
+          // El PR del viernes cambió cada cliente:
+          menu.inscripciones =                // menú
+              'https://nuevo.registro.edu/inscripciones'
+          INSCRIPCIONES_URL =                 // app
+              "https://nuevo.registro.edu/inscripciones";
+          // ...y los favoritos de las secretarías.
+
+          // Volver atrás: deploy del monolito, y una
+          // app nueva que cada familia tiene que bajar.
+        codigoArreglado: |
+          // Gateway delante de los dos, en registro.edu:
+          .route("inscripciones", r -> r
+              .path("/inscripciones/**")
+              .uri("http://sistema-nuevo:8080"))
+          // ...y al final, "/**" al monolito.
+
+          // Los clientes no cambian: siguen llamando a
+          // registro.edu. Volver atrás es sacar una
+          // ruta, sin deploy del monolito ni app nueva.
+          // El costo: una pieza más que operar, delante
+          // de todo, y dos sistemas detrás.
+        hechizos:
+          - id: a
+            nombre: Que el monolito reciba todo y le reenvíe al sistema nuevo los pedidos de inscripciones
+            efectividad: PARCIAL
+            explicacion: >
+              Los clientes vuelven a registro.edu y nada más cambia: resuelve lo de
+              la app. Pero cada pedido pasa por el monolito, con su latencia y sus
+              caídas; volver atrás sigue pidiendo un deploy suyo, y lo viejo no se
+              puede apagar mientras haga de puerta.
+          - id: b
+            nombre: Poner un gateway delante de los dos y enrutar ahí /inscripciones/** al nuevo
+            efectividad: CRITICO
+            explicacion: >
+              La puerta de entrada decide, y ni los clientes ni el monolito se
+              enteran: pasar o volver es cambiar una ruta. Es el corazón de
+              estrangular, con su costo: una pieza más delante de todo, que tiene
+              que estar siempre arriba.
+          - id: c
+            nombre: Apuntar registro.edu al sistema nuevo y dejar de operar dos sistemas desde el lunes
+            efectividad: ERROR
+            explicacion: >
+              Suena a ahorro, pero el sistema nuevo sabe de inscripciones y de nada
+              más: el lunes, todo lo demás da 404. Es el corte de un día que este
+              calabozo viene evitando, ahora por DNS.
+          - id: d
+            nombre: Volver los links a registro.edu y que el monolito redirija con un 302
+            efectividad: ERROR
+            explicacion: >
+              Los GET andan, pero el navegador repite como GET un POST redirigido con
+              302: el formulario de inscripción llega vacío al sistema nuevo. Y
+              volver atrás sigue siendo un deploy del monolito.
+
+      - id: c6-monolito-8
+        camino: ESTRANGULAR
+        contexto: >
+          Inscripciones escribe en la base nueva, pero 30 reportes y el boletín
+          del monolito leen la tabla vieja. El caso de uso guarda en las dos, y un
+          timeout en la segunda dejó 40 inscripciones que el monolito no ve.
+        codigo: |
+          // InscribirAlumnoUseCase (sistema nuevo)
+          Inscripcion i = curso.inscribir(alumno, hoy);
+          inscripciones.guardar(i);      // base nueva
+          inscripcionesViejas.copiar(i); // base vieja
+
+          // Dos bases, dos transacciones. Si copiar()
+          // falla, guardar() ya confirmó: 40
+          // inscripciones que los reportes no ven.
+          // El monolito solo lee esa tabla.
+        codigoArreglado: |
+          // InscribirAlumnoUseCase: una sola escritura
+          inscripciones.guardar(i);
+
+          // El adapter guarda la inscripción y un evento
+          // en la tabla outbox, en la transacción de la
+          // base nueva que abre quien llama: los dos o
+          // ninguno. Un relay lee la outbox y hace un
+          // upsert en la tabla vieja; si falla,
+          // reintenta, y el upsert no duplica.
+          // Los reportes ven el alta unos segundos
+          // tarde: es el costo, y se dice.
+          // La tabla vieja queda como copia de lectura.
+        hechizos:
+          - id: a
+            nombre: Envolver las dos escrituras en un solo @Transactional en el caso de uso
+            efectividad: ERROR
+            explicacion: >
+              Spring entra al caso de uso, y ni así alcanza: son dos bases, y una
+              transacción local abarca una sola. Si la segunda falla después del
+              commit de la primera, vuelven las mismas 40.
+          - id: b
+            nombre: Que los reportes viejos lean del sistema nuevo por endpoint
+            efectividad: PARCIAL
+            explicacion: >
+              Sin segunda escritura no hay nada que desincronizar: resuelve de raíz.
+              El costo: reescribir 30 reportes en el código que se está dejando, y
+              los que cruzan inscripciones con otras tablas viejas en un JOIN no
+              tienen cómo cruzar un endpoint.
+          - id: c
+            nombre: Reintentar tres veces la copia a la base vieja antes de seguir
+            efectividad: ERROR
+            explicacion: >
+              Como en la cripta, una caída larga dura más que tres intentos, y si el
+              proceso se corta entre guardar y copiar, no queda nadie que reintente.
+              Las 40 vuelven, más despacio.
+          - id: d
+            nombre: Guardar solo en la base nueva, con un outbox, y copiar desde ahí a la vieja
+            efectividad: CRITICO
+            explicacion: >
+              Una sola escritura que confirma todo junto, y la copia sale de un
+              registro durable que se reintenta hasta llegar: no se pierde nada. A
+              cambio, los reportes viejos ven el alta unos segundos tarde, y hay un
+              relay más que operar.
+
+      - id: c6-monolito-9
+        camino: ESTRANGULAR
+        contexto: >
+          Inscripciones atiende en el sistema nuevo hace dos meses y la tabla vieja
+          es una copia de lectura. Pero el job nocturno del monolito que da de
+          baja por inasistencias seguía andando: 15 alumnos figuran de baja en los
+          reportes viejos y activos en el sistema nuevo.
+        codigo: |
+          // Monolito, 2 AM (job de Grails)
+          class BajasPorInasistenciaJob {
+            def execute() {
+              Inscripcion.findAllByEstado('A').each {
+                if (asistenciaService.esLibre(it.alumno)) {
+                  it.estado = 'B'
+                  it.save()
+                }
+              }
+            }
+          }
+          // Escribe en INS_INSCRIPCION, que desde hace
+          // dos meses es una copia de lectura.
+        codigoArreglado: |
+          // Sistema nuevo, el dueño de inscripciones:
+          // DarDeBajaPorInasistenciasUseCase
+          public void ejecutar() {
+            for (Inscripcion i : inscripciones.vigentes()) {
+              if (asistencias.condicionDe(i.alumnoId())
+                  == Condicion.LIBRE) {
+                i.darDeBaja("Libre por inasistencias");
+                inscripciones.guardar(i);
+              }
+            }
+          }
+          // Lo llama un job del sistema nuevo, que abre
+          // la transacción. El del monolito se apaga y
+          // se borra: en la copia ya no escribe nadie.
+        hechizos:
+          - id: a
+            nombre: Subir las bajas de la tabla vieja a la nueva con otro job de sincronización nocturno
+            efectividad: ERROR
+            explicacion: >
+              Quedan dos dueños: el job viejo escribe en la copia y otro job lo sube
+              a la base nueva, salteando las reglas del sistema nuevo. Y cuando el
+              sistema nuevo reactive a alguien, cada lado pisa lo que escribió el
+              otro.
+          - id: b
+            nombre: Apagar el job viejo y que Secretaría cargue esas bajas a mano en el sistema nuevo
+            efectividad: PARCIAL
+            explicacion: >
+              La copia deja de mentir: resuelve. Pero una regla de la escuela pasa a
+              depender de que alguien se acuerde cada semana, y la vez que se olvide
+              no avisa nadie.
+          - id: c
+            nombre: Pasar la baja por inasistencias a un caso de uso nuevo y apagar el job
+            efectividad: CRITICO
+            explicacion: >
+              Estrangular no es solo mover pantallas: los jobs, los reportes y las
+              integraciones también son entradas. La regla pasa al dueño de las
+              inscripciones, y en el monolito no queda nada que escriba en la copia.
+          - id: d
+            nombre: Que el job viejo escriba sus bajas en la base nueva, salteando el caso de uso
+            efectividad: ERROR
+            explicacion: >
+              El job del monolito escribe en la base del sistema nuevo salteando sus
+              casos de uso: la baja no deja motivo y no pasa por Inscripcion.
+              Saltearse la capa de negocio desde otro sistema sigue siendo
+              saltearla.
+
+      - id: c6-monolito-10
+        camino: ESTRANGULAR
+        contexto: >
+          Inscripciones atiende en el sistema nuevo desde hace un año y se va a
+          borrar el código viejo. Pero el gateway muestra que el monolito sigue
+          recibiendo un pedido por noche: el sistema del ministerio baja una
+          exportación que nadie tenía anotada.
+        codigo: |
+          // Gateway: pedidos al monolito, 30 días
+          // /inscripcion/exportar  30 (ministerio)
+          // el resto de /inscripcion  0
+
+          // InscripcionController.groovy, lo único vivo:
+          def exportar() {
+            render(contentType: 'text/csv',
+                text: inscripcionService.csvMinisterio())
+          }
+          // csvMinisterio(): 120 líneas, columnas fijas
+          // que el ministerio espera así. Lee la tabla
+          // vieja, que hoy es una copia de lectura.
+        codigoArreglado: |
+          // Sistema nuevo: la misma exportación, mismas
+          // columnas, desde sus propios datos
+          @GetMapping(value = "/inscripcion/exportar",
+              produces = "text/csv")
+          public String exportar() {
+            return CsvMinisterio.de(
+                consultas.inscripcionesVigentes());
+          }
+          // Se compara unas noches con el CSV viejo, la
+          // ruta pasa al sistema nuevo, y recién ahí se
+          // borra el código viejo de inscripciones. El
+          // ministerio no se entera de nada.
+        hechizos:
+          - id: a
+            nombre: Servir desde el sistema nuevo la misma exportación, compararla, y recién ahí borrar
+            efectividad: CRITICO
+            explicacion: >
+              El contrato con el ministerio se respeta columna por columna, comparado
+              unas noches con el viejo, y recién ahí cambia la ruta y se borra el
+              código. Apagar lo viejo es eso: mudar hasta el último cliente, aunque
+              llame una vez por noche.
+          - id: b
+            nombre: Borrar igual el código viejo, que un pedido por noche no justifica mantenerlo
+            efectividad: ERROR
+            explicacion: >
+              El ministerio se queda sin su archivo a la mañana siguiente, y el
+              reclamo llega por la escuela, no por un log. Un cliente que nadie anotó
+              sigue siendo un cliente.
+          - id: c
+            nombre: Dejar viva en el monolito solo la exportación y borrar el resto de inscripciones
+            efectividad: PARCIAL
+            explicacion: >
+              El ministerio sigue recibiendo su archivo y casi todo lo viejo se va:
+              avance real. Pero el monolito tiene que seguir andando, con su deploy y
+              su copia de la tabla al día, por un CSV por noche.
+          - id: d
+            nombre: Copiar csvMinisterio() al sistema nuevo, con sus lecturas de la tabla vieja
+            efectividad: ERROR
+            explicacion: >
+              El sistema nuevo pasa a leer una tabla del monolito, como el Parásito,
+              y encima una copia de sus propios datos. Esa copia ya no se puede
+              apagar nunca, y cada cambio en la tabla vieja rompe la exportación.
+
+      - id: c6-monolito-11
+        camino: REFACTOR_INTERNO
+        contexto: >
+          Adentro del monolito, 37 clases leen la clase Inscripcion de GORM por su
+          cuenta. Inscripciones sumó la lista de espera, y el reporte de
+          matrícula, que contaba "lo que no tiene baja", empezó a contar también
+          a los que esperan lugar.
+        codigo: |
+          // ReporteMatriculaService.groovy
+          def matricula(Curso c) {
+            Inscripcion.countByCursoAndFechaBajaIsNull(c)
+          }
+          // SeguroEscolarService.groovy
+          def asegurados() {
+            Inscripcion.findAllByEstado('CONFIRMADA')
+                *.alumno
+          }
+          // ...y 35 clases más, cada una con su idea de
+          // qué es estar inscripto. La lista de espera
+          // es una Inscripcion sin baja.
+        codigoArreglado: |
+          // Módulo inscripciones: lo público, en Java
+          // puro, sin Grails
+          public class ConsultasDeInscripciones {
+            public int vigentesEn(Long cursoId) { ... }
+            public List<Long> confirmados() { ... }
+          }
+          // "Vigente" se decide una vez, acá adentro:
+          // la lista de espera no cuenta.
+          // ReporteMatriculaService:
+          consultas.vigentesEn(c.id)
+          // La Inscripcion de GORM queda adentro; los 37
+          // se mudan de a uno, empezando por matrícula.
+          // El día que se deje Grails, el módulo se va.
+        hechizos:
+          - id: a
+            nombre: Mover el código de inscripciones a un paquete propio y llamarlo API pública
+            efectividad: ERROR
+            explicacion: >
+              Cambia la carpeta, no el acople: llamarlo API no esconde nada, los 37
+              importan del paquete nuevo la misma clase de GORM y siguen contando a
+              su manera. La próxima regla vuelve a romper un reporte que nadie sabía
+              que la usaba.
+          - id: b
+            nombre: Sumar Inscripcion.vigentesDe(curso) y pedir a los 37 que lo usen
+            efectividad: PARCIAL
+            explicacion: >
+              Una sola definición de vigente, y matrícula vuelve a contar bien si la
+              usa: avance. Pero los 37 siguen metidos en la clase de GORM, que es de
+              todos, y usarla es opcional: el próximo reporte cuenta a mano.
+          - id: c
+            nombre: Darle a inscripciones una API pública y mudar ahí a los 37 que leen Inscripcion
+            efectividad: CRITICO
+            explicacion: >
+              Qué es estar inscripto se decide adentro del módulo, una vez, y los de
+              afuera preguntan. La próxima regla, como la lista de espera, toca el
+              módulo y su test, no 37 consultas desparramadas.
+          - id: d
+            nombre: Que el reporte de matrícula le pida los inscriptos al controller por HTTP
+            efectividad: ERROR
+            explicacion: >
+              El monolito hablándose a sí mismo por HTTP, como el job de la cripta:
+              login, timeouts y JSON para llamar a un método. Y los otros 36 siguen
+              con su propia idea de quién está inscripto.
+
+      - id: c6-monolito-12
+        camino: REFACTOR_INTERNO
+        contexto: >
+          Inscripciones y cuotas van a ser dos módulos de Gradle, pero se usan
+          entre sí y ninguno compila sin el otro. Y al subir a Spring Boot 2.6 la
+          aplicación ni arranca: los dos services se inyectan mutuamente.
+        codigo: |
+          @Service
+          public class InscripcionService {
+            @Autowired CuotaService cuotas;
+            public void confirmar(Long id) {
+              // ...busca y confirma la inscripción i
+              cuotas.generarMatricula(i.alumnoId());
+            }
+          }
+          @Service
+          public class CuotaService {
+            @Autowired InscripcionService inscripciones;
+            public void facturarMes() {
+              inscripciones.alumnosActivos() // ...
+            }
+          }
+        codigoArreglado: |
+          // Módulo cuotas: declara lo que necesita
+          public interface PadronDeAlumnos {
+            List<Long> activos();
+          }
+          // CuotaService pide un PadronDeAlumnos y no
+          // conoce a inscripciones.
+
+          // Módulo inscripciones (depende de cuotas):
+          class PadronDesdeInscripciones
+              implements PadronDeAlumnos { ... }
+          // Usa el repository de inscripciones, no a
+          // CuotaService: ni el compilador ni Spring ven
+          // un ciclo. Una sola dirección, de
+          // inscripciones a cuotas.
+        hechizos:
+          - id: a
+            nombre: Que cuotas declare un PadronDeAlumnos e inscripciones lo implemente aparte
+            efectividad: CRITICO
+            explicacion: >
+              La dependencia se invierte como en la guarida: cuotas dice qué necesita
+              e inscripciones se lo da. Implementarlo en una clase aparte, sin
+              CuotaService, corta también el ciclo de Spring: los módulos compilan
+              solos y la aplicación arranca.
+          - id: b
+            nombre: Que inscripciones declare la interfaz PadronDeAlumnos y que CuotaService la reciba
+            efectividad: ERROR
+            explicacion: >
+              Hay interfaz, pero del lado equivocado: para verla, cuotas sigue
+              dependiendo del módulo de inscripciones, y los dos siguen sin poder
+              compilar por separado. Como en la guarida, cuenta la flecha, no la
+              interfaz.
+          - id: c
+            nombre: Que cuotas lea los activos directo de la tabla de inscripciones, y se corta el ciclo
+            efectividad: ERROR
+            explicacion: >
+              El ciclo desaparece del compilador y se esconde en la base: cuotas
+              decide por su cuenta qué es estar activo y se saltea lo que sabe
+              inscripciones, lista de espera incluida. Es el Parásito, ahora adentro
+              del monolito.
+          - id: d
+            nombre: Juntar inscripciones y cuotas en un solo módulo de Gradle, sin ciclo afuera
+            efectividad: PARCIAL
+            explicacion: >
+              El ciclo queda adentro de un módulo y todo compila: cuánto juntar es
+              criterio. El costo: el límite que se quería entre inscribir y cobrar
+              desaparece, y el módulo nuevo nace con el doble de cosas.
+
+      - id: c6-monolito-13
+        camino: REFACTOR_INTERNO
+        contexto: >
+          Inscripciones ya tiene su API y los 37 se mudaron. Esta semana, un PR
+          apurado del módulo de boletines usó el repository interno de
+          inscripciones y nadie lo vio en la revisión: 8 alumnos con baja
+          programada a fin de mes quedaron sin boletín.
+        codigo: |
+          // Módulo boletines, el PR de esta semana:
+          import escuela.inscripciones.interno
+              .InscripcionRepository;
+          // "es más rápido que pedirlo por la API"
+          List<Inscripcion> delCurso = repo
+              .findByCursoIdAndFechaBajaIsNull(cursoId);
+          // Las bajas programadas tienen fecha (fin de
+          // mes) y siguen cursando: la API las cuenta,
+          // esta consulta no.
+        codigoArreglado: |
+          // Test de arquitectura, en cada build
+          @ArchTest
+          static final ArchRule lo_interno_es_interno =
+              noClasses()
+                  .that().resideOutsideOfPackage(
+                      "..inscripciones..")
+                  .should().dependOnClassesThat()
+                  .resideInAPackage(
+                      "..inscripciones.interno..");
+          // El PR de esta semana no pasa el build, y
+          // boletines vuelve a la API, que cuenta las
+          // bajas programadas como cursando.
+        hechizos:
+          - id: a
+            nombre: Volver boletines a la API y sumar al build un test con bajas programadas a fin de mes
+            efectividad: PARCIAL
+            explicacion: >
+              Los 8 vuelven a tener boletín y este caso queda vigilado: resuelve.
+              Pero nada frena al próximo apurado de otro módulo, que va a encontrar
+              el repository interno igual de a mano.
+          - id: b
+            nombre: Sumar al checklist de revisión que lo interno de inscripciones no se usa
+            efectividad: ERROR
+            explicacion: >
+              La revisión ya tenía que verlo y no lo vio: un renglón más en la lista
+              no cambia eso. Lo que depende de que alguien se acuerde, un viernes
+              apurado se olvida.
+          - id: c
+            nombre: Pasar el InscripcionRepository a la API pública, ya que boletines lo necesita
+            efectividad: ERROR
+            explicacion: >
+              Lo que era un atajo pasa a ser la puerta oficial: cualquier módulo
+              cuenta inscriptos a su manera, y la API deja de decidir qué es estar
+              cursando. Los 8 sin boletín pasan a ser la regla.
+          - id: d
+            nombre: Agregar un test de ArchUnit que haga fallar el build si alguien usa lo interno
+            efectividad: CRITICO
+            explicacion: >
+              El límite lo cuida la máquina en cada build, no la memoria del
+              revisor: el PR apurado no pasa. Separar API e implementación en dos
+              módulos de build daría lo mismo; lo que importa es que lo frene algo
+              que no se cansa.
+
+      - id: c6-monolito-14
+        camino: REFACTOR_INTERNO
+        contexto: >
+          El promedio nuevo (Boletin, en Java) reemplaza al de Grails escuela por
+          escuela, con un flag. El flag se consulta en doce lugares; el PDF del
+          boletín no lo consultaba, y 40 familias vieron un promedio en pantalla y
+          otro en el PDF.
+        codigo: |
+          // En doce lugares, cada uno a su manera.
+          // FichaService.groovy:
+          def promedio = flags.nuevo(escuela) ?
+              boletin.promedio() :          // Java
+              boletinService.promedio(a)    // Groovy
+
+          // BoletinPdfService.groovy, el que faltaba:
+          def promedio = boletinService.promedio(a)
+
+          // Los otros diez repiten el ternario, o se
+          // lo olvidan.
+        codigoArreglado: |
+          // Mientras dura el reemplazo, una interfaz
+          // con dos implementaciones de verdad:
+          public interface CalculoDePromedio {
+            BigDecimal de(Long alumnoId);
+          }
+          // PromedioViejo (llama al BoletinService) y
+          // PromedioNuevo (usa Boletin). Una tercera,
+          // PromedioSegunEscuela, mira el flag: es el
+          // único lugar que lo hace.
+          // Los doce reciben un CalculoDePromedio y no
+          // saben que hay dos. Con todas las escuelas
+          // pasadas, se borran la vieja, el flag y la
+          // interfaz.
+        hechizos:
+          - id: a
+            nombre: Prender el promedio nuevo en todas las escuelas a la vez y sacar los doce if
+            efectividad: ERROR
+            explicacion: >
+              Se acaba la inconsistencia porque se acaba el reemplazo de a escuelas:
+              todas pasan juntas y sin red, y si el promedio nuevo da distinto en
+              alguna, vuelve el corte de un día que el flag evitaba.
+          - id: b
+            nombre: Poner los dos promedios detrás de una interfaz, y el flag en un solo lugar
+            efectividad: CRITICO
+            explicacion: >
+              Los doce piden un promedio y no saben que hay dos: no queda ternario
+              que olvidar. En la guarida sobraba una interfaz con una sola
+              implementación; acá hay dos de verdad mientras dura el reemplazo, y se
+              borra junto con la vieja.
+          - id: c
+            nombre: Agregar al PDF del boletín el ternario que le faltaba, entre los dos promedios
+            efectividad: PARCIAL
+            explicacion: >
+              Pantalla y PDF vuelven a coincidir: lo de hoy se arregla. Pero el flag
+              sigue desparramado en doce lugares, y el próximo que muestre un
+              promedio se va a olvidar igual que el PDF.
+          - id: d
+            nombre: Guardar el promedio en la base al cerrar, y que en todo lugar se lea uno solo
+            efectividad: ERROR
+            explicacion: >
+              Vuelve la copia que se pone vieja, como en el osario: una nota
+              rectificada después del cierre no la actualiza nadie. Y quién lo
+              calcula al guardar sigue dependiendo del ternario de cada uno.
