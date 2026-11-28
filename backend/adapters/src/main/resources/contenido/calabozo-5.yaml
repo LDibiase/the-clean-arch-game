@@ -80,14 +80,14 @@ enemigos:
               curso. De noche no hay ninguno: el reenvío explota con "No
               thread-bound request found". El fantasma solo cambió de puerta.
           - id: c
-            nombre: Que el job pase la URL de la configuración y el controller la del request
+            nombre: Que el job le pase la URL de la configuración y el controller, la del request
             efectividad: PARCIAL
             explicacion: >
               El job pasa la URL configurada y lo de anoche no se repite. Pero el
               mismo dato sale de dos lugares: el job lo lee de la configuración y la
               web, del request, que detrás de un proxy puede traer el host interno.
           - id: d
-            nombre: Armar el link afuera, en el adapter de mail, con ServletUriComponentsBuilder
+            nombre: Armar el link afuera, en el adapter de mail, con un ServletUriComponentsBuilder
             efectividad: ERROR
             explicacion: >
               En un adapter el framework está bien, pero ese builder lee el request
@@ -226,7 +226,7 @@ enemigos:
               próxima entrada que aparezca, rectifican sin que nadie mire quién lo
               pide.
           - id: d
-            nombre: Recibir el Authentication de Spring Security como parámetro de ejecutar()
+            nombre: Recibir el usuario como un Authentication de Spring Security
             efectividad: ERROR
             explicacion: >
               Ya no lo busca en el hilo, pero Spring Security queda en la firma del
@@ -279,14 +279,14 @@ enemigos:
           // Si falla la matrícula, se deshace todo.
         hechizos:
           - id: a
-            nombre: Hacer público inscribirYCobrar() para que el proxy abra la transacción
+            nombre: Hacer público inscribirYCobrar() para que abra la transacción
             efectividad: ERROR
             explicacion: >
               Público o no, la llamada sale de this y no pasa por el proxy, que es
               el que abre la transacción: cada guardar sigue confirmando por su
               cuenta. Una regla del proxy se volvió un bug de matrículas.
           - id: b
-            nombre: Pasar el @Transactional al ejecutar() que llama el controller
+            nombre: Pasar el @Transactional al ejecutar() del @Service que llama el controller
             efectividad: ERROR
             explicacion: >
               Anda, y es una línea. Pero la jugada mete en el caso de uso el límite
@@ -294,7 +294,7 @@ enemigos:
               este juego no lo dejaría compilar); fuera de Spring (un test, otro
               módulo) corre sin transacción.
           - id: c
-            nombre: Abrir la transacción en el controller y borrar @Service y @Transactional
+            nombre: Abrir la transacción en el controller y borrar el @Service y el @Transactional
             efectividad: CRITICO
             explicacion: >
               El caso de uso vuelve a ser Java puro, y quien lo llama lo envuelve
@@ -418,14 +418,14 @@ enemigos:
           // Administración reenvía con ejecutar(ayer).
         hechizos:
           - id: a
-            nombre: Agregar un controller que llame al ejecutar() del caso de uso
+            nombre: Agregar un controller que llame a ese ejecutar() del caso de uso
             efectividad: ERROR
             explicacion: >
               El endpoint anda, pero ejecutar() usa la fecha de hoy: manda otra vez
               los avisos de hoy y ninguno de los de ayer. Y el cron sigue escrito en la
               clase del negocio.
           - id: b
-            nombre: Llevar el @Scheduled a un job que llame a ejecutar(dia)
+            nombre: Llevar el @Scheduled a un job aparte que llame a ejecutar(dia)
             efectividad: CRITICO
             explicacion: >
               El job traduce un cron a una llamada, como el controller traduce un
@@ -433,7 +433,7 @@ enemigos:
               ayer salen con ejecutar(ayer), y el horario cambia sin tocar el
               negocio.
           - id: c
-            nombre: Agregar un parámetro de fecha al mismo método del @Scheduled
+            nombre: Agregar un parámetro de fecha al mismo método que tiene @Scheduled
             efectividad: ERROR
             explicacion: >
               Spring no tiene de dónde sacar ese argumento: un método con @Scheduled
@@ -514,7 +514,7 @@ enemigos:
               original, content type y transferTo(), para entregar un archivo que
               tiene en disco.
           - id: d
-            nombre: Guardar el upload en disco desde el controller y pasarle la ruta
+            nombre: Recibir una ruta, y que cada adapter deje antes el suyo en disco
             efectividad: PARCIAL
             explicacion: >
               Sin Spring en el caso de uso, y el job pasa su ruta: resuelve. El
@@ -560,13 +560,13 @@ enemigos:
           // controller, la configuración, el pom.
         hechizos:
           - id: a
-            nombre: Sacar del caso de uso la sesión y las anotaciones en vez de migrarlas
+            nombre: Sacar la sesión y las anotaciones, y recibir el curso como un parámetro
             efectividad: CRITICO
             explicacion: >
-              El caso de uso recibe el curso como dato y no importa nada de afuera:
-              este upgrade lo toca por última vez. En este juego, aplicación solo ve
-              el dominio, y el enforcer de Maven frena a quien sume Spring, JPA o
-              Jackson.
+              El curso elegido en pantalla es cosa del borde: el controller lo saca de
+              la sesión y se lo pasa. Sin nada de afuera, los próximos upgrades ya no
+              tocan el caso de uso; en este juego, el enforcer frena a quien sume
+              Spring, JPA o Jackson a aplicación.
           - id: b
             nombre: Cambiar javax por jakarta en los 90 casos de uso y cerrar el upgrade
             efectividad: ERROR
@@ -583,13 +583,13 @@ enemigos:
               avisa. Y la sesión que entrega el Tomcat nuevo es de jakarta: el
               controller no tiene cómo pasársela.
           - id: d
-            nombre: Sacar la sesión y pasar el @Transactional de javax a jakarta
+            nombre: Sacar la sesión y las anotaciones, y leer el curso actual de un puerto
             efectividad: PARCIAL
             explicacion: >
-              Sale lo más web: el caso de uso ya se llama sin request, y eso avanza.
-              Pero @Service y @Transactional siguen ahí: el negocio sigue compilando
-              contra Spring y jakarta, y el límite de la transacción, que es del
-              borde, queda adentro.
+              Sin framework en el caso de uso, y los próximos upgrades ya no lo tocan:
+              resuelve. El costo: el curso elegido en una pantalla pasa a ser un dato
+              guardado, con tabla y puerto, y cualquier otra entrada tiene que
+              escribirlo antes de llamar.
 
       - id: c5-golem-framework-3
         contexto: >
@@ -645,7 +645,7 @@ enemigos:
               queda escrito en cada caso de uso, y cada test necesita un fake de ese
               puerto.
           - id: c
-            nombre: Que el listener abra su transacción, como el controller y el job
+            nombre: Que el listener, como cada adapter, abra su propia transacción
             efectividad: PARCIAL
             explicacion: >
               El listener abre su transacción y lo de la matrícula no se repite:
@@ -788,7 +788,7 @@ enemigos:
               mañana también se avisa por push, el caso de uso va a pedir otra
               interfaz. El puerto hablaba de boletines cerrados, no de correos.
           - id: d
-            nombre: Llevar JavaMailSender al caso de uso y borrar las dos interfaces del PR
+            nombre: Llevar JavaMailSender al caso de uso y borrar ServicioDeCorreo y el puerto
             efectividad: ERROR
             explicacion: >
               Menos clases, del lado equivocado: JavaMailSender entra al negocio y el
@@ -826,10 +826,10 @@ enemigos:
                   public void afterCommit() { enviar(b); }
                 });
           }
-          // Estáticos de TransactionSynchronizationManager:
-          // Spring en el adapter. enviar() atrapa su falla
-          // y la anota para reintentar; el caso de uso no
-          // cambia.
+          // Estáticos de TransactionSynchronizationManager.
+          // enviar() atrapa su falla y la guarda aparte,
+          // con REQUIRES_NEW, para reintentarla.
+          // El caso de uso no cambia.
         hechizos:
           - id: a
             nombre: Publicar BoletinCerrado con ApplicationEventPublisher en el caso de uso
@@ -859,7 +859,7 @@ enemigos:
             explicacion: >
               Spring resuelve lo suyo en el borde: el adapter espera el commit con un
               hook del framework y el caso de uso no cambia. Vale para el controller y
-              para el job; si un mail falla, queda anotado para reintentar y el
+              para el job; si un mail falla, se guarda aparte para reintentarlo y el
               cierre ya está confirmado.
 
       - id: c5-golem-framework-7
@@ -908,7 +908,7 @@ enemigos:
               distintas: el próximo campo obligatorio de la web vuelve a frenar la
               planilla.
           - id: b
-            nombre: Usar grupos de validación de jakarta distintos para la web y la importación
+            nombre: Validar con grupos de jakarta, uno para la web, otro para la importación
             efectividad: ERROR
             explicacion: >
               Más jakarta.validation adentro del caso de uso, que ahora valida
