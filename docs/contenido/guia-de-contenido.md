@@ -243,7 +243,9 @@ En `ContenidoValidoTest`:
 - `codigoArreglado` distinto de `codigo`;
 - la letra del CRITICO que varía;
 - situaciones seguidas sin el mismo nombre de hechizo CRITICO. Compara solo
-  nombres: el mismo movimiento con otras palabras pasa el test.
+  nombres: el mismo movimiento con otras palabras pasa el test;
+- que ningún enemigo se venza sin perder un corazón eligiendo siempre el
+  nombre más corto, o siempre el más largo.
 
 Lo que ningún test ve es si la situación enseña. Para eso está la lista de
 abajo.
@@ -259,6 +261,7 @@ abajo.
 - [ ] ¿El CRITICO es un movimiento distinto del de la situación anterior y la siguiente, aunque se nombre distinto?
 - [ ] ¿El `codigoArreglado` muestra el CRITICO sin saltear capas, deja explícitos los límites de los que depende (dónde empieza y termina una transacción, en qué capa vive cada clase) y se entiende también después de un PARCIAL?
 - [ ] ¿Los nombres de hechizo tienen largos parecidos y la letra del CRITICO cambia?
+- [ ] ¿El nombre más largo (y el más corto) va rotando entre CRITICO, PARCIAL y ERROR, de modo que elegir por largo cueste un corazón? (`ContenidoValidoTest` lo revisa por enemigo)
 - [ ] ¿Elegir siempre la opción con "caso de uso" (o la palabra de moda del calabozo) cuesta algún corazón contra este enemigo?
 - [ ] ¿Cada explicación tiene 2 o 3 líneas, sin sermón, y el PARCIAL dice qué deja pendiente?
 - [ ] ¿Acentos correctos y términos técnicos en inglés?

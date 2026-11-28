@@ -1,13 +1,16 @@
 package com.cleanarchgame.adapters.contenido;
 
 import static com.cleanarchgame.domain.Efectividad.CRITICO;
+import static com.cleanarchgame.domain.Efectividad.ERROR;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.cleanarchgame.domain.Camino;
 import com.cleanarchgame.domain.Enemigo;
 import com.cleanarchgame.domain.Hechizo;
 import com.cleanarchgame.domain.Situacion;
+import com.cleanarchgame.domain.TipoEnemigo;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -15,6 +18,7 @@ import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
 /**
@@ -120,6 +124,66 @@ class ContenidoValidoTest {
                 }
             }
         }
+    }
+
+    static Stream<Arguments> enemigosDelJuego() {
+        return todosLosEnemigos().map(enemigo -> Arguments.of(enemigo.id(), enemigo));
+    }
+
+    /**
+     * Elegir sin leer, siempre el hechizo de nombre más corto o siempre el de nombre más largo, no puede vencer a un
+     * enemigo sin perder un corazón: cada estrategia tiene que lanzar algún ERROR antes de que el enemigo caiga. Se
+     * juega como el combate: situaciones en orden y recicladas; en el boss final, la fase común y después cada camino.
+     */
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("enemigosDelJuego")
+    void ningun_enemigo_se_vence_eligiendo_por_longitud(String id, Enemigo enemigo) {
+        List<String> vencidoACiegas = new ArrayList<>();
+        for (boolean elMasLargo : new boolean[] {false, true}) {
+            for (Camino camino : caminosDelCombate(enemigo)) {
+                if (!lanzaAlgunError(enemigo, camino, elMasLargo)) {
+                    vencidoACiegas.add("siempre el nombre más " + (elMasLargo ? "largo" : "corto")
+                            + (camino == null ? "" : " por " + camino));
+                }
+            }
+        }
+        assertThat(vencidoACiegas).as(id + " se vence sin perder un corazón eligiendo").isEmpty();
+    }
+
+    /** Sin camino para los enemigos comunes; cada camino por separado para el boss final. */
+    private static List<Camino> caminosDelCombate(Enemigo enemigo) {
+        return enemigo.tipo() == TipoEnemigo.BOSS_FINAL ? List.of(Camino.values()) : Collections.<Camino>singletonList(null);
+    }
+
+    private static boolean lanzaAlgunError(Enemigo enemigo, Camino camino, boolean elMasLargo) {
+        int vidaFaseComun = enemigo.tipo().vidaFaseComun();
+        return lanzaAlgunError(enemigo.situacionesDe(null), vidaFaseComun, elMasLargo)
+                || (camino != null && lanzaAlgunError(enemigo.situacionesDe(camino),
+                        enemigo.tipo().vida() - vidaFaseComun, elMasLargo));
+    }
+
+    private static boolean lanzaAlgunError(List<Situacion> situaciones, int vida, boolean elMasLargo) {
+        int danio = 0;
+        for (int ronda = 0; danio < vida; ronda++) {
+            Hechizo elegido = elegirSinLeer(situaciones.get(ronda % situaciones.size()), elMasLargo);
+            if (elegido.efectividad() == ERROR) {
+                return true;
+            }
+            danio += elegido.efectividad().danio();
+        }
+        return false;
+    }
+
+    /** El de nombre más corto (o más largo); en un empate gana el primero del YAML. */
+    private static Hechizo elegirSinLeer(Situacion situacion, boolean elMasLargo) {
+        Hechizo elegido = situacion.hechizos().getFirst();
+        for (Hechizo hechizo : situacion.hechizos()) {
+            int diferencia = hechizo.nombre().length() - elegido.nombre().length();
+            if (elMasLargo ? diferencia > 0 : diferencia < 0) {
+                elegido = hechizo;
+            }
+        }
+        return elegido;
     }
 
     /** Todo lo que no entra en la pantalla de un celular, para verlo de una vez y no de a uno. */

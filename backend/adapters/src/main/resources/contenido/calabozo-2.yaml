@@ -334,7 +334,7 @@ enemigos:
               puede existir. Quien recibe una Nota ya sabe que es válida, venga
               del form, de la planilla o de lo que se invente después.
           - id: d
-            nombre: Corregir el 75 a mano en la base y avisarle a Secretaría
+            nombre: Corregir el 75 a mano en la base de datos y avisarle a Secretaría
             efectividad: ERROR
             explicacion: >
               Arregla un boletín y deja la puerta como estaba: la próxima planilla

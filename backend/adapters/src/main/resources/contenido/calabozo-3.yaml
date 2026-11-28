@@ -10,13 +10,14 @@ introduccion: >
   salida: un caso de uso por intención, con el nombre que le da la escuela
   (dar de baja, rectificar una nota) y solo los colaboradores que usa. Qué
   tan fino cortar es criterio: la medida es lo que alguien le pide al
-  sistema, no la cantidad de líneas.
+  sistema, no la cantidad de líneas, y lo que cambia junto puede viajar
+  junto.
 enemigos:
 
   - id: c3-hidra-utils
     nombre: Hidra Utils
     tipo: MENOR
-    concepto: Una clase por intención, no un service por sustantivo
+    concepto: Se corta por intención y por lo que cambia junto, no por sustantivo
     situaciones:
 
       - id: c3-hidra-utils-1
@@ -42,14 +43,14 @@ enemigos:
         codigoArreglado: |
           // Una intención, con lo que usa y nada más
           public class DarDeBajaAlumnoUseCase {
-            private final AlumnoRepository alumnos;
+            private final InscripcionRepository insc;
             private final NotificadorDeAlumnos aviso;
 
             public void ejecutar(Long id, String motivo) {
-              Alumno a = alumnos.buscar(id);
-              a.darDeBaja(hoy, motivo);
-              alumnos.guardar(a); // confirma la baja
-              aviso.bajaRegistrada(a);
+              Inscripcion i = insc.vigenteDe(id);
+              i.darDeBaja(motivo); // la regla del osario
+              insc.guardar(i); // confirma la baja
+              aviso.bajaRegistrada(i);
             }
           }
           // El controller de bajas inyecta esta clase; los
@@ -63,7 +64,7 @@ enemigos:
               mismas 11 dependencias, y el mismo archivo que bajas y certificados
               tocan a la vez. Un comentario de sección no evita ningún conflicto.
           - id: b
-            nombre: Partir AlumnoService en AlumnoLecturasUseCase y AlumnoEscriturasUseCase
+            nombre: Partir el service en AlumnoLecturasUseCase y AlumnoEscriturasUseCase
             efectividad: PARCIAL
             explicacion: >
               Dos clases de 20 métodos duelen menos que una de 40, y las lecturas
@@ -71,7 +72,7 @@ enemigos:
               compartiendo la de escrituras, con sus conflictos y casi todos sus
               mocks.
           - id: c
-            nombre: Extraer DarDeBajaAlumnoUseCase con solo los colaboradores que usa
+            nombre: Mover darDeBaja a un DarDeBajaAlumnoUseCase y dejar el resto donde está
             efectividad: CRITICO
             explicacion: >
               La baja queda en una clase que solo cambia cuando cambian las bajas:
@@ -79,7 +80,7 @@ enemigos:
               de once. El resto del service sigue andando y se muda cuando alguien
               lo toque.
           - id: d
-            nombre: Pasar las 11 dependencias a campos @Autowired para acortar el constructor
+            nombre: Pasar las dependencias a campos @Autowired y acortar el constructor
             efectividad: ERROR
             explicacion: >
               El constructor largo era la alarma, y la apagaste: las 11
@@ -90,8 +91,9 @@ enemigos:
       - id: c3-hidra-utils-2
         contexto: >
           Doce de los 40 métodos de AlumnoService son lecturas de una línea, sin
-          reglas, todas contra AlumnoRepository. Cada controller de listados
-          inyecta el service entero, con sus 11 dependencias, para llamar a una.
+          reglas, todas contra AlumnoRepository: solo cambian si cambia ese
+          repository. Cada controller de listados inyecta el service entero, con
+          sus 11 dependencias, para llamar a una.
         codigo: |
           // AlumnoService, entre bajas y becas:
           public List<Alumno> porCurso(Long cursoId) {
@@ -175,7 +177,8 @@ enemigos:
           inscripciones.guardar(i);
 
           // ReinscribirAlumnoUseCase: inscribe y cobra,
-          // en la transacción que abre quien lo llama
+          // en una transacción que abre quien lo llama
+          // (el controller o el job), no el caso de uso
           Inscripcion nueva = new Inscripcion(a, c, hoy);
           inscripciones.guardar(nueva);
           cuotas.guardar(Cuota.matriculaDe(nueva));
@@ -184,7 +187,7 @@ enemigos:
           // uso dice lo que hace con su nombre.
         hechizos:
           - id: a
-            nombre: Pasarle a registrar() un boolean que diga si cobra matrícula
+            nombre: Pasarle a registrar() un boolean que diga si tiene que cobrar matrícula
             efectividad: PARCIAL
             explicacion: >
               El cambio de división ya no cobra: lo de hoy no se repite. Pero
@@ -199,7 +202,7 @@ enemigos:
               registrar(), que genera la cuota igual. Un comentario explica el
               problema; no lo saca del camino.
           - id: c
-            nombre: Convertir InscripcionHelper en un RegistrarInscripcionUseCase compartido
+            nombre: Convertir el helper en un RegistrarInscripcionUseCase compartido
             efectividad: ERROR
             explicacion: >
               Que un caso de uso llame a otro puede estar bien, pero acá solo
@@ -207,7 +210,7 @@ enemigos:
               cobra matrícula. Y nadie en la escuela pide "registrar": es el
               helper con otro nombre.
           - id: d
-            nombre: Escribir los pasos en cada caso de uso y borrar InscripcionHelper
+            nombre: Escribir los pasos en cada caso de uso y eliminar el helper
             efectividad: CRITICO
             explicacion: >
               Cada caso de uso cuenta lo que hace: la reinscripción inscribe y
@@ -250,7 +253,7 @@ enemigos:
           // colegio no esconde ninguna intención.
         hechizos:
           - id: a
-            nombre: Volver a la función estática TextoUtils.normalizar()
+            nombre: Volver a la función estática TextoUtils.normalizar() de antes
             efectividad: CRITICO
             explicacion: >
               No decide nada del colegio ni tiene colaboradores: el mismo texto da
@@ -258,13 +261,13 @@ enemigos:
               pide al sistema, y nadie pide "normalizar texto". Se van los seis
               mocks.
           - id: b
-            nombre: Dejar NormalizarTextoUseCase inyectado en los seis casos de uso
+            nombre: Mantener NormalizarTextoUseCase inyectado en esos seis
             efectividad: PARCIAL
             explicacion: >
               Anda y no rompe nada: cuánto partir es criterio. El costo son seis
               mocks que devuelven texto sin acentos, y que "caso de uso" deje de
-              querer decir algo: el próximo va a buscar FormatearFecha entre las
-              inscripciones.
+              querer decir "algo que alguien le pide al sistema": mañana aparece
+              un FormatearFechaUseCase.
           - id: c
             nombre: Copiar las cuatro líneas de normalizar en los seis casos de uso
             efectividad: ERROR
@@ -362,44 +365,51 @@ enemigos:
           buscarAlumnos.ejecutar(null, 12L, null);
           buscarAlumnos.ejecutar("Gómez", null, ACTIVO);
         codigoArreglado: |
-          // Los null eran filtros, no modos: una sola
-          // intención, buscar, con su criterio.
           public record FiltroDeAlumnos(String nombre,
               Long cursoId, Estado estado) {
             public static FiltroDeAlumnos delCurso(
-                Long cursoId) {
-              return new FiltroDeAlumnos(
-                  null, cursoId, null);
+                Long id) {
+              return new FiltroDeAlumnos(null, id, null);
             }
+            public FiltroDeAlumnos conEstado(Estado e) {
+              return new FiltroDeAlumnos(
+                  nombre, cursoId, e);
+            }
+            // porNombre(...) y conCurso(...), iguales
           }
-
-          // BuscarAlumnosUseCase recibe el filtro, y la
-          // llamada dice qué pide:
-          buscarAlumnos.ejecutar(
-              FiltroDeAlumnos.delCurso(12L));
+          buscarAlumnos.ejecutar(delCurso(12L));
+          buscarAlumnos.ejecutar(porNombre("Gómez")
+              .conEstado(ACTIVO));
         hechizos:
           - id: a
-            nombre: Partirlo en un método por cada combinación de nombre, curso y estado
+            nombre: Partirlo en un método por cada combinación de filtros
             efectividad: PARCIAL
             explicacion: >
               Cada búsqueda queda con nombre propio, y eso se lee bien. Pero tres
               filtros opcionales son ocho combinaciones, y un cuarto las lleva a
               dieciséis métodos, todos para lo único que pide Secretaría: buscar.
           - id: b
-            nombre: Juntar los filtros en un record FiltroDeAlumnos con fábricas
+            nombre: Juntar los tres filtros opcionales en un record FiltroDeAlumnos
             efectividad: CRITICO
             explicacion: >
               Un null que elige qué alumnos traer no es un flag: no cambia lo que
-              el método hace, solo qué devuelve. El criterio con nombre saca los
-              null de las llamadas y deja una sola intención, con lugar para el
-              próximo filtro.
+              el método hace, solo qué devuelve. El filtro con nombre saca los null
+              de las dos llamadas y deja una sola intención, con lugar para el
+              próximo criterio.
           - id: c
-            nombre: Armar el WHERE en el caso de uso, concatenando filtros para JdbcTemplate
+            nombre: Concatenar el WHERE en el caso de uso para JdbcTemplate
             efectividad: ERROR
             explicacion: >
               SQL y JdbcTemplate entran al caso de uso, y si alguien busca el
               nombre "Gómez' OR '1'='1", ve la escuela entera. La pregunta era
               partir o no; esto suma dos problemas que no estaban.
+          - id: d
+            nombre: Reemplazar los null por comodines como el curso 0
+            efectividad: ERROR
+            explicacion: >
+              Los null se van de la vista, pero ahora el curso 0 y el nombre vacío
+              quieren decir "cualquiera": el repository tiene que conocer el truco,
+              y la primera llamada que no lo sepa busca alumnos del curso 0.
 
       - id: c3-mimico-flags-3
         contexto: >
@@ -408,8 +418,8 @@ enemigos:
           200 familias recibieron el boletín de una simulación.
         codigo: |
           // CerrarTrimestreUseCase
-          public Resumen ejecutar(Long cursoId,
-                                  boolean simular) {
+          public CierreDeTrimestre ejecutar(Long cursoId,
+              String usuario, boolean simular) {
             List<Boletin> bs = boletinRepository
                 .delCurso(cursoId);
             bs.forEach(b -> b.cerrar(hoy));
@@ -418,7 +428,8 @@ enemigos:
             }
             // Lo nuevo:
             bs.forEach(notificador::boletinCerrado);
-            return Resumen.de(bs);
+            return new CierreDeTrimestre(
+                cursoId, usuario, bs);
           }
         codigoArreglado: |
           // PrevisualizarCierreUseCase: solo lee
@@ -437,7 +448,7 @@ enemigos:
           // Boletin.cerrar() rechaza.
         hechizos:
           - id: a
-            nombre: Mover el aviso adentro del if, después de guardarTodos()
+            nombre: Mover el aviso adentro del if (!simular), después de guardarTodos()
             efectividad: PARCIAL
             explicacion: >
               Ya no salen simulaciones, y el aviso queda después del commit, como
@@ -457,9 +468,9 @@ enemigos:
             efectividad: CRITICO
             explicacion: >
               Mirar y cerrar son dos pedidos distintos. La vista previa calcula con
-              las mismas reglas del Boletin, sin llamar a cerrar() ni poder guardar
-              o avisar; el cierre queda sin if, y nada de lo que se le sume se
-              escapa a una simulación.
+              las mismas reglas del Boletin, sin llamar a cerrar() ni a
+              guardarTodos() y sin notificador; el cierre queda sin if, y lo que se
+              le sume ya no se escapa a una simulación.
           - id: d
             nombre: Guardar simular en un campo del caso de uso para no pasarlo
             efectividad: ERROR
@@ -506,21 +517,21 @@ enemigos:
           // la importación anota los rechazos y sigue.
         hechizos:
           - id: a
-            nombre: Sacar el forzar y darle a Boletin un rectificarNota() con motivo
+            nombre: Sacar el forzar y darle a Boletin un rectificarNota() que pida motivo
             efectividad: CRITICO
             explicacion: >
               Cargar y corregir eran dos intenciones con un boolean en el medio.
-              Ahora cargar no tiene atajo, y corregir un boletín cerrado pide
-              motivo y guarda la nota anterior: la importación no tiene por dónde
-              colarse.
+              Ahora cargar no tiene atajo, y corregir un boletín cerrado pide un
+              motivo y deja registrada la nota anterior: lo que era un atajo
+              silencioso pasa a ser una corrección con firma.
           - id: b
-            nombre: Crear RectificarNotaUseCase que llame a registrarNota con true
+            nombre: Reservar el forzar a RectificarNotaUseCase y pasar false al importar
             efectividad: PARCIAL
             explicacion: >
-              La corrección ya tiene nombre y una puerta propia para Dirección:
-              avance real. Pero el forzar sigue en Boletin y la importación lo
-              sigue pasando: cualquiera con un boletín en la mano saltea el cierre
-              sin dejar rastro.
+              La importación deja de escribir en boletines cerrados y la corrección
+              tiene nombre y puerta propia: resuelve. Pero el forzar sigue público
+              en Boletin, y el próximo que pase true saltea el cierre sin motivo ni
+              rastro.
           - id: c
             nombre: Leer el rol desde SecurityContextHolder en Boletin antes de forzar
             efectividad: ERROR
@@ -554,10 +565,10 @@ enemigos:
                 CuotaRepository cuotas,
                 /* ...y 9 colaboradores más */) { ... }
 
-            protected Alumno activo(Long id) {
+            protected Alumno noEgresado(Long id) {
               Alumno a = alumnos.buscar(id);
-              if (a.getFechaBaja() != null) {
-                throw new AlumnoInactivoException(id);
+              if (a.getFechaEgreso() != null) {
+                throw new AlumnoEgresadoException(id);
               }
               return a;
             }
@@ -567,8 +578,8 @@ enemigos:
           // En Alumno: la regla, al lado del dato
           public Constancia constanciaDeRegular(
               LocalDate fecha) {
-            if (fechaBaja != null) {
-              throw new AlumnoInactivoException(id);
+            if (fechaEgreso != null) {
+              throw new AlumnoEgresadoException(id);
             }
             return new Constancia(this, fecha);
           }
@@ -581,27 +592,34 @@ enemigos:
           // operación de Alumno cuida su regla.
         hechizos:
           - id: a
-            nombre: Dejar en la base solo activo() y el AlumnoRepository que usa
+            nombre: Dejar en la clase base solo noEgresado() y el AlumnoRepository
             efectividad: PARCIAL
             explicacion: >
               Los tests pasan de 11 mocks a uno: avance real. Pero la regla sobre
-              el estado del alumno vive en una clase padre y no en el Alumno, y el
-              caso de uso que no herede de ella la saltea sin enterarse.
+              el alumno vive en una clase padre y no en el Alumno, y el caso de uso
+              que no herede de ella la saltea sin enterarse.
           - id: b
-            nombre: Usar JdbcTemplate en activo() para que la base no pida repositories
+            nombre: Resolver noEgresado() con un JdbcTemplate en la clase base
             efectividad: ERROR
             explicacion: >
               Menos parámetros, a cambio de SQL y un framework en la capa de
-              negocio, heredados por todos los casos de uso. Y la base sigue ahí:
-              cada hijo carga con lo que necesitan todos los demás.
+              negocio, heredados por todos los casos de uso. Y la clase base sigue
+              ahí: cada hijo carga con lo que necesitan todos los demás.
           - id: c
-            nombre: Pasar el chequeo a Alumno y que cada caso de uso pida lo suyo
+            nombre: Pasar el chequeo de egreso a Alumno y que cada caso de uso pida lo suyo
             efectividad: CRITICO
             explicacion: >
               La herencia juntaba en un lugar lo que necesitaban todos, y con eso
               volvía el service grande. Ahora la regla viaja con el Alumno, como en
               el osario, y cada caso de uso declara solo lo que usa: un
               colaborador, un fake.
+          - id: d
+            nombre: Copiar noEgresado() en cada caso de uso y borrar la clase base
+            efectividad: ERROR
+            explicacion: >
+              Cada caso de uso queda con lo suyo, pero la regla se multiplica:
+              cuando tampoco pueda pedir constancia el alumno con el pase ya
+              pedido, alguna de las copias se va a quedar atrás.
 
       - id: c3-service-mil-cabezas-2
         contexto: >
@@ -644,20 +662,27 @@ enemigos:
               beca rota no traba un curso, y el cierre ya no necesita el repository
               de becas.
           - id: b
-            nombre: Envolver el recálculo de las becas en un try/catch que loguee
+            nombre: Envolver el recálculo de becas en un try/catch que loguee
             efectividad: PARCIAL
             explicacion: >
-              3.º B se cierra aunque falle una beca, como el mail caído de la
-              cripta que dejó de deshacer el cierre. Pero el cierre sigue cargando
-              con las becas y su repository, y la beca que falla queda vieja sin
-              que Dirección se entere.
+              3.º B se cierra aunque falle una beca, y a diferencia del examen
+              salteado en el osario, lo que queda afuera no es parte del cierre.
+              Pero el cierre sigue cargando con becas y su repository, y la beca que
+              falla queda vieja sin que Dirección se entere.
           - id: c
-            nombre: Recalcular la beca dentro de Boletin.cerrar(), que ya sabe el promedio
+            nombre: Recalcular la beca en Boletin.cerrar(), que ya conoce el promedio
             efectividad: ERROR
             explicacion: >
               Boletin tendría que conseguir la beca de otro lado, como el getBean
               del osario, o recibirla por parámetro: igual, cerrar vuelve a
               depender de becas, y una beca rota sigue trabando el cierre de 3.º B.
+          - id: d
+            nombre: Llamar a un RecalcularBecasUseCase desde el cierre, antes de guardar
+            efectividad: ERROR
+            explicacion: >
+              Las becas tienen clase propia, pero el cierre la sigue llamando antes
+              de guardar: una beca rota sigue dejando abierto a 3.º B. Separar la
+              clase no separa los pedidos si uno sigue esperando al otro.
 
       - id: c3-service-mil-cabezas-3
         contexto: >
@@ -676,13 +701,12 @@ enemigos:
           }
           // Cada caso de uso confirma lo suyo.
 
-          // ImportarPlanillaUseCase, por cada fila:
+          // El job de importación, por cada fila:
           validarDeuda.ejecutar(fila.alumnoId());
           crearInscripcion.ejecutar(fila.alumnoId(),
               fila.cursoId());
         codigoArreglado: |
-          // InscribirAlumnoUseCase: lo que la escuela
-          // llama inscribir, entero
+          // InscribirAlumnoUseCase: inscribir, entero
           public void ejecutar(Long alumnoId,
                                Long cursoId) {
             if (cuotas.tieneDeuda(alumnoId)) {
@@ -694,8 +718,9 @@ enemigos:
             inscripciones.guardar(i);
             cuotas.guardar(Cuota.matriculaDe(i));
           }
-          // En la transacción que abre quien lo llama:
-          // inscripción y matrícula, o nada.
+          // Una transacción alrededor, que abre quien
+          // lo llama (el controller o el job de
+          // importación): inscripción y matrícula, o nada.
         hechizos:
           - id: a
             nombre: Crear un InscribirAlumnoUseCase que llame a los tres casos de uso
@@ -720,7 +745,7 @@ enemigos:
               la que se olvidó de la matrícula, ni pasa por ahí: la próxima
               planilla vuelve a dejar alumnos sin cuota.
           - id: d
-            nombre: Juntar los tres pasos en un solo caso de uso y borrar los sueltos
+            nombre: Juntar los tres pasos en un caso de uso y borrar los sueltos
             efectividad: CRITICO
             explicacion: >
               Inscribir es lo que pide la escuela; revisar la deuda, crear la
@@ -738,40 +763,40 @@ enemigos:
           // DarDeBajaAlumnoUseCase, según el PR
           public void ejecutar(Long id, String motivo,
                                boolean desdeApp) {
-            Alumno a = alumnos.buscar(id);
+            Inscripcion i = insc.vigenteDe(id);
             if (desdeApp) {
               solicitudes.guardar(
-                  new SolicitudDeBaja(a, motivo, hoy));
+                  new SolicitudDeBaja(i, motivo, hoy));
               return;
             }
-            a.darDeBaja(hoy, motivo);
-            alumnos.guardar(a);
-            aviso.bajaRegistrada(a);
+            i.darDeBaja(motivo);
+            insc.guardar(i);
+            aviso.bajaRegistrada(i);
           }
         codigoArreglado: |
           // SolicitarBajaUseCase: lo que pide la familia
           public void ejecutar(Long alumnoId,
                                String motivo) {
-            Alumno a = alumnos.buscar(alumnoId);
+            Inscripcion i = insc.vigenteDe(alumnoId);
             solicitudes.guardar(
-                new SolicitudDeBaja(a, motivo, hoy));
+                new SolicitudDeBaja(i, motivo, hoy));
           }
 
           // DarDeBajaAlumnoUseCase: lo que hace
-          // Secretaría, otra vez sin flag (buscar,
-          // darDeBaja, guardar, avisar).
+          // Secretaría, otra vez sin flag (buscar la
+          // inscripción, darDeBaja, guardar, avisar).
 
           // La app solo puede llamar al primero.
         hechizos:
           - id: a
-            nombre: Sacar el flag y dejar que la app dé de baja igual que Secretaría
+            nombre: Sacar el flag y dejar que la app dé de baja directo
             efectividad: ERROR
             explicacion: >
               Sin flag, sí, pero cada familia da de baja al instante, sin que
               Secretaría revise deudas ni el pase a la escuela nueva. La familia
               pide; la que da de baja es Secretaría.
           - id: b
-            nombre: Crear un SolicitarBajaUseCase para la app, aparte de la baja
+            nombre: Darle a la app un SolicitarBajaUseCase propio, aparte de la baja
             efectividad: CRITICO
             explicacion: >
               Pedir la baja y dar de baja son dos intenciones de dos actores: la
@@ -785,7 +810,7 @@ enemigos:
               un caso de uso que hace dos cosas según quién llama, y la app sigue
               entrando por la misma puerta que da de baja.
           - id: d
-            nombre: Guardar la SolicitudDeBaja desde el controller de la app, sin caso de uso
+            nombre: Guardar la solicitud desde el controller, sin caso de uso
             efectividad: ERROR
             explicacion: >
               La app escribe en los datos salteándose la capa de negocio. El día
@@ -815,7 +840,7 @@ enemigos:
           }
         codigoArreglado: |
           // EgresarAlumnoUseCase, en una transacción
-          // que abre quien lo llama:
+          // que abre quien lo llama, no el caso de uso:
           Alumno a = alumnos.buscar(alumnoId);
           a.egresar(hoy);
           alumnos.guardar(a);
@@ -828,7 +853,7 @@ enemigos:
           // en el dominio; cada caso de uso, su pedido.
         hechizos:
           - id: a
-            nombre: Dejar que Egresar llame a EmitirAnaliticoUseCase, que hoy hace justo eso
+            nombre: Dejar que Egresar llame a EmitirAnaliticoUseCase, que hoy alcanza
             efectividad: PARCIAL
             explicacion: >
               Funciona, y que un caso de uso llame a otro no está prohibido. Pero
@@ -836,7 +861,7 @@ enemigos:
               va a cobrar también, o EmitirAnalitico va a sumar un flag para saber
               quién lo llama.
           - id: b
-            nombre: Llamar desde el controller de egresos a Egresar y luego a EmitirAnalitico
+            nombre: Llamar a Egresar y a EmitirAnalitico desde el controller
             efectividad: ERROR
             explicacion: >
               Que egresar incluye el analítico es una regla de la escuela, y se
@@ -885,7 +910,7 @@ enemigos:
           // de división: la importación ya no avisa.
         hechizos:
           - id: a
-            nombre: Avisar solo desde CambiarDeDivisionUseCase, después de guardar
+            nombre: Dejar que guardar() solo guarde y avisar desde su propia intención
             efectividad: CRITICO
             explicacion: >
               Avisar es parte de cambiar de división, no de guardar una fila:
@@ -893,7 +918,7 @@ enemigos:
               importación corrige sin mandar mails, y quien lee el caso de uso ve
               el aviso donde pasa.
           - id: b
-            nombre: Sumarle a guardar() un boolean avisar, en false para la importación
+            nombre: Agregar a guardar() un boolean avisar, false en la importación
             efectividad: PARCIAL
             explicacion: >
               La importación ya no avisa: lo de hoy no se repite. Pero el aviso
@@ -901,12 +926,13 @@ enemigos:
               que acordarse del false: el próximo que se olvide vuelve a mandar
               300 mails.
           - id: c
-            nombre: Pasar la comparación y el aviso a cada caso de uso que guarda inscripciones
+            nombre: Avisar desde cada caso de uso, después de guardar, si cambió el curso
             efectividad: ERROR
             explicacion: >
-              El aviso sale del repository, pero copiado en cada caso de uso con la
-              misma adivinanza: la importación también compara cursos, ve una
-              diferencia y avisa. No importaba quién avisa, sino por qué intención.
+              Suena a la lección del osario, pero el aviso sigue adivinando: la
+              importación también guarda, ve el curso distinto y avisa. No alcanza
+              con que avise un caso de uso; tiene que avisar la intención que
+              cambia de división, y solo esa.
           - id: d
             nombre: Pasar el aviso a un @PostUpdate de JPA en la entidad Inscripcion
             efectividad: ERROR
@@ -919,28 +945,32 @@ enemigos:
       - id: c3-service-mil-cabezas-7
         contexto: >
           La preinscripción web tenía tres pasos y un caso de uso por paso; el
-          rediseño la dejó en dos. La app de familias no sabe a cuáles llamar, y
-          como juntar los papeles lleva días, tiene que poder guardarse y
-          retomarse.
+          rediseño la dejó en dos. La app de familias sube cada papel cuando lo
+          consigue, y eso lleva días: la preinscripción tiene que poder guardarse
+          y retomarse.
         codigo: |
           // Un caso de uso por paso del formulario:
-          public class GuardarPaso1UseCase { // datos
-            public Long ejecutar(DatosAlumno d) {...}
+          class GuardarPaso1UseCase { // alumno y turno
+            Long ejecutar(DatosAlumno d, Turno t) {...}
           }
-          public class GuardarPaso2UseCase { // papeles
-            public void ejecutar(Long borradorId,
-                List<Documento> docs) {...}
+          class GuardarPaso2UseCase { // familia y partida
+            void ejecutar(Long id, DatosFamilia f,
+                Documento partida) {...}
           }
-          public class GuardarPaso3UseCase { // envío
-            public void ejecutar(Long borradorId) {...}
+          class GuardarPaso3UseCase { // vacunas y envío
+            void ejecutar(Long id, Documento vacunas)
+                {...}
           }
-          // El rediseño juntó los pasos 1 y 2. ¿Y la
-          // app, que tiene una sola pantalla?
+          // El rediseño juntó los pasos 1 y 2. La app,
+          // que sube cada papel cuando lo tiene, no
+          // encaja en ninguno.
         codigoArreglado: |
           // Cortado por lo que hace la familia, no por
           // las pantallas:
-          Long id = iniciarPreinscripcion.ejecutar(datos);
+          Long id = iniciarPreinscripcion.ejecutar(
+              alumno, familia, turno);
           adjuntarDocumento.ejecutar(id, partida);
+          adjuntarDocumento.ejecutar(id, vacunas);
           enviarPreinscripcion.ejecutar(id);
 
           // Enviar le pregunta a la Preinscripcion si
@@ -956,13 +986,13 @@ enemigos:
               a la medida de una pantalla: la app tiene que imitar al wizard, y el
               próximo rediseño vuelve a mover los casos de uso.
           - id: b
-            nombre: Partir por lo que hace la familia (iniciar, adjuntar y enviar)
+            nombre: Partir por lo que hace la familia (iniciar, adjuntar papeles, enviar)
             efectividad: CRITICO
             explicacion: >
-              Los pasos son cómo una pantalla reparte un formulario; empezar, sumar
-              un papel y enviar son lo que hace la familia, en días distintos si
-              hace falta. Cualquier pantalla combina esas tres, y un rediseño ya no
-              toca el negocio.
+              Los pasos repartían el formulario a su manera: la partida en uno, las
+              vacunas pegadas al envío en otro. Iniciar, sumar un papel y enviar es
+              lo que hace la familia, en días distintos si hace falta, y cualquier
+              pantalla lo combina sin tocar el negocio.
           - id: c
             nombre: Crear un solo PreinscribirAlumnoUseCase que reciba todo de una vez
             efectividad: PARCIAL
@@ -972,7 +1002,7 @@ enemigos:
               nacimiento no puede guardar y volver mañana, y retomar también era
               parte de lo que pedía.
           - id: d
-            nombre: Guardar cada paso en la HttpSession y pasársela al caso de uso del envío
+            nombre: Juntar los pasos en la HttpSession y pasársela al caso de uso
             efectividad: ERROR
             explicacion: >
               El caso de uso pasa a depender de la sesión web: la app, que no usa
