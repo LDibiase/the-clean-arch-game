@@ -25,18 +25,10 @@ public class GlobalExceptionHandler {
     private static final Logger LOG = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
     private static final String MENSAJE_CONFLICTO =
-            "La partida cambió mientras la modificabas. Recarga e inténtalo de nuevo.";
+            "La partida cambió mientras la modificabas. Recargá e intentá de nuevo.";
 
     /** Forma única de todos los errores de la API. */
     public record ErrorBody(String error, String mensaje) {}
-
-    /** El cuerpo de la petición no trae un campo o trae un valor que no existe. */
-    public static class DatosInvalidosException extends RuntimeException {
-
-        public DatosInvalidosException(String mensaje) {
-            super(mensaje);
-        }
-    }
 
     @ExceptionHandler(JugadorIdResolver.JugadorInvalidoException.class)
     ResponseEntity<ErrorBody> jugadorInvalido(JugadorIdResolver.JugadorInvalidoException e) {
@@ -102,7 +94,7 @@ public class GlobalExceptionHandler {
         }
         LOG.error("Error inesperado", e);
         return responder(HttpStatus.INTERNAL_SERVER_ERROR, "error_interno",
-                "Ocurrió un error inesperado. Inténtalo de nuevo más tarde.");
+                "Ocurrió un error inesperado. Intentá de nuevo más tarde.");
     }
 
     private static ResponseEntity<ErrorBody> responder(HttpStatusCode status, String codigo, String mensaje) {

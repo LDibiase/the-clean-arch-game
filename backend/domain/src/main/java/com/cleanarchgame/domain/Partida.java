@@ -56,7 +56,7 @@ public class Partida {
         }
         Enemigo enemigo = calabozo.enemigo(enemigoId);
         if (!puedeEnfrentar(calabozo, enemigo)) {
-            throw new ReglaVioladaException("El enemigo " + enemigoId + " no es el que toca enfrentar");
+            throw new ReglaVioladaException("El enemigo " + enemigo.id() + " no es el que toca enfrentar");
         }
         combate = Combate.iniciar(enemigo, barajador);
     }

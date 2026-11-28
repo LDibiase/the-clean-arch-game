@@ -7,7 +7,7 @@ final class Validacion {
 
     static String texto(String valor, String campo) {
         if (valor == null || valor.isBlank()) {
-            throw new IllegalArgumentException(campo + " no puede ser nulo ni vacio");
+            throw new IllegalArgumentException(campo + " no puede ser nulo ni vacío");
         }
         return valor;
     }

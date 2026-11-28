@@ -317,8 +317,42 @@ class JuegoApiTest {
         Resp respuesta = request("POST", "/api/combates/actual/camino", jugador.toString(),
                 "{\"camino\":\"VOLAR\"}");
         assertError(respuesta, 400, "datos_invalidos");
-        // El mensaje es el del controller, en español, y no el de Camino.valueOf.
-        assertThat(respuesta.json.get("mensaje").asText()).isEqualTo("El camino VOLAR no existe");
+        // El mensaje es el del controller, en español, y no el de Camino.valueOf; no repite lo que mandó el cliente.
+        assertThat(respuesta.json.get("mensaje").asText())
+                .isEqualTo("Ese camino no existe: los caminos son ESTRANGULAR y REFACTOR_INTERNO");
+    }
+
+    @Test
+    void un_id_de_mas_de_100_caracteres_es_400_y_no_vuelve_en_la_respuesta() throws Exception {
+        UUID jugador = UUID.randomUUID();
+        registrar(jugador, "Ana");
+        String largo = "c1-" + "x".repeat(98);
+        Resp enemigo = iniciar(jugador, largo);
+        assertError(enemigo, 400, "datos_invalidos");
+        assertThat(enemigo.body).doesNotContain(largo);
+
+        Resp inicio = iniciar(jugador, SLIME);
+        String enorme = "a".repeat(3_000_000);
+        Resp hechizo = lanzar(jugador, inicio.json, enorme);
+        assertError(hechizo, 400, "datos_invalidos");
+        assertThat(hechizo.body.length()).isLessThan(200);
+        assertThat(get("/api/partida", jugador.toString()).json).isEqualTo(inicio.json);
+    }
+
+    @Test
+    void con_100_caracteres_el_id_se_procesa_pero_el_error_no_lo_repite() throws Exception {
+        UUID jugador = UUID.randomUUID();
+        registrar(jugador, "Ana");
+        String justo = "c1-" + "x".repeat(97);
+
+        Resp enemigo = iniciar(jugador, justo);
+        assertError(enemigo, 409, "regla_violada");
+        assertThat(enemigo.body).doesNotContain(justo);
+
+        Resp inicio = iniciar(jugador, SLIME);
+        Resp hechizo = lanzar(jugador, inicio.json, "hechizo-que-no-existe");
+        assertError(hechizo, 409, "regla_violada");
+        assertThat(hechizo.body).doesNotContain("hechizo-que-no-existe");
     }
 
     // ---------------------------------------------------------------- reglas del juego
@@ -479,6 +513,8 @@ class JuegoApiTest {
 
         assertThat(yaLoHizo).isTrue();
         assertError(ronda, 409, "conflicto");
+        assertThat(ronda.json.get("mensaje").asText())
+                .isEqualTo("La partida cambió mientras la modificabas. Recargá e intentá de nuevo.");
         // El lanzamiento perdedor no se guardó.
         assertThat(get("/api/partida", jugador.toString()).json).isEqualTo(inicio.json);
     }
@@ -513,6 +549,8 @@ class JuegoApiTest {
             Resp respuesta = iniciar(jugador, SLIME);
 
             assertError(respuesta, 500, "error_interno");
+            assertThat(respuesta.json.get("mensaje").asText())
+                    .isEqualTo("Ocurrió un error inesperado. Intentá de nuevo más tarde.");
             assertThat(respuesta.body).doesNotContain("secreto-interno", "jdbc", "IllegalStateException", "at com.",
                     "stackTrace", "trace");
             assertLogueado(registro, "secreto-interno");

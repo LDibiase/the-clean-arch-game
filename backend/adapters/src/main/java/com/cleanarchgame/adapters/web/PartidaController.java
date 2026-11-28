@@ -39,7 +39,7 @@ public class PartidaController {
             @RequestBody RegistroRequest cuerpo) {
         UUID jugadorId = jugadorIdResolver.resolver(header);
         if (cuerpo.apodo() == null) {
-            throw new GlobalExceptionHandler.DatosInvalidosException("Falta el apodo");
+            throw new DatosInvalidosException("Falta el apodo");
         }
         return transaccion.ejecutar(() -> registrar.ejecutar(jugadorId, cuerpo.apodo()));
     }

@@ -16,6 +16,9 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 public class CombateController {
 
+    /** Los ids del contenido son cortos: un valor más largo no es un id, y no se busca ni se repite en un error. */
+    private static final int LARGO_MAXIMO_DE_ID = 100;
+
     /** Cuerpo de {@code POST /api/combates}. */
     public record IniciarRequest(String enemigoId) {}
 
@@ -73,14 +76,17 @@ public class CombateController {
 
     private static String requerido(String valor, String campo) {
         if (valor == null || valor.isBlank()) {
-            throw new GlobalExceptionHandler.DatosInvalidosException("Falta el campo " + campo);
+            throw new DatosInvalidosException("Falta el campo " + campo);
+        }
+        if (valor.length() > LARGO_MAXIMO_DE_ID) {
+            throw new DatosInvalidosException("El campo " + campo + " es demasiado largo");
         }
         return valor;
     }
 
     private static int requerido(Integer valor, String campo) {
         if (valor == null) {
-            throw new GlobalExceptionHandler.DatosInvalidosException("Falta el campo " + campo);
+            throw new DatosInvalidosException("Falta el campo " + campo);
         }
         return valor;
     }
@@ -89,7 +95,7 @@ public class CombateController {
         try {
             return Camino.valueOf(valor);
         } catch (IllegalArgumentException e) {
-            throw new GlobalExceptionHandler.DatosInvalidosException("El camino " + valor + " no existe");
+            throw new DatosInvalidosException("Ese camino no existe: los caminos son ESTRANGULAR y REFACTOR_INTERNO");
         }
     }
 }

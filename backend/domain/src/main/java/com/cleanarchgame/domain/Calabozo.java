@@ -9,7 +9,7 @@ public record Calabozo(int numero, String nombre, String introduccion, List<Enem
 
     public Calabozo {
         Validacion.texto(nombre, "El nombre del calabozo " + numero);
-        Validacion.texto(introduccion, "La introduccion del calabozo " + numero);
+        Validacion.texto(introduccion, "La introducción del calabozo " + numero);
         Validacion.requerido(enemigos, "Los enemigos del calabozo " + numero);
         enemigos = List.copyOf(enemigos);
         if (enemigos.isEmpty()) {
@@ -26,13 +26,13 @@ public record Calabozo(int numero, String nombre, String introduccion, List<Enem
         for (int i = 0; i < ultimo; i++) {
             if (enemigos.get(i).tipo() != TipoEnemigo.MENOR) {
                 throw new IllegalArgumentException(
-                        "En el calabozo " + numero + " solo el ultimo enemigo puede ser boss: "
+                        "En el calabozo " + numero + " solo el último enemigo puede ser boss: "
                                 + enemigos.get(i).id());
             }
         }
         if (enemigos.get(ultimo).tipo() == TipoEnemigo.MENOR) {
             throw new IllegalArgumentException(
-                    "El ultimo enemigo del calabozo " + numero + " debe ser BOSS o BOSS_FINAL");
+                    "El último enemigo del calabozo " + numero + " debe ser BOSS o BOSS_FINAL");
         }
     }
 
@@ -41,7 +41,7 @@ public record Calabozo(int numero, String nombre, String introduccion, List<Enem
                 .filter(e -> e.id().equals(id))
                 .findFirst()
                 .orElseThrow(() -> new ReglaVioladaException(
-                        "El calabozo " + numero + " no tiene el enemigo " + id));
+                        "El calabozo " + numero + " no tiene ese enemigo"));
     }
 
     public boolean tieneEnemigo(String id) {
@@ -52,7 +52,7 @@ public record Calabozo(int numero, String nombre, String introduccion, List<Enem
         return enemigos.get(enemigos.size() - 1);
     }
 
-    /** Primer enemigo, en orden, que no esta en {@code vencidos}. */
+    /** Primer enemigo, en orden, que no está en {@code vencidos}. */
     public Optional<Enemigo> siguienteA(Set<String> vencidos) {
         return enemigos.stream().filter(e -> !vencidos.contains(e.id())).findFirst();
     }
