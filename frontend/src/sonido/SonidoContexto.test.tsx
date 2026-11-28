@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { useEffect } from 'react'
+import { StrictMode, useEffect } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BotonDeSonido } from '../componentes/BotonDeSonido'
 import { ContextoFalso, fabricaFalsa, notasDe } from '../test/audioFalso'
@@ -107,19 +107,93 @@ describe('SonidoProvider', () => {
     })
   })
 
+  describe('bajo StrictMode', () => {
+    /** Instala un AudioContext falso que cuenta cuántas veces se construye. */
+    function instalarAudioContext() {
+      const contexto = new ContextoFalso()
+      const construcciones = vi.fn()
+      vi.stubGlobal(
+        'AudioContext',
+        vi.fn(function () {
+          construcciones()
+          return contexto
+        }),
+      )
+      return { contexto, construcciones }
+    }
+
+    function montarEstricto() {
+      return render(
+        <StrictMode>
+          <SonidoProvider>
+            <Pantalla />
+            <BotonDeSonido />
+          </SonidoProvider>
+        </StrictMode>,
+      )
+    }
+
+    it('el_doble_montaje_deja_un_solo_contexto_una_sola_musica_y_un_solo_juego_de_listeners', () => {
+      const { contexto, construcciones } = instalarAudioContext()
+      const agregados = vi.spyOn(window, 'addEventListener')
+      const quitados = vi.spyOn(window, 'removeEventListener')
+      const agregadosDoc = vi.spyOn(document, 'addEventListener')
+      const quitadosDoc = vi.spyOn(document, 'removeEventListener')
+      montarEstricto()
+
+      // Cada tipo de gesto queda escuchado exactamente una vez: lo agregado menos lo quitado.
+      for (const tipo of ['keydown', 'mousedown', 'pointerup', 'touchend', 'click']) {
+        const agregado = agregados.mock.calls.filter(([nombre]) => nombre === tipo).length
+        const quitado = quitados.mock.calls.filter(([nombre]) => nombre === tipo).length
+        expect(agregado - quitado, tipo).toBe(1)
+      }
+      const agregadoVisibilidad = agregadosDoc.mock.calls.filter(([nombre]) => nombre === 'visibilitychange').length
+      const quitadoVisibilidad = quitadosDoc.mock.calls.filter(([nombre]) => nombre === 'visibilitychange').length
+      expect(agregadoVisibilidad - quitadoVisibilidad).toBe(1)
+      expect(construcciones).not.toHaveBeenCalled()
+
+      fireEvent.keyDown(document.body, { key: 'a' })
+
+      expect(construcciones).toHaveBeenCalledTimes(1)
+      const notas = notasDe(contexto)
+      expect(notas.length).toBeGreaterThan(0)
+      expect(new Set(notas.map((nota) => nota.bus)).size).toBe(1)
+    })
+
+    it('suena_lo_mismo_que_sin_StrictMode_no_dos_musicas', () => {
+      const normal = instalarAudioContext()
+      const { unmount } = render(
+        <SonidoProvider>
+          <Pantalla />
+        </SonidoProvider>,
+      )
+      fireEvent.keyDown(document.body, { key: 'a' })
+      const esperadas = normal.contexto.fuentes.length
+      unmount()
+      vi.unstubAllGlobals()
+
+      const estricto = instalarAudioContext()
+      montarEstricto()
+      fireEvent.keyDown(document.body, { key: 'a' })
+
+      expect(esperadas).toBeGreaterThan(0)
+      expect(estricto.contexto.fuentes).toHaveLength(esperadas)
+    })
+  })
+
   describe('preferencia', () => {
     it('arranca_con_sonido_y_al_silenciar_lo_guarda_en_cag_sonido_y_lo_recuerda_al_volver', async () => {
       const usuario = userEvent.setup()
       const { unmount } = montar(motorEspia())
-      expect(screen.getByRole('button', { name: 'Silenciar el sonido' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Sonido', pressed: true })).toBeInTheDocument()
 
-      await usuario.click(screen.getByRole('button', { name: 'Silenciar el sonido' }))
+      await usuario.click(screen.getByRole('button', { name: 'Sonido', pressed: true }))
       expect(localStorage.getItem('cag.sonido')).toBe('silenciado')
       unmount()
       const motor = motorEspia()
       montar(motor)
 
-      expect(screen.getByRole('button', { name: 'Activar el sonido' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Sonido', pressed: false })).toBeInTheDocument()
       expect(motor.silenciar).toHaveBeenLastCalledWith(true)
     })
 
@@ -133,11 +207,11 @@ describe('SonidoProvider', () => {
       const usuario = userEvent.setup()
       const { unmount } = montar(motorEspia())
 
-      await usuario.click(screen.getByRole('button', { name: 'Silenciar el sonido' }))
+      await usuario.click(screen.getByRole('button', { name: 'Sonido', pressed: true }))
       unmount()
       montar(motorEspia())
 
-      expect(screen.getByRole('button', { name: 'Activar el sonido' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Sonido', pressed: false })).toBeInTheDocument()
     })
 
     it('silenciar_como_primer_gesto_no_crea_el_contexto_y_volver_a_activarlo_arranca_el_tema', async () => {
@@ -145,9 +219,9 @@ describe('SonidoProvider', () => {
       const fabrica = fabricaFalsa()
       montar(crearMotor(fabrica))
 
-      await usuario.click(screen.getByRole('button', { name: 'Silenciar el sonido' }))
+      await usuario.click(screen.getByRole('button', { name: 'Sonido', pressed: true }))
       expect(fabrica.llamadas).toBe(0)
-      await usuario.click(screen.getByRole('button', { name: 'Activar el sonido' }))
+      await usuario.click(screen.getByRole('button', { name: 'Sonido', pressed: false }))
 
       expect(fabrica.llamadas).toBe(1)
       expect(notasDe(fabrica.contexto).length).toBeGreaterThan(0)
@@ -164,7 +238,7 @@ describe('SonidoProvider', () => {
       expect(fabrica.llamadas).toBe(0)
       expect(fabrica.contexto.fuentes).toHaveLength(0)
 
-      await usuario.click(screen.getByRole('button', { name: 'Activar el sonido' }))
+      await usuario.click(screen.getByRole('button', { name: 'Sonido', pressed: false }))
 
       expect(fabrica.llamadas).toBe(1)
       expect(notasDe(fabrica.contexto).length).toBeGreaterThan(0)
@@ -237,7 +311,7 @@ describe('SonidoProvider', () => {
           throw new Error('no se pudo')
         }),
       )
-      expect(screen.getByRole('button', { name: 'Silenciar el sonido' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Sonido', pressed: true })).toBeInTheDocument()
 
       fireEvent.keyDown(document.body, { key: 'a' })
 

@@ -2,7 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   ContextoFalso,
   GananciaFalsa,
+  FuenteDeBufferFalsa,
   OsciladorFalso,
+  ParamFalso,
   fabricaFalsa,
   maestroDe,
   notasDe,
@@ -145,6 +147,27 @@ describe('motor de sonido', () => {
       motor.iniciar()
 
       expect(contexto.llamadas).toContain('resume')
+    })
+
+    it('un_contexto_que_arranca_suspendido_no_suena_hasta_el_gesto_y_el_gesto_lo_reanuda_una_sola_vez', () => {
+      const contexto = new ContextoFalso('suspended')
+      const fabrica = fabricaFalsa(contexto)
+      const motor = crearMotor(fabrica)
+      motor.tocarTema(SALA_1)
+      avanzar(contexto, 2)
+      expect(contexto.llamadas).toEqual([])
+      expect(contexto.fuentes).toHaveLength(0)
+
+      motor.iniciar()
+      motor.iniciar()
+      avanzar(contexto, 1)
+
+      expect(contexto.llamadas.filter((llamada) => llamada === 'resume')).toHaveLength(1)
+      expect(contexto.state).toBe('running')
+      const notas = notasDe(contexto)
+      expect(notas.length).toBeGreaterThan(0)
+      for (const nota of notas) expect(nota.inicio).toBeGreaterThanOrEqual(0)
+      expect(primerAcorde(notas)).toEqual(primerPasoDe('sala', 1).map((f) => expect.closeTo(f, 6)))
     })
 
     it('el_tema_pedido_despues_del_gesto_arranca_enseguida', () => {
@@ -474,10 +497,13 @@ describe('motor de sonido', () => {
       for (const espia of consola) expect(espia).not.toHaveBeenCalled()
     })
 
-    it('si_algo_falla_al_programar_queda_sin_sonido_cierra_el_contexto_y_no_propaga_el_error', () => {
+    it('si_algo_falla_al_programar_una_nota_se_descarta_y_el_motor_sigue_disponible_sin_propagar_el_error', () => {
       const contexto = new ContextoFalso()
+      const crear = contexto.createOscillator.bind(contexto)
+      let fallas = 1
       contexto.createOscillator = () => {
-        throw new Error('roto')
+        if (fallas-- > 0) throw new Error('roto')
+        return crear()
       }
       const motor = crearMotor(fabricaFalsa(contexto))
       const oyente = vi.fn()
@@ -486,12 +512,71 @@ describe('motor de sonido', () => {
 
       expect(() => {
         motor.iniciar()
-        vi.advanceTimersByTime(1000)
+        avanzar(contexto, 1)
         motor.tocarEfecto('critico')
       }).not.toThrow()
-      expect(motor.disponible).toBe(false)
-      expect(oyente).toHaveBeenCalled()
-      expect(contexto.llamadas).toContain('close')
+
+      expect(motor.disponible).toBe(true)
+      expect(oyente).not.toHaveBeenCalled()
+      expect(contexto.llamadas).not.toContain('close')
+      expect(notasDe(contexto).length).toBeGreaterThan(1)
+    })
+
+    it('si_una_nota_falla_a_medio_armar_sus_nodos_quedan_desconectados', () => {
+      const contexto = new ContextoFalso()
+      contexto.createOscillator = () => {
+        throw new Error('roto')
+      }
+      const motor = crearMotor(fabricaFalsa(contexto))
+      motor.tocarTema(SALA_1)
+
+      motor.iniciar()
+      avanzar(contexto, 1)
+
+      expect(motor.disponible).toBe(true)
+      const deNota = contexto.ganancias.filter((ganancia) => ganancia.gain.eventos.length > 0 && ganancia.salidas.length > 0)
+      expect(deNota.length).toBeGreaterThan(0)
+      expect(deNota.filter((ganancia) => ganancia.gain.value === 0).every((ganancia) => ganancia.desconectado)).toBe(true)
+    })
+
+    it('si_falla_una_nota_de_un_efecto_el_resto_del_efecto_suena_y_el_motor_sigue', () => {
+      const { contexto, motor } = preparar()
+      sonando(motor, contexto)
+      const antes = contexto.fuentes.length
+      const crear = contexto.createOscillator.bind(contexto)
+      let fallas = 1
+      contexto.createOscillator = () => {
+        if (fallas-- > 0) throw new Error('roto')
+        return crear()
+      }
+
+      expect(() => motor.tocarEfecto('critico')).not.toThrow()
+
+      expect(motor.disponible).toBe(true)
+      expect(contexto.fuentes.length - antes).toBe(EFECTOS.critico.length - 1)
+      expect(contexto.llamadas).not.toContain('close')
+    })
+
+    it('sin_detune_en_el_oscilador_las_notas_suenan_sin_vibrato_y_sin_lanzar', () => {
+      const contexto = new ContextoFalso()
+      const crear = contexto.createOscillator.bind(contexto)
+      contexto.createOscillator = () => {
+        const oscilador = crear()
+        Reflect.deleteProperty(oscilador, 'detune')
+        return oscilador
+      }
+      const motor = crearMotor(fabricaFalsa(contexto))
+      motor.tocarTema({ clave: 'titulo' })
+
+      expect(() => {
+        motor.iniciar()
+        avanzar(contexto, 6)
+      }).not.toThrow()
+
+      expect(motor.disponible).toBe(true)
+      expect(contexto.fuentes.length).toBeGreaterThan(0)
+      // Sin vibrato no hay LFO: toda fuente es una nota.
+      expect(notasDe(contexto)).toHaveLength(contexto.fuentes.length)
     })
 
     it('la_fabrica_del_navegador_es_null_sin_AudioContext_y_usa_el_prefijado_si_es_lo_unico_que_hay', () => {
@@ -506,6 +591,86 @@ describe('motor de sonido', () => {
         }),
       )
       expect(fabricaDelNavegador()?.()).toBe(contexto)
+    })
+  })
+
+  describe('limpieza de nodos', () => {
+    /** Las ganancias de las voces: la envolvente de cada nota y la profundidad del vibrato. */
+    function gananciasDeVoces(contexto: ContextoFalso): GananciaFalsa[] {
+      const envolventes = notasDe(contexto).map((nota) => nota.ganancia)
+      const profundidades = contexto.ganancias.filter((ganancia) => ganancia.salidas.some((salida) => salida instanceof ParamFalso))
+      return [...envolventes, ...profundidades]
+    }
+
+    it('al_terminar_cada_fuente_se_desconectan_todos_los_nodos_de_su_voz_osciladores_lfo_ganancias_y_ruido', () => {
+      const { contexto, motor } = preparar()
+      sonando(motor, contexto, { clave: 'combate', calabozo: 1 })
+      avanzar(contexto, 4)
+      const voces = gananciasDeVoces(contexto)
+      const lfos = contexto.fuentes.filter((fuente) => !notasDe(contexto).some((nota) => nota.fuente === fuente))
+      expect(lfos.length).toBeGreaterThan(0)
+      expect(contexto.fuentes.some((fuente) => fuente instanceof FuenteDeBufferFalsa)).toBe(true)
+      expect(contexto.filtros.length).toBeGreaterThan(0)
+      for (const nodo of [...contexto.fuentes, ...contexto.filtros, ...voces]) expect(nodo.desconectado).toBe(false)
+
+      for (const fuente of contexto.fuentes) fuente.terminar()
+
+      for (const nodo of [...contexto.fuentes, ...contexto.filtros, ...voces]) expect(nodo.desconectado).toBe(true)
+      // Los buses y la mezcla siguen conectados: la música continúa.
+      expect(maestroDe(contexto)!.desconectado).toBe(false)
+    })
+
+    it('una_voz_no_se_desconecta_mientras_su_fuente_sigue_sonando', () => {
+      const { contexto, motor } = preparar()
+      sonando(motor, contexto)
+      const [primera, segunda] = notasDe(contexto)
+
+      primera.fuente.terminar()
+
+      expect(primera.ganancia.desconectado).toBe(true)
+      expect(segunda.ganancia.desconectado).toBe(false)
+    })
+
+    it('los_efectos_tambien_desconectan_sus_nodos_al_terminar', () => {
+      const { contexto, motor } = preparar()
+      sonando(motor, contexto)
+      const antes = contexto.fuentes.length
+
+      motor.tocarEfecto('critico')
+      const nuevas = notasDe(contexto).filter((nota) => contexto.fuentes.indexOf(nota.fuente) >= antes)
+      expect(nuevas).toHaveLength(EFECTOS.critico.length)
+      for (const nota of nuevas) nota.fuente.terminar()
+
+      for (const nota of nuevas) {
+        expect(nota.fuente.desconectado).toBe(true)
+        expect(nota.ganancia.desconectado).toBe(true)
+      }
+    })
+
+    it('detener_desconecta_lo_que_se_estaba_desvaneciendo_y_no_guarda_nada', () => {
+      const { contexto, motor } = preparar()
+      sonando(motor, contexto)
+      const busDeLaSala = notasDe(contexto).at(-1)!.bus
+      motor.tocarTema({ clave: 'combate', calabozo: 1 })
+      expect(busDeLaSala.desconectado).toBe(false)
+
+      motor.detener()
+
+      expect(busDeLaSala.desconectado).toBe(true)
+    })
+
+    it('lo_desvanecido_se_desconecta_cuando_pasa_el_tiempo_aunque_el_sonido_ya_se_haya_apagado', () => {
+      const { contexto, motor } = preparar()
+      sonando(motor, contexto)
+      motor.silenciar(true)
+
+      avanzar(contexto, 10)
+      motor.silenciar(false)
+      avanzar(contexto, 1)
+
+      expect(maestroDe(contexto)!.desconectado).toBe(false)
+      const retirada = contexto.ganancias.find((ganancia) => ganancia.salidas.includes(maestroDe(contexto)!) && ganancia.desconectado)
+      expect(retirada).toBeDefined()
     })
   })
 

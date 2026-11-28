@@ -271,6 +271,39 @@ describe('el sonido sigue a la partida', () => {
       expect(motor.efectos).toEqual([])
     })
 
+    it('la_revancha_tras_una_derrota_retoma_el_combate_y_cada_efecto_suena_una_sola_vez', async () => {
+      const { usuario } = await enPantalla(partidaEnCombate({ corazones: 1 }), 'Slime de SQL')
+
+      await lanzar(usuario, 'ERROR', partidaEnCombate({ estado: 'PERDIDO', corazones: 0, situacion: null }))
+      await usuario.click(screen.getByRole('button', { name: 'Continuar' }))
+      await screen.findByRole('heading', { name: 'Te quedaste sin corazones' })
+      await efectosSonados(['error', 'derrota'])
+      fetchMock.mockResolvedValueOnce(respuestaJson(200, partidaEnCombate()))
+      await usuario.click(screen.getByRole('button', { name: 'Reintentar' }))
+      await screen.findByRole('button', { name: PRIMER_HECHIZO })
+      await lanzar(usuario, 'CRITICO', partidaEnCombate({ vidaEnemigo: 3 }))
+
+      await efectosSonados(['error', 'derrota', 'critico'])
+      // Sigue sonando el tema de combate: no se pidió otro entre medio ni se repitió.
+      expect(motor.temas).toEqual([{ clave: 'combate', calabozo: 1 }])
+    })
+
+    it('un_409_seguido_de_la_recarga_de_la_partida_no_dispara_efectos_viejos_ni_repetidos', async () => {
+      const { usuario } = await enPantalla(partidaEnCombate(), 'Slime de SQL')
+      await lanzar(usuario, 'CRITICO', partidaEnCombate({ vidaEnemigo: 3 }))
+      await efectosSonados(['critico'])
+      await usuario.click(screen.getByRole('button', { name: 'Continuar' }))
+      await screen.findByRole('button', { name: PRIMER_HECHIZO })
+      // Otra pestaña ya terminó el combate: el servidor rechaza con 409 y la recarga trae el combate perdido.
+      fetchMock.mockResolvedValueOnce(respuestaError(409, 'conflicto', 'La partida cambió'))
+      fetchMock.mockResolvedValueOnce(respuestaJson(200, partidaEnCombate({ estado: 'PERDIDO', corazones: 0, situacion: null, ronda: 2 })))
+
+      await usuario.click(screen.getByRole('button', { name: PRIMER_HECHIZO }))
+      await screen.findByRole('heading', { name: 'Te quedaste sin corazones' })
+
+      expect(motor.efectos).toEqual(['critico'])
+    })
+
     it.each<[string, VistaPartida, string | RegExp, Tema]>([
       [
         'una victoria',
@@ -370,7 +403,7 @@ describe('el sonido sigue a la partida', () => {
         .map((evento) => frecuenciaDe(evento.midi!))
         .sort((a, b) => a - b)
       expect(primeras).toEqual(esperadas.map((f) => expect.closeTo(f, 6)))
-      expect(screen.getByRole('button', { name: 'Silenciar el sonido' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Sonido', pressed: true })).toBeInTheDocument()
     })
   })
 })

@@ -21,22 +21,22 @@ describe('BotonDeSonido', () => {
     olvidarPreferenciaDeSonido()
   })
 
-  it('su_nombre_dice_la_accion_y_aria_pressed_el_estado_y_los_dos_cambian_al_tocarlo', async () => {
+  it('su_nombre_es_fijo_y_aria_pressed_dice_si_suena_y_los_dos_estados_se_alternan_al_tocarlo', async () => {
     const usuario = userEvent.setup()
     const motor = montar()
-    const boton = screen.getByRole('button', { name: 'Silenciar el sonido' })
-    expect(boton).toHaveAttribute('aria-pressed', 'false')
+    const boton = screen.getByRole('button', { name: 'Sonido' })
+    expect(boton).toHaveAttribute('aria-pressed', 'true')
 
     await usuario.click(boton)
 
-    expect(boton).toHaveAccessibleName('Activar el sonido')
-    expect(boton).toHaveAttribute('aria-pressed', 'true')
+    expect(boton).toHaveAccessibleName('Sonido')
+    expect(boton).toHaveAttribute('aria-pressed', 'false')
     expect(motor.silenciar).toHaveBeenLastCalledWith(true)
 
     await usuario.click(boton)
 
-    expect(boton).toHaveAccessibleName('Silenciar el sonido')
-    expect(boton).toHaveAttribute('aria-pressed', 'false')
+    expect(boton).toHaveAccessibleName('Sonido')
+    expect(boton).toHaveAttribute('aria-pressed', 'true')
     expect(motor.silenciar).toHaveBeenLastCalledWith(false)
   })
 
@@ -46,21 +46,21 @@ describe('BotonDeSonido', () => {
 
     await usuario.tab()
     await usuario.tab()
-    const boton = screen.getByRole('button', { name: 'Silenciar el sonido' })
+    const boton = screen.getByRole('button', { name: 'Sonido' })
     expect(boton).toHaveFocus()
     await usuario.keyboard('{Enter}')
-    expect(boton).toHaveAttribute('aria-pressed', 'true')
-    await usuario.keyboard(' ')
     expect(boton).toHaveAttribute('aria-pressed', 'false')
+    await usuario.keyboard(' ')
+    expect(boton).toHaveAttribute('aria-pressed', 'true')
   })
 
   it('es_un_boton_de_verdad_con_el_nombre_en_texto_y_el_icono_decorativo', () => {
     montar()
 
-    const boton = screen.getByRole('button', { name: 'Silenciar el sonido' })
+    const boton = screen.getByRole('button', { name: 'Sonido' })
     expect(boton.tagName).toBe('BUTTON')
     expect(boton).toHaveAttribute('type', 'button')
-    expect(boton).toHaveTextContent('Silenciar el sonido')
+    expect(boton).toHaveTextContent('Sonido')
     const icono = boton.querySelector('svg')!
     expect(icono).toHaveAttribute('aria-hidden', 'true')
     expect(icono).toHaveAttribute('focusable', 'false')
@@ -69,7 +69,7 @@ describe('BotonDeSonido', () => {
   it('el_icono_cambia_de_forma_no_solo_de_color', async () => {
     const usuario = userEvent.setup()
     montar()
-    const boton = screen.getByRole('button', { name: 'Silenciar el sonido' })
+    const boton = screen.getByRole('button', { name: 'Sonido' })
     expect(boton.querySelector('[data-icono="ondas"]')).toBeInTheDocument()
     expect(boton.querySelector('[data-icono="tachado"]')).not.toBeInTheDocument()
 

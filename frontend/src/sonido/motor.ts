@@ -4,8 +4,9 @@ import { PARTITURAS } from './partituras'
 import type { Efecto, Golpe, Papel, Tema, Timbre } from './tipos'
 
 // El motor de sonido, sobre Web Audio: sin archivos de audio, todo se sintetiza. El audio nunca rompe el
-// juego: si Web Audio no existe, el navegador no deja crear el contexto o algo falla al programar, el motor
-// queda sin sonido (`disponible` en false) y ninguna llamada lanza.
+// juego: si Web Audio no existe o el navegador no deja crear el contexto, el motor queda sin sonido
+// (`disponible` en false) y ninguna llamada lanza. Si falla una sola nota o un solo efecto, se descarta esa
+// y el resto sigue sonando.
 
 /** Volúmenes de la mezcla: bajito por defecto, y la música bien por debajo de los efectos. */
 export const MEZCLA = { maestro: 0.6, musica: 0.16, efectos: 0.55 }
@@ -116,6 +117,28 @@ function mismoTema(a: Tema, b: Tema): boolean {
   return a.clave === b.clave && a.calabozo === b.calabozo
 }
 
+/** Desconecta cada nodo sin dejar escapar nada: una desconexión repetida o rechazada no importa. */
+function desconectarTodos(nodos: AudioNode[]) {
+  for (const nodo of nodos) seguro(() => nodo.disconnect())
+}
+
+/**
+ * Arma una voz (una nota, un golpe) y deja que sus nodos se desconecten cuando su fuente termina de sonar. Si
+ * armarla falla, se descartan esa voz y sus nodos, y el motor sigue.
+ */
+function armarVoz(armar: (nodos: AudioNode[], terminarCon: (fuente: AudioScheduledSourceNode) => void) => void) {
+  const nodos: AudioNode[] = []
+  const terminarCon = (fuente: AudioScheduledSourceNode) => {
+    nodos.push(fuente)
+    fuente.onended = () => desconectarTodos(nodos)
+  }
+  try {
+    armar(nodos, terminarCon)
+  } catch {
+    desconectarTodos(nodos)
+  }
+}
+
 /** Ejecuta algo del navegador que puede lanzar o devolver una promesa rechazada, sin dejar escapar nada. */
 function seguro(accion: () => unknown): void {
   try {
@@ -187,6 +210,21 @@ export function crearMotor(fabrica: FabricaDeContexto | null = fabricaDelNavegad
     if (cerrado !== null) seguro(() => cerrado.close())
   }
 
+  /** Desconecta y olvida todo lo que se estaba desvaneciendo: el contexto se cierra o ya nada suena. */
+  function soltarRetirados() {
+    desconectarTodos(retirados.map(({ nodo }) => nodo))
+    retirados = []
+  }
+
+  /** Desconecta y olvida lo que ya se desvaneció del todo. */
+  function podarRetirados(ahora: number) {
+    retirados = retirados.filter(({ nodo, hasta }) => {
+      if (hasta > ahora) return true
+      seguro(() => nodo.disconnect())
+      return false
+    })
+  }
+
   /** Algo falló dentro del motor: se apaga el sonido para siempre en esta visita y se avisa. */
   function apagarPorFalla() {
     disponible = false
@@ -194,7 +232,7 @@ export function crearMotor(fabrica: FabricaDeContexto | null = fabricaDelNavegad
     detenerTemporizadores()
     reproduccion = null
     sesion = null
-    retirados = []
+    soltarRetirados()
     cerrarContexto()
     avisar()
   }
@@ -268,61 +306,78 @@ export function crearMotor(fabrica: FabricaDeContexto | null = fabricaDelNavegad
   }
 
   function programarNota(nota: Nota, destino: AudioNode) {
-    const ctx = contexto!
-    const amplitud = ctx.createGain()
-    amplitud.gain.value = 0
-    amplitud.connect(destino)
-    const fin = envolvente(amplitud.gain, nota.inicio, nota.duracion, nota.volumen, nota.forma)
-    const oscilador = ctx.createOscillator()
-    if (nota.timbre === 'triangulo') oscilador.type = 'triangle'
-    else oscilador.setPeriodicWave(onda(nota.timbre))
-    oscilador.frequency.setValueAtTime(nota.frecuencia, nota.inicio)
-    if (nota.hasta !== undefined) oscilador.frequency.exponentialRampToValueAtTime(nota.hasta, fin)
-    oscilador.connect(amplitud)
-    oscilador.start(nota.inicio)
-    oscilador.stop(fin + COLA)
-    if (nota.vibrato) {
-      const lfo = ctx.createOscillator()
-      lfo.frequency.value = VIBRATO.hercios
-      const profundidad = ctx.createGain()
-      profundidad.gain.value = 0
-      profundidad.gain.setValueAtTime(0, nota.inicio + VIBRATO.retardo)
-      profundidad.gain.linearRampToValueAtTime(VIBRATO.centesimos, nota.inicio + VIBRATO.retardo + VIBRATO.entrada)
-      lfo.connect(profundidad)
-      profundidad.connect(oscilador.detune)
-      lfo.start(nota.inicio)
-      lfo.stop(fin + COLA)
-    }
+    armarVoz((nodos, terminarCon) => {
+      const ctx = contexto!
+      const amplitud = ctx.createGain()
+      nodos.push(amplitud)
+      amplitud.gain.value = 0
+      amplitud.connect(destino)
+      const fin = envolvente(amplitud.gain, nota.inicio, nota.duracion, nota.volumen, nota.forma)
+      const oscilador = ctx.createOscillator()
+      nodos.push(oscilador)
+      if (nota.timbre === 'triangulo') oscilador.type = 'triangle'
+      else oscilador.setPeriodicWave(onda(nota.timbre))
+      oscilador.frequency.setValueAtTime(nota.frecuencia, nota.inicio)
+      if (nota.hasta !== undefined) oscilador.frequency.exponentialRampToValueAtTime(nota.hasta, fin)
+      oscilador.connect(amplitud)
+      terminarCon(oscilador)
+      oscilador.start(nota.inicio)
+      oscilador.stop(fin + COLA)
+      // En un navegador sin `detune`, la nota suena sin vibrato.
+      if (nota.vibrato && oscilador.detune) {
+        const lfo = ctx.createOscillator()
+        nodos.push(lfo)
+        lfo.frequency.value = VIBRATO.hercios
+        const profundidad = ctx.createGain()
+        nodos.push(profundidad)
+        profundidad.gain.value = 0
+        profundidad.gain.setValueAtTime(0, nota.inicio + VIBRATO.retardo)
+        profundidad.gain.linearRampToValueAtTime(VIBRATO.centesimos, nota.inicio + VIBRATO.retardo + VIBRATO.entrada)
+        lfo.connect(profundidad)
+        profundidad.connect(oscilador.detune)
+        terminarCon(lfo)
+        lfo.start(nota.inicio)
+        lfo.stop(fin + COLA)
+      }
+    })
   }
 
   function programarGolpe(golpe: Golpe, inicio: number, volumen: number, destino: AudioNode) {
-    const ctx = contexto!
-    const amplitud = ctx.createGain()
-    amplitud.gain.value = 0
-    amplitud.connect(destino)
-    if (golpe === 'x') {
-      // Un chasquido: ruido blanco por un filtro pasa altos, muy corto.
-      const fin = envolvente(amplitud.gain, inicio, 0.05, volumen * 0.6, FORMA_DE_CHASQUIDO)
-      const fuente = ctx.createBufferSource()
-      fuente.buffer = ruidoBlanco()
-      const filtro = ctx.createBiquadFilter()
-      filtro.type = 'highpass'
-      filtro.frequency.value = 6000
-      fuente.connect(filtro)
-      filtro.connect(amplitud)
-      fuente.start(inicio, Math.random() * 0.4)
-      fuente.stop(fin + COLA)
-      return
-    }
-    // Un golpe: una triangular que cae de tono, como un bombo blando.
-    const fin = envolvente(amplitud.gain, inicio, 0.14, volumen, FORMA_DE_GOLPE)
-    const oscilador = ctx.createOscillator()
-    oscilador.type = 'triangle'
-    oscilador.frequency.setValueAtTime(160, inicio)
-    oscilador.frequency.exponentialRampToValueAtTime(55, fin)
-    oscilador.connect(amplitud)
-    oscilador.start(inicio)
-    oscilador.stop(fin + COLA)
+    armarVoz((nodos, terminarCon) => {
+      const ctx = contexto!
+      const amplitud = ctx.createGain()
+      nodos.push(amplitud)
+      amplitud.gain.value = 0
+      amplitud.connect(destino)
+      if (golpe === 'x') {
+        // Un chasquido: ruido blanco por un filtro pasa altos, muy corto.
+        const fin = envolvente(amplitud.gain, inicio, 0.05, volumen * 0.6, FORMA_DE_CHASQUIDO)
+        const fuente = ctx.createBufferSource()
+        nodos.push(fuente)
+        fuente.buffer = ruidoBlanco()
+        const filtro = ctx.createBiquadFilter()
+        nodos.push(filtro)
+        filtro.type = 'highpass'
+        filtro.frequency.value = 6000
+        fuente.connect(filtro)
+        filtro.connect(amplitud)
+        terminarCon(fuente)
+        fuente.start(inicio, Math.random() * 0.4)
+        fuente.stop(fin + COLA)
+        return
+      }
+      // Un golpe: una triangular que cae de tono, como un bombo blando.
+      const fin = envolvente(amplitud.gain, inicio, 0.14, volumen, FORMA_DE_GOLPE)
+      const oscilador = ctx.createOscillator()
+      nodos.push(oscilador)
+      oscilador.type = 'triangle'
+      oscilador.frequency.setValueAtTime(160, inicio)
+      oscilador.frequency.exponentialRampToValueAtTime(55, fin)
+      oscilador.connect(amplitud)
+      terminarCon(oscilador)
+      oscilador.start(inicio)
+      oscilador.stop(fin + COLA)
+    })
   }
 
   function programarEvento(evento: Evento, inicio: number, compilado: TemaCompilado, bus: AudioNode) {
@@ -352,11 +407,7 @@ export function crearMotor(fabrica: FabricaDeContexto | null = fabricaDelNavegad
     const ctx = contexto
     if (ctx === null) return
     const ahora = ctx.currentTime
-    retirados = retirados.filter(({ nodo, hasta }) => {
-      if (hasta > ahora) return true
-      nodo.disconnect()
-      return false
-    })
+    podarRetirados(ahora)
     const actual = reproduccion
     if (actual === null) return
     const { compilado } = actual
@@ -414,6 +465,7 @@ export function crearMotor(fabrica: FabricaDeContexto | null = fabricaDelNavegad
         proteger(() => {
           suspension = null
           const ctx = contexto
+          if (ctx !== null) podarRetirados(ctx.currentTime)
           if (!activo && ctx !== null && ctx.state === 'running') seguro(() => ctx.suspend())
         }),
       PROGRAMACION.suspension * 1000,
@@ -497,7 +549,7 @@ export function crearMotor(fabrica: FabricaDeContexto | null = fabricaDelNavegad
       detenerTemporizadores()
       reproduccion = null
       sesion = null
-      retirados = []
+      soltarRetirados()
       cerrarContexto()
     },
 

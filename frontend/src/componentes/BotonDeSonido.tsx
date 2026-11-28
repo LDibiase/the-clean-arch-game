@@ -32,16 +32,16 @@ function Parlante({ silenciado }: { silenciado: boolean }) {
 }
 
 /**
- * El botón para silenciar o activar el sonido, fijo en una esquina en todas las pantallas. Su nombre dice lo
- * que hace y `aria-pressed` dice si el sonido está silenciado. Sin Web Audio no se dibuja.
+ * El botón para silenciar o activar el sonido, fijo en una esquina en todas las pantallas. Su nombre es fijo y
+ * `aria-pressed` dice si el sonido suena (presionado) o está silenciado. Sin Web Audio no se dibuja.
  */
 export function BotonDeSonido() {
   const { disponible, silenciado, alternar } = useSonido()
   if (!disponible) return null
   return (
-    <button type="button" className="boton-sonido" aria-pressed={silenciado} onClick={alternar} data-boton-sonido="">
+    <button type="button" className="boton-sonido" aria-pressed={!silenciado} onClick={alternar} data-boton-sonido="">
       <Parlante silenciado={silenciado} />
-      <span className="solo-lectores">{silenciado ? 'Activar el sonido' : 'Silenciar el sonido'}</span>
+      <span className="solo-lectores">Sonido</span>
     </button>
   )
 }

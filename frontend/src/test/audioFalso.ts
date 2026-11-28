@@ -69,6 +69,7 @@ export class FiltroFalso extends NodoFalso {
 export class FuenteFalsa extends NodoFalso {
   inicio: number | null = null
   fin: number | null = null
+  onended: (() => void) | null = null
 
   start(tiempo = 0) {
     if (this.inicio !== null) throw new Error('start llamado dos veces')
@@ -78,6 +79,11 @@ export class FuenteFalsa extends NodoFalso {
   stop(tiempo = 0) {
     if (this.fin !== null) throw new Error('stop llamado dos veces')
     this.fin = tiempo
+  }
+
+  /** La fuente terminó de sonar: el navegador avisa con `onended`. */
+  terminar() {
+    this.onended?.()
   }
 }
 
@@ -100,15 +106,21 @@ export class FuenteDeBufferFalsa extends FuenteFalsa {
 
 export class ContextoFalso {
   currentTime = 0
-  state: 'running' | 'suspended' | 'closed' = 'running'
+  state: 'running' | 'suspended' | 'closed'
   readonly sampleRate = 48000
   readonly destination = new NodoFalso()
   readonly fuentes: FuenteFalsa[] = []
   readonly ganancias: GananciaFalsa[] = []
+  readonly filtros: FiltroFalso[] = []
   /** resume, suspend y close, en el orden en que se llamaron. */
   readonly llamadas: string[] = []
   /** El `currentTime` de cada suspend. */
   readonly suspensiones: number[] = []
+
+  /** `suspended` imita a un navegador que deja el contexto recién creado sin correr hasta un `resume`. */
+  constructor(estado: 'running' | 'suspended' = 'running') {
+    this.state = estado
+  }
 
   createOscillator() {
     const oscilador = new OsciladorFalso()
@@ -129,7 +141,9 @@ export class ContextoFalso {
   }
 
   createBiquadFilter() {
-    return new FiltroFalso()
+    const filtro = new FiltroFalso()
+    this.filtros.push(filtro)
+    return filtro
   }
 
   createBuffer(canales: number, largo: number, frecuencia: number) {
