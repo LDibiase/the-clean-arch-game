@@ -151,6 +151,10 @@ en `domain` ya no compila, y sumar la dependencia para que compile rompe el buil
 Esto es lo que pasa cuando el navegador manda `POST /api/combates/actual/hechizos` con el cuerpo
 `{"ronda": 7, "hechizoId": "a"}` y el header `X-Jugador-Id`:
 
+0. Antes de llegar a Spring MVC, el pedido pasa por los filters de
+   [`FiltrosHttpConfig`](backend/adapters/src/main/java/com/cleanarchgame/adapters/web/FiltrosHttpConfig.java), en
+   orden: cabeceras de seguridad, CORS, el límite de pedidos por IP y el tope de 8 KB del cuerpo. Cualquiera de ellos
+   puede cortarlo con un error de la misma forma que los demás.
 1. [`CombateController.lanzar`](backend/adapters/src/main/java/com/cleanarchgame/adapters/web/CombateController.java)
    recibe el pedido. Es lo único que sabe de HTTP: no tiene reglas.
 2. Convierte el header en un `UUID` con
@@ -232,7 +236,13 @@ Railway es un servicio pago: antes de empezar, mirá su precio vigente.
    | `SPRING_DATASOURCE_PASSWORD` | Contraseña de la base. |
    | `JUEGO_REPO_URL` | URL de este repositorio: es el link que se revela al terminar el juego. |
    | `JUEGO_CORS_ORIGENES` | Orígenes que pueden llamar a la API, separados por comas; en producción, la URL del frontend, sin barra final. |
+   | `JUEGO_LIMITE_CABECERA_IP` | `X-Real-IP`: el header en el que el borde de Railway pone la IP real del cliente. Sin esto, todos los pedidos parecen venir del proxy y comparten un mismo límite de pedidos. |
    | `PORT` | Puerto en el que escucha el backend. Railway lo define solo; no hace falta tocarlo. |
+
+   La API limita los pedidos por IP (429 pasado el límite) y el tamaño del cuerpo (413 pasados los 8 KB). Los valores
+   por defecto alcanzan para que varias personas jueguen a la vez desde la misma oficina; se ajustan, o el límite se
+   apaga, con las variables `JUEGO_LIMITE_*` y `JUEGO_PEDIDOS_CUERPO_MAXIMO` que documenta
+   [`application.yml`](backend/bootstrap/src/main/resources/application.yml).
 
    El host, el puerto, la base, el usuario y la contraseña salen de las variables del servicio de Postgres: el usuario y
    la contraseña van tal cual, y host, puerto y base se combinan en `SPRING_DATASOURCE_URL` como
@@ -257,7 +267,8 @@ curl -s -X POST https://API/api/jugadores -H 'X-Jugador-Id: 3f2b8c1e-5a4d-4e6f-9
 curl -si -X OPTIONS https://API/api/partida -H 'Origin: https://FRONT' -H 'Access-Control-Request-Method: GET' | grep -i access-control-allow-origin
 ```
 
-La primera tiene que devolver 400 con `jugador_invalido`, la segunda el calabozo 1 y la tercera el origen del frontend.
+La primera tiene que devolver 400 con `jugador_invalido` y, entre sus cabeceras, `Strict-Transport-Security` (va
+solo cuando el pedido llegó por HTTPS); la segunda, el calabozo 1, y la tercera, el origen del frontend.
 Después, jugá una partida desde el celular.
 
 **Limpieza, opcional.** Cada jugador que se registra suma una fila a la tabla `partida`, y nada la borra. Si alguna

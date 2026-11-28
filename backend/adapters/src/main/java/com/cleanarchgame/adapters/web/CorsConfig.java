@@ -1,25 +1,36 @@
 package com.cleanarchgame.adapters.web;
 
+import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.web.servlet.config.annotation.CorsRegistry;
-import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
+import org.springframework.http.HttpHeaders;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.CorsConfigurationSource;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
-/** Solo los orígenes configurados (el front) pueden llamar a la API desde un navegador. */
+/**
+ * Solo los orígenes configurados (el front) pueden llamar a la API desde un navegador. Lo aplica un filter, no Spring
+ * MVC, para que también los errores que cortan antes (413, 429) lleguen con permiso y el front pueda leerlos: ver
+ * {@link FiltrosHttpConfig}.
+ */
 @Configuration
-public class CorsConfig implements WebMvcConfigurer {
+public class CorsConfig {
 
-    private final String[] origenes;
+    /** Lo que el navegador puede cachear la respuesta a una preflight, en segundos. */
+    private static final long CACHE_DE_PREFLIGHT = 1800;
 
-    public CorsConfig(@Value("${juego.cors.origenes}") String[] origenes) {
-        this.origenes = origenes;
-    }
-
-    @Override
-    public void addCorsMappings(CorsRegistry registry) {
-        registry.addMapping("/api/**")
-                .allowedOrigins(origenes)
-                .allowedMethods("GET", "POST", "OPTIONS")
-                .allowedHeaders("Content-Type", JugadorIdResolver.HEADER);
+    @Bean
+    CorsConfigurationSource origenesPermitidos(@Value("${juego.cors.origenes}") String[] origenes) {
+        CorsConfiguration cors = new CorsConfiguration();
+        cors.setAllowedOrigins(List.of(origenes));
+        cors.setAllowedMethods(List.of("GET", "POST", "OPTIONS"));
+        cors.setAllowedHeaders(List.of(HttpHeaders.CONTENT_TYPE, JugadorIdResolver.HEADER));
+        // Retry-After no es una cabecera que el navegador deje leer por defecto, y el 429 la trae.
+        cors.setExposedHeaders(List.of(HttpHeaders.RETRY_AFTER));
+        cors.setMaxAge(CACHE_DE_PREFLIGHT);
+        UrlBasedCorsConfigurationSource fuente = new UrlBasedCorsConfigurationSource();
+        fuente.registerCorsConfiguration("/api/**", cors);
+        return fuente;
     }
 }

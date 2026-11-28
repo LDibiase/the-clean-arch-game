@@ -335,7 +335,8 @@ class JuegoApiTest {
         assertThat(enemigo.body).doesNotContain(largo);
 
         Resp inicio = iniciar(jugador, SLIME);
-        String enorme = "a".repeat(3_000_000);
+        // Casi el tope del cuerpo (8 KB): uno más grande ni llega al controller, ver ProteccionHttpTest.
+        String enorme = "a".repeat(8_000);
         Resp hechizo = lanzar(jugador, inicio.json, enorme);
         assertError(hechizo, 400, "datos_invalidos");
         assertThat(hechizo.body.length()).isLessThan(200);

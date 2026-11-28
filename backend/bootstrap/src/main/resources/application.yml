@@ -14,6 +14,9 @@ spring:
 
 server:
   port: ${PORT:8080}
+  # Tope de la línea del pedido más todas sus cabeceras; uno más grande lo rechaza Tomcat con 400. Lo que manda el
+  # front (con lo que agrega el borde de Railway) no llega a 2 KB.
+  max-http-request-header-size: 8KB
 
 juego:
   # URL del repositorio que se revela al terminar el juego (JUEGO_REPO_URL).
@@ -21,3 +24,29 @@ juego:
   cors:
     # Lista separada por comas (JUEGO_CORS_ORIGENES).
     origenes: ${JUEGO_CORS_ORIGENES:http://localhost:5173}
+  pedidos:
+    # Tope del cuerpo de un pedido; uno más grande es 413 (JUEGO_PEDIDOS_CUERPO_MAXIMO). Los legítimos son JSON de
+    # pocos bytes.
+    cuerpo-maximo: ${JUEGO_PEDIDOS_CUERPO_MAXIMO:8KB}
+  # Límite de pedidos por IP: un token bucket en memoria por IP, que arranca con `rafaga` pedidos y recarga `recarga`
+  # por `periodo`. Pasado el límite, 429 con Retry-After. Los valores alcanzan para que ocho personas jueguen a la vez
+  # detrás de la misma IP (una oficina con NAT) sin tocarlo.
+  limite:
+    # false lo apaga (JUEGO_LIMITE_HABILITADO).
+    habilitado: ${JUEGO_LIMITE_HABILITADO:true}
+    # Header con la IP real del cliente que escribe el proxy de borde (JUEGO_LIMITE_CABECERA_IP); en Railway,
+    # X-Real-IP. Vacío, como en local sin proxy, vale la dirección de la conexión. Nunca un header que el cliente
+    # pueda mandar sin que el proxy lo pise.
+    cabecera-ip: ${JUEGO_LIMITE_CABECERA_IP:}
+    # IPs que recuerda, como mucho, cada balde; los que ya se llenaron se olvidan solos (JUEGO_LIMITE_MAXIMO_DE_IPS).
+    maximo-de-ips: ${JUEGO_LIMITE_MAXIMO_DE_IPS:10000}
+    # Toda la API.
+    general:
+      rafaga: ${JUEGO_LIMITE_GENERAL_RAFAGA:240}
+      recarga: ${JUEGO_LIMITE_GENERAL_RECARGA:240}
+      periodo: ${JUEGO_LIMITE_GENERAL_PERIODO:1m}
+    # El registro de jugadores, que crea filas sin credencial previa. Gasta además del general.
+    registro:
+      rafaga: ${JUEGO_LIMITE_REGISTRO_RAFAGA:20}
+      recarga: ${JUEGO_LIMITE_REGISTRO_RECARGA:20}
+      periodo: ${JUEGO_LIMITE_REGISTRO_PERIODO:1h}
