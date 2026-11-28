@@ -1,0 +1,757 @@
+# Calabozo 1: por qué MVC mezcla todo y cómo separar responsabilidades.
+# Reglas de escritura en docs/contenido/guia-de-contenido.md.
+numero: 1
+nombre: La Cripta del Controller
+introduccion: >
+  En esta cripta los controllers comieron de todo: SQL, reglas del colegio,
+  mails y transacciones, todo en el mismo método. MVC no lo impide: el
+  controller es la puerta de entrada y las cosas se van quedando ahí.
+  Para salir, cada cosa a su lugar: el controller traduce HTTP y delega,
+  el caso de uso aplica las reglas sin saber de HTTP, SQL ni mails, y el
+  repository guarda y busca.
+enemigos:
+
+  - id: c1-slime-sql
+    nombre: Slime de SQL
+    tipo: MENOR
+    concepto: El acceso a datos no va en el controller
+    situaciones:
+
+      - id: c1-slime-sql-1
+        contexto: >
+          Secretaría necesitaba la lista de alumnos de cada curso para el acto
+          de fin de año. Salió en una tarde.
+        codigo: |
+          @GetMapping("/cursos/{id}/alumnos")
+          public List<Map<String, Object>> alumnos(
+              @PathVariable Long id) {
+            return jdbc.queryForList(
+                "SELECT a.nombre, a.dni FROM alumno a"
+                + " JOIN inscripcion i"
+                + " ON i.alumno_id = a.id"
+                + " WHERE i.curso_id = ?"
+                + " AND i.baja = false", id);
+          }
+        codigoArreglado: |
+          @GetMapping("/cursos/{id}/alumnos")
+          public List<AlumnoDto> alumnos(
+              @PathVariable Long id) {
+            return listarAlumnosDelCurso.ejecutar(id)
+                .stream().map(AlumnoDto::desde).toList();
+          }
+
+          // El caso de uso le pide los datos al
+          // repository:
+          alumnoRepository.inscriptosEn(cursoId);
+
+          // Y el SQL vive en el repository, solo ahí.
+        hechizos:
+          - id: a
+            nombre: Mover la consulta a un AlumnoService con su JdbcTemplate
+            efectividad: ERROR
+            explicacion: >
+              Cambió de clase, no de responsabilidad: ahora la capa de negocio
+              decide y además habla SQL. La consulta tiene que vivir en un
+              repository.
+          - id: b
+            nombre: Pasar el SQL a un repository, detrás de un caso de uso
+            efectividad: CRITICO
+            explicacion: >
+              El controller ya no sabe que existe una tabla inscripcion:
+              traduce el pedido, delega y arma la respuesta. Si mañana cambia
+              la base, el controller ni se entera.
+          - id: c
+            nombre: Pasar el SQL a una constante con nombre claro
+            efectividad: ERROR
+            explicacion: >
+              Más prolijo, igual de acoplado: el controller sigue hablando con
+              la base. Mover texto dentro de la misma clase no separa nada.
+          - id: d
+            nombre: Reescribir la consulta en JPQL con un EntityManager
+            efectividad: ERROR
+            explicacion: >
+              Cambiaste de herramienta, no de lugar. El controller sigue armando
+              consultas, ahora en otro idioma.
+
+      - id: c1-slime-sql-2
+        contexto: >
+          Para la reunión de preceptores se pidió la lista de alumnos con más
+          de 20 faltas. "Ya usamos repositories, así que está prolijo", dijo
+          el autor.
+        codigo: |
+          @GetMapping("/cursos/{id}/en-riesgo")
+          public List<AlumnoDto> enRiesgo(
+              @PathVariable Long id) {
+            List<AlumnoDto> res = new ArrayList<>();
+            for (Alumno a : alumnoRepo.findByCurso(id)) {
+              long faltas =
+                  asistenciaRepo.contarFaltas(a.getId());
+              if (faltas > 20) {
+                res.add(new AlumnoDto(a, faltas));
+              }
+            }
+            return res;
+          }
+        codigoArreglado: |
+          @GetMapping("/cursos/{id}/en-riesgo")
+          public List<AlumnoDto> enRiesgo(
+              @PathVariable Long id) {
+            return alumnosEnRiesgo.ejecutar(id).stream()
+                .map(AlumnoDto::desde).toList();
+          }
+
+          // El caso de uso decide qué datos buscar,
+          // cómo cruzarlos y qué es "en riesgo".
+          // Se testea sin levantar la web.
+        hechizos:
+          - id: a
+            nombre: Mover el bucle al AlumnoService, que ya hace otras 40 cosas
+            efectividad: PARCIAL
+            explicacion: >
+              Sale del controller y la regla ya se puede reusar: avance real.
+              Pero cae en un service que hace de todo, y para testear esto vas
+              a tener que armar las otras 40 cosas. Más abajo hay un monstruo
+              que vive de eso.
+          - id: b
+            nombre: Llamar desde el controller a un @Query que cruce todo en la base
+            efectividad: ERROR
+            explicacion: >
+              Una consulta en vez de veinte, sí. Pero el controller sigue
+              salteándose la capa de negocio para hablar con los datos, y la
+              regla de las 20 faltas queda escondida adentro de un string.
+          - id: c
+            nombre: Filtrar en el front y que el endpoint devuelva a todos
+            efectividad: ERROR
+            explicacion: >
+              La regla se mudó a la vista: el informe en PDF y la app de
+              familias van a tener que copiarla, y el backend manda datos de
+              más.
+          - id: d
+            nombre: Mover la búsqueda y el cruce de datos a un caso de uso
+            efectividad: CRITICO
+            explicacion: >
+              Usar repositories no alcanza si el que los combina es el
+              controller. Ahora el controller pide "alumnos en riesgo" y el caso
+              de uso decide qué buscar y qué significa estar en riesgo.
+
+      - id: c1-slime-sql-3
+        contexto: >
+          La ficha del alumno explotaba con LazyInitializationException. El
+          arreglo quedó en el controller, con comentario y todo.
+        codigo: |
+          @Transactional(readOnly = true)
+          @GetMapping("/alumnos/{id}/ficha")
+          public FichaDto ficha(@PathVariable Long id) {
+            Alumno a = em.find(Alumno.class, id);
+            // Sin esto explota con
+            // LazyInitializationException. No tocar.
+            Hibernate.initialize(a.getNotas());
+            Hibernate.initialize(a.getInasistencias());
+            return new FichaDto(a);
+          }
+        codigoArreglado: |
+          @GetMapping("/alumnos/{id}/ficha")
+          public FichaDto ficha(@PathVariable Long id) {
+            return FichaDto.desde(
+                verFichaDeAlumno.ejecutar(id));
+          }
+
+          // El caso de uso pide la ficha completa:
+          alumnoRepository.conNotasEInasistencias(id);
+
+          // Cómo se trae (join fetch, dos consultas)
+          // lo decide el repository. Hibernate ya no
+          // aparece en el controller.
+        hechizos:
+          - id: a
+            nombre: Pedirle al repository la ficha ya cargada, desde un caso de uso
+            efectividad: CRITICO
+            explicacion: >
+              Qué datos hacen falta lo decide el caso de uso; cómo traerlos, el
+              repository. El controller deja de saber que existe Hibernate, y el
+              "No tocar" se va con él.
+          - id: b
+            nombre: Dejar open-in-view activado y borrar los initialize
+            efectividad: ERROR
+            explicacion: >
+              La excepción desaparece porque ahora el JSON puede ir a la base
+              mientras se arma. Las consultas siguen naciendo en la capa web,
+              solo que ya no se ven.
+          - id: c
+            nombre: Traer con una proyección solo lo que usa la ficha, vía caso de uso
+            efectividad: PARCIAL
+            explicacion: >
+              Una sola consulta y nada de Hibernate en el controller: bien. A
+              cambio, el repository queda cortado a medida de una pantalla, y
+              cada cambio en la ficha toca la capa de datos.
+          - id: d
+            nombre: Marcar notas e inasistencias como FetchType.EAGER
+            efectividad: ERROR
+            explicacion: >
+              Se van los initialize, pero ahora cada búsqueda de un alumno trae
+              todas sus notas, también en el listado de 800. Y el controller
+              sigue con el EntityManager en la mano.
+
+  - id: c1-duende-validaciones
+    nombre: Duende de las Validaciones
+    tipo: MENOR
+    concepto: Las reglas del negocio no viven en el controller
+    situaciones:
+
+      - id: c1-duende-validaciones-1
+        contexto: >
+          Administración pidió que no se inscriba a nadie con cuotas atrasadas.
+          Quedó en el controller, y en marzo la importación de planillas, que
+          llama directo al caso de uso, inscribió a 40 alumnos con deuda.
+        codigo: |
+          @PostMapping("/inscripciones")
+          public ResponseEntity<?> inscribir(
+              @RequestBody InscripcionForm form) {
+            if (cuotaRepository
+                .tieneDeuda(form.alumnoId())) {
+              return ResponseEntity.badRequest()
+                  .body("El alumno tiene deuda");
+            }
+            inscribirAlumno.ejecutar(
+                form.alumnoId(), form.cursoId());
+            return ResponseEntity.ok().build();
+          }
+        codigoArreglado: |
+          // InscribirAlumnoUseCase
+          public void ejecutar(Long alumnoId,
+                               Long cursoId) {
+            if (cuotaRepository.tieneDeuda(alumnoId)) {
+              throw new AlumnoConDeudaException(alumnoId);
+            }
+            inscripcionRepository.guardar(
+                new Inscripcion(alumnoId, cursoId));
+          }
+
+          // El controller traduce la excepción a 400.
+          // La importación la anota en su informe.
+        hechizos:
+          - id: a
+            nombre: Copiar el mismo if en la importación de planillas
+            efectividad: ERROR
+            explicacion: >
+              Tapa el agujero de hoy y abre el de mañana: la regla queda escrita
+              dos veces, y ninguna en la capa de negocio. Cuando llegue "salvo
+              plan de pagos", una de las copias se va a olvidar.
+          - id: b
+            nombre: Agregar un trigger en la base que rechace inscripciones con deuda
+            efectividad: PARCIAL
+            explicacion: >
+              Ya nadie entra con deuda, venga de donde venga: eso resuelve. Pero
+              la regla queda en un trigger que nadie lee, el error llega como
+              una excepción de SQL y el if del controller sigue ahí.
+          - id: c
+            nombre: Mover el chequeo de deuda adentro del caso de uso
+            efectividad: CRITICO
+            explicacion: >
+              La regla vive donde pasa la inscripción, así que la respetan el
+              controller, la importación y lo que venga. El controller se queda
+              con lo suyo: traducir el rechazo a un 400.
+          - id: d
+            nombre: Hacer que la importación llame a POST /inscripciones
+            efectividad: ERROR
+            explicacion: >
+              Un proceso del backend haciéndose pasar por navegador: login,
+              timeouts y errores HTTP para algo que era llamar a un método. Y
+              la regla sigue en el controller.
+
+      - id: c1-duende-validaciones-2
+        contexto: >
+          Las notas llegan desde la web como texto ("7,50") y ahora también
+          desde la importación de planillas, que ya trae números. ¿Qué se
+          queda en el controller?
+        codigo: |
+          @PostMapping("/examenes/{id}/notas")
+          public ResponseEntity<?> cargar(
+              @PathVariable Long id,
+              @RequestParam Long alumnoId,
+              @RequestParam String valor) {
+            BigDecimal nota = Decimales.parsear(valor);
+            if (nota == null) {
+              return ResponseEntity.badRequest().build();
+            }
+            if (trimestreRepository.cerradoPara(id)) {
+              return ResponseEntity.status(409).build();
+            }
+            cargarNota.ejecutar(id, alumnoId, nota);
+            return ResponseEntity.ok().build();
+          }
+        codigoArreglado: |
+          @PostMapping("/examenes/{id}/notas")
+          public ResponseEntity<?> cargar(
+              @PathVariable Long id,
+              @RequestParam Long alumnoId,
+              @RequestParam String valor) {
+            BigDecimal nota = Decimales.parsear(valor);
+            if (nota == null) {
+              return ResponseEntity.badRequest().build();
+            }
+            cargarNota.ejecutar(id, alumnoId, nota);
+            return ResponseEntity.ok().build();
+          }
+          // El trimestre cerrado lo rechaza el caso
+          // de uso, venga la nota de donde venga.
+        hechizos:
+          - id: a
+            nombre: Parsear en el controller y chequear el trimestre en el caso de uso
+            efectividad: CRITICO
+            explicacion: >
+              Convertir "7,50" es traducir lo que llega por HTTP: trabajo del
+              controller. Que no se carguen notas en un trimestre cerrado es una
+              regla del colegio, y tiene que valer también para la importación.
+          - id: b
+            nombre: Llevar las dos cosas al caso de uso, que reciba la nota como texto
+            efectividad: PARCIAL
+            explicacion: >
+              La regla del trimestre ya vale para la importación: eso suma. Pero
+              el caso de uso aprende que en la web se escribe con coma, y la
+              importación tiene que pasar sus números a texto para dárselos.
+          - id: c
+            nombre: Chequear el trimestre con un @Constraint propio que consulte la base
+            efectividad: ERROR
+            explicacion: >
+              La regla queda atada a la validación web, y la importación no pasa
+              por ahí. Además, un validador del request que va a la base es la
+              capa web salteándose el negocio.
+          - id: d
+            nombre: Juntar los dos if en un método privado validar()
+            efectividad: ERROR
+            explicacion: >
+              Cosmético: el método queda más corto, pero las dos cosas siguen en
+              el controller y la importación sigue cargando notas en trimestres
+              cerrados.
+
+      - id: c1-duende-validaciones-3
+        contexto: >
+          La ficha muestra el botón Inscribir solo si corresponde. El caso de
+          uso de inscribir revisa la deuda pero no la documentación, y un alumno
+          sin partida de nacimiento se inscribió desde la app de familias.
+        codigo: |
+          @GetMapping("/alumnos/{id}")
+          public String ficha(@PathVariable Long id,
+                              Model model) {
+            Alumno a = alumnoRepository.buscar(id);
+            boolean puedeInscribir =
+                a.getDeuda().signum() == 0
+                && a.isDocumentacionCompleta();
+            model.addAttribute("alumno", a);
+            model.addAttribute("puedeInscribir",
+                puedeInscribir);
+            return "alumnos/ficha";
+          }
+        codigoArreglado: |
+          @GetMapping("/alumnos/{id}")
+          public String ficha(@PathVariable Long id,
+                              Model model) {
+            FichaDeAlumno ficha = verFicha.ejecutar(id);
+            model.addAttribute("ficha", ficha);
+            return "alumnos/ficha";
+          }
+
+          // ficha.puedeInscribirse() sale de la misma
+          // regla con la que InscribirAlumnoUseCase
+          // rechaza: una sola copia, en el negocio.
+        hechizos:
+          - id: a
+            nombre: Agregar la documentación al caso de uso y dejar la ficha como está
+            efectividad: PARCIAL
+            explicacion: >
+              Tapa el agujero: la app ya no inscribe sin documentación. Pero la
+              regla queda escrita dos veces, en la ficha y en el caso de uso, y
+              la próxima condición se va a agregar en una sola.
+          - id: b
+            nombre: Dejar la regla solo en el negocio y mostrar siempre el botón
+            efectividad: PARCIAL
+            explicacion: >
+              La regla queda en un solo lugar y vale para la web y para la app.
+              El costo lo paga el usuario: aprieta Inscribir y recién ahí se
+              entera de que no puede.
+          - id: c
+            nombre: Ocultar el botón también en la app de familias
+            efectividad: ERROR
+            explicacion: >
+              Esconder un botón no es aplicar una regla: cualquiera que llame a
+              la API se inscribe igual. Y ahora la regla vive en dos vistas.
+          - id: d
+            nombre: Dejar la regla solo en el negocio y que la ficha le pregunte
+            efectividad: CRITICO
+            explicacion: >
+              Una sola copia de la regla: el caso de uso la usa para rechazar y
+              la ficha para decidir el botón. La vista muestra, no decide. Más
+              abajo vas a ver que esa regla puede vivir en el propio Alumno.
+
+  - id: c1-controller-obeso
+    nombre: El Controller Obeso
+    tipo: BOSS
+    concepto: Cada responsabilidad en su lugar; el controller solo traduce HTTP
+    situaciones:
+
+      - id: c1-controller-obeso-1
+        contexto: >
+          Dirección quiere que el cierre de trimestre corra solo, a la noche.
+          Como toda la lógica vive en el controller, el job la reusa... como
+          puede.
+        codigo: |
+          @Scheduled(cron = "0 0 23 * * *")
+          public void cerrarTrimestreAutomatico() {
+            for (Long cursoId : cursosAbiertos()) {
+              MockHttpServletRequest req =
+                  new MockHttpServletRequest();
+              req.setUserPrincipal(() -> "sistema");
+              boletinController.cerrarTrimestre(
+                  cursoId, req);
+            }
+          }
+        codigoArreglado: |
+          @Scheduled(cron = "0 0 23 * * *")
+          public void cerrarTrimestreAutomatico() {
+            for (Long cursoId : cursosAbiertos()) {
+              cerrarTrimestre.ejecutar(cursoId, SISTEMA);
+            }
+          }
+
+          @PostMapping("/cursos/{id}/cierre")
+          public CierreDto cerrar(@PathVariable Long id,
+                                  Principal usuario) {
+            return CierreDto.desde(cerrarTrimestre
+                .ejecutar(id, usuario.getName()));
+          }
+        hechizos:
+          - id: a
+            nombre: Hacer que el job le pegue al endpoint de cierre con RestTemplate
+            efectividad: ERROR
+            explicacion: >
+              Cambiás un request falso por uno de verdad: ahora el job necesita
+              usuario, token y que la web esté arriba. Y la lógica sigue presa
+              en el controller.
+          - id: b
+            nombre: Copiar el código del controller adentro del job
+            efectividad: ERROR
+            explicacion: >
+              Dos copias de un cierre de 400 líneas. La próxima corrección del
+              promedio va a entrar en una sola, y los boletines de la noche van
+              a decir otra cosa que los del mediodía.
+          - id: c
+            nombre: Extraer el cierre a un caso de uso para el job y el controller
+            efectividad: CRITICO
+            explicacion: >
+              El cierre deja de depender de HTTP: el job y el controller llaman
+              a lo mismo. Cada uno traduce lo suyo (un cron, un request) y el
+              caso de uso hace el trabajo.
+          - id: d
+            nombre: Mover el armado del request falso a un helper reutilizable
+            efectividad: ERROR
+            explicacion: >
+              Cosmético: el truco queda más prolijo y más fácil de copiar. El
+              job sigue disfrazado de navegador para poder cerrar un trimestre.
+
+      - id: c1-controller-obeso-2
+        contexto: >
+          Hay un bug: el promedio redondea mal cuando hay recuperatorio. Para
+          reproducirlo hay que levantar la aplicación, loguearse como preceptor
+          y cerrar un curso de prueba.
+        codigo: |
+          // ...línea 120 de cerrarTrimestre()
+          double suma = 0;
+          for (Nota n : notas) {
+            if (n.getRecuperatorio() != null) {
+              suma += n.getRecuperatorio();
+            } else {
+              suma += n.getValor();
+            }
+          }
+          double promedio =
+              Math.round(suma / notas.size() * 2) / 2.0;
+          boletin.setPromedio(promedio);
+          // ...sigue: guardar, mails, respuesta
+        codigoArreglado: |
+          // Java puro: ni Spring, ni base, ni HTTP.
+          public class CalculoDePromedio {
+            public double de(List<Nota> notas) {
+              double suma = 0;
+              for (Nota n : notas) {
+                suma += n.getRecuperatorio() != null
+                    ? n.getRecuperatorio()
+                    : n.getValor();
+              }
+              return Math.round(suma / notas.size() * 2)
+                  / 2.0;
+            }
+          }
+          // El bug se reproduce con un test de 3 líneas.
+        hechizos:
+          - id: a
+            nombre: Agregar logs en cada paso del cálculo para encontrar el bug
+            efectividad: ERROR
+            explicacion: >
+              Vas a tener logs hermosos de un cálculo que sigue sin poder
+              probarse solo. Para ver el bug otra vez: levantar todo, loguearse,
+              cerrar un curso.
+          - id: b
+            nombre: Extraer el cálculo a una clase propia, sin Spring ni base
+            efectividad: CRITICO
+            explicacion: >
+              Un cálculo es un cálculo: no necesita HTTP, transacciones ni mails
+              para existir. Separado, se prueba con un test de tres líneas y lo
+              usa cualquiera que necesite un promedio.
+          - id: c
+            nombre: Mover el cálculo a un método privado del caso de uso de cierre
+            efectividad: PARCIAL
+            explicacion: >
+              Sale del controller y queda en la capa de negocio: buen paso. Pero
+              un método privado solo se prueba a través del cierre entero, con
+              repositories y mails de por medio.
+          - id: d
+            nombre: Calcular el promedio en el front, que ya tiene las notas
+            efectividad: ERROR
+            explicacion: >
+              La regla se muda a la vista: el boletín en PDF, el job nocturno y
+              la app de familias van a necesitar su propia copia, y cada una va
+              a redondear a su manera.
+
+      - id: c1-controller-obeso-3
+        contexto: >
+          Comunicación pidió cambiar el texto del mail del boletín. El cambio
+          tocó el método que cierra el trimestre, y hubo que volver a probar el
+          cierre entero.
+        codigo: |
+          for (Boletin b : boletines) {
+            String html = "<h1>Boletín de "
+                + b.getAlumno().getNombre() + "</h1>"
+                + "<p>Promedio: " + b.getPromedio()
+                + "</p>";
+            MimeMessage m = mailSender.createMimeMessage();
+            MimeMessageHelper h =
+                new MimeMessageHelper(m, "UTF-8");
+            h.setTo(b.getAlumno().getMailFamilia());
+            h.setSubject("Boletín del trimestre");
+            h.setText(html, true);
+            mailSender.send(m);
+          }
+        codigoArreglado: |
+          // En el cierre: qué pasó, no cómo se avisa.
+          for (Boletin b : boletines) {
+            notificador.boletinCerrado(b);
+          }
+
+          // NotificadorDeBoletines, aparte:
+          public void boletinCerrado(Boletin b) {
+            String html = plantillas.boletin(b);
+            mailSender.send(mailPara(
+                b.getAlumno().getMailFamilia(), html));
+          }
+          // Cambiar el texto ya no toca el cierre.
+        hechizos:
+          - id: a
+            nombre: Mover el armado y el envío del mail a un notificador aparte
+            efectividad: CRITICO
+            explicacion: >
+              El cierre dice qué pasó y el notificador decide cómo avisar. Cambiar
+              el texto, el asunto o el canal ya no toca el cierre. Más abajo vas
+              a ver cómo lograr que el cierre ni sepa que existe un mail.
+          - id: b
+            nombre: Inyectar JavaMailSender en el caso de uso y mandar desde ahí
+            efectividad: ERROR
+            explicacion: >
+              Sacaste el mail del controller para meterlo en el negocio: ahora
+              cerrar un trimestre depende de SMTP y de una clase de Spring. El
+              framework se coló donde no va.
+          - id: c
+            nombre: Pasar el HTML a una plantilla y dejar el envío donde está
+            efectividad: PARCIAL
+            explicacion: >
+              Comunicación ya puede cambiar el texto sin tocar Java: eso resuelve
+              el pedido. Pero el método que cierra el trimestre sigue armando y
+              mandando mails.
+
+      - id: c1-controller-obeso-4
+        contexto: >
+          Ayer se cayó el servidor de mail en el alumno 31 de 4° B. El cierre
+          hizo rollback, pero 30 familias ya habían recibido un boletín que
+          oficialmente no existe.
+        codigo: |
+          @Transactional
+          @PostMapping("/cursos/{id}/cierre")
+          public ResponseEntity<?> cerrarTrimestre(
+              @PathVariable Long id) {
+            for (Boletin b : boletinRepo.delCurso(id)) {
+              b.setPromedio(calcularPromedio(b));
+              b.setCerrado(true);
+              boletinRepo.save(b);
+              mailSender.send(mailPara(b));
+            }
+            return ResponseEntity.ok().build();
+          }
+        codigoArreglado: |
+          // En el caso de uso CerrarTrimestre:
+          List<Boletin> boletines =
+              boletinRepository.delCurso(cursoId);
+          boletines.forEach(this::cerrar);
+
+          // Todo o nada: se guardan juntos.
+          boletinRepository.guardarTodos(boletines);
+
+          // Recién con el cierre guardado, se avisa.
+          // Si un mail falla, el cierre ya es un hecho
+          // y el aviso se puede reintentar.
+          boletines.forEach(notificador::boletinCerrado);
+        hechizos:
+          - id: a
+            nombre: Sacar el @Transactional para que no haya rollback
+            efectividad: ERROR
+            explicacion: >
+              Ahora el desastre es otro: 30 boletines cerrados y el resto
+              abierto, en el mismo curso. El problema no era la transacción,
+              era lo que había adentro.
+          - id: b
+            nombre: Atrapar la excepción del mail y seguir con el próximo
+            efectividad: PARCIAL
+            explicacion: >
+              Un mail caído ya no deshace el cierre: lo de ayer no se repite.
+              Pero los mails siguen saliendo antes del commit, así que si el
+              cierre falla al final vuelve el problema, y los que fallan se
+              pierden en silencio.
+          - id: c
+            nombre: Reintentar cada mail tres veces antes de dejarlo fallar
+            efectividad: ERROR
+            explicacion: >
+              La próxima caída va a durar más que tres intentos, y mientras
+              tanto la transacción queda abierta esperando a SMTP. El mismo
+              desastre, más lento.
+          - id: d
+            nombre: Guardar todo junto y avisar recién después del commit
+            efectividad: CRITICO
+            explicacion: >
+              La transacción cubre solo lo que tiene que ser todo o nada: los
+              boletines. El mail sale cuando el cierre ya es un hecho, y si
+              falla se reintenta sin deshacer nada.
+
+      - id: c1-controller-obeso-5
+        contexto: >
+          La app de familias necesita el resultado del cierre. El final del
+          método arma la respuesta a mano y, de paso, decide quién aprobó.
+        codigo: |
+          Map<String, Object> resp = new HashMap<>();
+          resp.put("curso", curso.getNombre());
+          List<Map<String, Object>> filas =
+              new ArrayList<>();
+          for (Boletin b : boletines) {
+            filas.add(Map.of(
+                "alumno", b.getAlumno().getNombre(),
+                "promedio", b.getPromedio(),
+                "aprobado", b.getPromedio() >= 6));
+          }
+          resp.put("boletines", filas);
+          resp.put("fecha", new SimpleDateFormat(
+              "dd/MM/yyyy").format(new Date()));
+          return ResponseEntity.ok(resp);
+        codigoArreglado: |
+          CierreDeTrimestre cierre = cerrarTrimestre
+              .ejecutar(id, usuario.getName());
+          return ResponseEntity.ok(CierreDto.desde(cierre));
+
+          // La forma del JSON es cosa del controller:
+          record FilaDto(String alumno, double promedio,
+                         boolean aprobado) {
+            static FilaDto desde(BoletinCerrado b) {
+              return new FilaDto(b.alumno(), b.promedio(),
+                  b.aprobado());
+            }
+          }
+          // "aprobado" ya viene decidido del caso de uso.
+        hechizos:
+          - id: a
+            nombre: Devolver desde el caso de uso el Map listo para el JSON
+            efectividad: ERROR
+            explicacion: >
+              Ahora el negocio sabe de JSON y de formatos de fecha, y el job
+              nocturno recibe un Map pensado para una pantalla. La respuesta
+              HTTP es trabajo del controller.
+          - id: b
+            nombre: Devolver las entidades con @JsonIgnore en lo que sobra
+            efectividad: ERROR
+            explicacion: >
+              La entidad pasa a decidir cómo se ve en una pantalla, y cada
+              pantalla nueva va a pelear por las mismas anotaciones. Y quién
+              aprobó se queda sin dueño: lo va a terminar calculando el front.
+          - id: c
+            nombre: Armar en el controller un DTO a partir del resultado
+            efectividad: CRITICO
+            explicacion: >
+              El caso de uso devuelve qué pasó, incluido quién aprobó; el
+              controller decide cómo se ve en JSON. Si la app pide otro formato,
+              se toca el DTO y el cierre ni se entera.
+          - id: d
+            nombre: Devolver tal cual el resultado del caso de uso
+            efectividad: PARCIAL
+            explicacion: >
+              Menos código, y quién aprobó lo decide el negocio: es una opción
+              razonable (este juego la usa). El costo: Jackson serializa el
+              resultado entero, y renombrar un campo adentro rompe la app de
+              afuera.
+
+      - id: c1-controller-obeso-6
+        contexto: >
+          El cierre arranca con dos reglas: no cerrar dos veces y no cerrar con
+          notas faltantes. El job nocturno también tiene que respetarlas, pero
+          un 409 no le dice nada a un job.
+        codigo: |
+          Curso curso = cursoRepo.findById(id)
+              .orElseThrow();
+          if (curso.isTrimestreCerrado()) {
+            return ResponseEntity.status(409)
+                .body("El trimestre ya está cerrado");
+          }
+          if (boletinRepo.hayNotasFaltantes(id)) {
+            return ResponseEntity.status(422)
+                .body("Hay alumnos sin nota");
+          }
+          // ...y recién acá empieza el cierre
+        codigoArreglado: |
+          // En el caso de uso: reglas, sin HTTP.
+          if (curso.isTrimestreCerrado()) {
+            throw new TrimestreCerradoException(id);
+          }
+          if (boletinRepository.hayNotasFaltantes(id)) {
+            throw new FaltanNotasException(id);
+          }
+
+          // En el controller: HTTP, sin reglas.
+          @ExceptionHandler
+          ResponseEntity<String> yaCerrado(
+              TrimestreCerradoException e) {
+            return ResponseEntity.status(409)
+                .body(e.getMessage());
+          }
+        hechizos:
+          - id: a
+            nombre: Devolver un código de resultado y que cada llamador lo traduzca
+            efectividad: PARCIAL
+            explicacion: >
+              Las reglas quedan en el negocio y nadie habla HTTP adentro: bien.
+              Pero un código de retorno se puede ignorar, y el día que alguien
+              no lo mire, el job va a seguir como si nada.
+          - id: b
+            nombre: Lanzar excepciones propias y que el controller elija el status
+            efectividad: CRITICO
+            explicacion: >
+              El caso de uso dice qué regla se rompió y cada entrada lo traduce
+              a su idioma: el controller a un 409, el job a una línea en el log.
+              Nadie sigue de largo sin enterarse.
+          - id: c
+            nombre: Lanzar ResponseStatusException(CONFLICT) desde el caso de uso
+            efectividad: ERROR
+            explicacion: >
+              Sacaste los if del controller, pero te llevaste HTTP con ellos: el
+              negocio ahora habla en status codes y depende de Spring Web. El
+              job recibe un 409 igual.
+          - id: d
+            nombre: Reemplazar 409 y 422 por las constantes de HttpStatus
+            efectividad: ERROR
+            explicacion: >
+              Más legible, igual de mezclado: las reglas del trimestre siguen
+              escritas como respuestas HTTP y el job sigue sin poder usarlas.
