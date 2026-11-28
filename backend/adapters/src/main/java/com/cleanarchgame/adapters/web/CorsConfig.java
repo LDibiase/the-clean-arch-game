@@ -26,7 +26,7 @@ public class CorsConfig {
         cors.setAllowedOrigins(List.of(origenes));
         cors.setAllowedMethods(List.of("GET", "POST", "OPTIONS"));
         cors.setAllowedHeaders(List.of(HttpHeaders.CONTENT_TYPE, JugadorIdResolver.HEADER));
-        // Retry-After no es una cabecera que el navegador deje leer por defecto, y el 429 la trae.
+        // Retry-After no es un header que el navegador deje leer por defecto, y el 429 lo trae.
         cors.setExposedHeaders(List.of(HttpHeaders.RETRY_AFTER));
         cors.setMaxAge(CACHE_DE_PREFLIGHT);
         UrlBasedCorsConfigurationSource fuente = new UrlBasedCorsConfigurationSource();

@@ -2,7 +2,14 @@ package com.cleanarchgame.adapters.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -10,6 +17,22 @@ import org.springframework.mock.web.MockHttpServletRequest;
 class IpDelClienteTest {
 
     private static final String PROXY = "100.64.0.9";
+
+    /** Lo que loguea {@link IpDelCliente}, fuera de la consola mientras dura cada test. */
+    private final ListAppender<ILoggingEvent> log = new ListAppender<>();
+
+    @BeforeEach
+    void capturarLog() {
+        log.start();
+        logger().addAppender(log);
+        logger().setAdditive(false);
+    }
+
+    @AfterEach
+    void liberarLog() {
+        logger().detachAppender(log);
+        logger().setAdditive(true);
+    }
 
     // ---------------------------------------------------------------- de dónde sale la IP
 
@@ -79,6 +102,48 @@ class IpDelClienteTest {
         assertThat(ip.de(pedido)).isEqualTo(PROXY);
     }
 
+    // ---------------------------------------------------------------- avisos para quien opera
+
+    @Test
+    void sin_header_configurado_avisa_una_sola_vez_si_un_pedido_parece_venir_de_un_proxy() {
+        IpDelCliente ip = new IpDelCliente("");
+
+        ip.de(pedidoDesde("198.51.100.4"));
+        assertThat(log.list).isEmpty();
+
+        MockHttpServletRequest conXRealIp = pedidoDesde(PROXY);
+        conXRealIp.addHeader("X-Real-IP", "203.0.113.50");
+        ip.de(conXRealIp);
+        MockHttpServletRequest conXForwardedFor = pedidoDesde(PROXY);
+        conXForwardedFor.addHeader("X-Forwarded-For", "203.0.113.51");
+        ip.de(conXForwardedFor);
+
+        assertThat(log.list).singleElement().satisfies(aviso -> {
+            assertThat(aviso.getLevel()).isEqualTo(Level.WARN);
+            assertThat(aviso.getFormattedMessage()).contains("juego.limite.header-ip", "JUEGO_LIMITE_HEADER_IP")
+                    .doesNotContain("203.0.113.50");
+        });
+    }
+
+    @Test
+    void con_header_configurado_avisa_una_sola_vez_si_falta_o_no_trae_una_ip() {
+        IpDelCliente ip = new IpDelCliente("X-Real-IP");
+        MockHttpServletRequest valido = pedidoDesde(PROXY);
+        valido.addHeader("X-Real-IP", "203.0.113.50");
+        ip.de(valido);
+        assertThat(log.list).isEmpty();
+
+        ip.de(pedidoDesde(PROXY));
+        MockHttpServletRequest invalido = pedidoDesde(PROXY);
+        invalido.addHeader("X-Real-IP", "no-soy-una-ip");
+        ip.de(invalido);
+
+        assertThat(log.list).singleElement().satisfies(aviso -> {
+            assertThat(aviso.getLevel()).isEqualTo(Level.WARN);
+            assertThat(aviso.getFormattedMessage()).contains("X-Real-IP", PROXY).doesNotContain("no-soy-una-ip");
+        });
+    }
+
     // ---------------------------------------------------------------- cómo se escribe la clave
 
     @Test
@@ -125,6 +190,10 @@ class IpDelClienteTest {
             "1:2:3:4:5:6:1.2.3.4:8", "01.2.3.4x", "-1.2.3.4", "+1.2.3.4", "1..2.3", "localhost", "[::1" })
     void lo_que_no_es_una_ip_no_tiene_clave(String valor) {
         assertThat(IpDelCliente.normalizar(valor)).isEmpty();
+    }
+
+    private static Logger logger() {
+        return (Logger) LoggerFactory.getLogger(IpDelCliente.class);
     }
 
     private static MockHttpServletRequest pedidoDesde(String direccion) {

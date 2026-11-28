@@ -4,18 +4,19 @@ import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
- * Configuración del límite de pedidos por IP ({@code juego.limite} en {@code application.yml}, donde están los valores
- * por defecto y las variables de entorno de cada uno).
+ * Configuración del límite de pedidos ({@code juego.limite} en {@code application.yml}, donde están los valores por
+ * defecto y las variables de entorno de cada uno).
  *
  * @param habilitado si es {@code false}, no hay límite
- * @param cabeceraIp header de confianza con la IP del cliente que escribe el proxy de borde; vacío sin proxy
- * @param maximoDeIps cuántas IPs recuerda, como mucho, cada balde
- * @param general el balde de toda la API
- * @param registro el balde, más estricto, del registro de jugadores
+ * @param headerIp header de confianza con la IP del cliente que escribe el proxy de borde; vacío sin proxy
+ * @param maximoDeIps cuántas IPs recuerda, como mucho, cada balde por IP
+ * @param general el balde por IP de toda la API
+ * @param registro el balde por IP, más estricto, del registro de jugadores
+ * @param registroGlobal el balde del registro de jugadores que comparten todas las IPs
  */
 @ConfigurationProperties("juego.limite")
-public record LimiteDePedidosProperties(boolean habilitado, String cabeceraIp, int maximoDeIps, Balde general,
-        Balde registro) {
+public record LimiteDePedidosProperties(boolean habilitado, String headerIp, int maximoDeIps, Balde general,
+        Balde registro, Balde registroGlobal) {
 
     /** Arranca con {@code rafaga} tokens y recarga {@code recarga} tokens por {@code periodo}. */
     public record Balde(int rafaga, int recarga, Duration periodo) {}

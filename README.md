@@ -153,7 +153,7 @@ Esto es lo que pasa cuando el navegador manda `POST /api/combates/actual/hechizo
 
 0. Antes de llegar a Spring MVC, el pedido pasa por los filters de
    [`FiltrosHttpConfig`](backend/adapters/src/main/java/com/cleanarchgame/adapters/web/FiltrosHttpConfig.java), en
-   orden: cabeceras de seguridad, CORS, el límite de pedidos por IP y el tope de 8 KB del cuerpo. Cualquiera de ellos
+   orden: headers de seguridad, CORS, el límite de pedidos y el tope de 8 KB del cuerpo. Cualquiera de ellos
    puede cortarlo con un error de la misma forma que los demás.
 1. [`CombateController.lanzar`](backend/adapters/src/main/java/com/cleanarchgame/adapters/web/CombateController.java)
    recibe el pedido. Es lo único que sabe de HTTP: no tiene reglas.
@@ -236,13 +236,22 @@ Railway es un servicio pago: antes de empezar, mirá su precio vigente.
    | `SPRING_DATASOURCE_PASSWORD` | Contraseña de la base. |
    | `JUEGO_REPO_URL` | URL de este repositorio: es el link que se revela al terminar el juego. |
    | `JUEGO_CORS_ORIGENES` | Orígenes que pueden llamar a la API, separados por comas; en producción, la URL del frontend, sin barra final. |
-   | `JUEGO_LIMITE_CABECERA_IP` | `X-Real-IP`: el header en el que el borde de Railway pone la IP real del cliente. Sin esto, todos los pedidos parecen venir del proxy y comparten un mismo límite de pedidos. |
+   | `JUEGO_LIMITE_HEADER_IP` | `X-Real-IP`: el header en el que el borde de Railway pone la IP real del cliente. Sin esto, todos los pedidos parecen venir del proxy y comparten un mismo límite de pedidos (el backend lo avisa una vez en el log). |
    | `PORT` | Puerto en el que escucha el backend. Railway lo define solo; no hace falta tocarlo. |
 
-   La API limita los pedidos por IP (429 pasado el límite) y el tamaño del cuerpo (413 pasados los 8 KB). Los valores
-   por defecto alcanzan para que varias personas jueguen a la vez desde la misma oficina; se ajustan, o el límite se
-   apaga, con las variables `JUEGO_LIMITE_*` y `JUEGO_PEDIDOS_CUERPO_MAXIMO` que documenta
-   [`application.yml`](backend/bootstrap/src/main/resources/application.yml).
+   La API limita los pedidos (429 con `Retry-After` pasado el límite) y el tamaño del cuerpo (413). Cada límite es un
+   token bucket en memoria que arranca con una ráfaga y se recarga de a poco. Los valores por defecto no hace falta
+   tocarlos; se cambian con estas variables, que documenta
+   [`application.yml`](backend/bootstrap/src/main/resources/application.yml):
+
+   | Variable | Por defecto | Qué limita |
+   |---|---|---|
+   | `JUEGO_LIMITE_GENERAL_RAFAGA`, `_RECARGA`, `_PERIODO` | 240, 240, `1m` | Toda la API, por IP: ocho personas jugando a la vez desde la misma oficina no lo tocan. |
+   | `JUEGO_LIMITE_REGISTRO_RAFAGA`, `_RECARGA`, `_PERIODO` | 60, 20, `1h` | El registro de jugadores, por IP: una charla de 30 personas en el mismo wifi se registra entera. |
+   | `JUEGO_LIMITE_REGISTRO_GLOBAL_RAFAGA`, `_RECARGA`, `_PERIODO` | 300, 300, `1h` | El registro sumando todas las IPs: el techo de filas nuevas por hora. Si se agota, nadie nuevo se registra hasta que recargue; quien ya juega sigue. |
+   | `JUEGO_LIMITE_MAXIMO_DE_IPS` | 10000 | Cuántas IPs recuerda cada límite por IP. |
+   | `JUEGO_LIMITE_HABILITADO` | `true` | `false` apaga los tres límites de pedidos. |
+   | `JUEGO_PEDIDOS_CUERPO_MAXIMO` | `8KB` | El cuerpo de una petición. |
 
    El host, el puerto, la base, el usuario y la contraseña salen de las variables del servicio de Postgres: el usuario y
    la contraseña van tal cual, y host, puerto y base se combinan en `SPRING_DATASOURCE_URL` como
@@ -267,7 +276,7 @@ curl -s -X POST https://API/api/jugadores -H 'X-Jugador-Id: 3f2b8c1e-5a4d-4e6f-9
 curl -si -X OPTIONS https://API/api/partida -H 'Origin: https://FRONT' -H 'Access-Control-Request-Method: GET' | grep -i access-control-allow-origin
 ```
 
-La primera tiene que devolver 400 con `jugador_invalido` y, entre sus cabeceras, `Strict-Transport-Security` (va
+La primera tiene que devolver 400 con `jugador_invalido` y, entre sus headers, `Strict-Transport-Security` (va
 solo cuando el pedido llegó por HTTPS); la segunda, el calabozo 1, y la tercera, el origen del frontend.
 Después, jugá una partida desde el celular.
 

@@ -171,11 +171,63 @@ class LimitadorDePedidosTest {
         assertThat(limitador.consumir("ip-0").permitido()).isTrue();
     }
 
+    @Test
+    void quien_rota_una_ip_mas_que_el_tope_encuentra_cada_balde_lleno_y_el_limite_por_ip_no_lo_acota() {
+        // Lo que el límite por IP no puede hacer, y por eso el registro tiene además un balde global: con 4 IPs y lugar
+        // para 3, cada IP vuelve cuando su balde ya se olvidó, y cada pedido entra.
+        LimitadorDePedidos limitador = new LimitadorDePedidos(1, 1, Duration.ofHours(1), 3, reloj);
+        List<String> ips = List.of("198.51.100.1", "198.51.100.2", "198.51.100.3", "198.51.100.4");
+
+        int permitidos = 0;
+        for (int vuelta = 0; vuelta < 10; vuelta++) {
+            for (String ip : ips) {
+                if (limitador.consumir(ip).permitido()) {
+                    permitidos++;
+                }
+            }
+        }
+
+        assertThat(permitidos).isEqualTo(40);
+        assertThat(limitador.baldesEnMemoria()).isEqualTo(3);
+    }
+
+    // ---------------------------------------------------------------- consultar sin gastar
+
+    @Test
+    void consultar_dice_lo_que_diria_consumir_sin_gastar_nada() {
+        LimitadorDePedidos limitador = limitador(2, 3, Duration.ofMinutes(1));
+
+        for (int i = 0; i < 10; i++) {
+            assertThat(limitador.consultar(IP).permitido()).isTrue();
+        }
+        gastarTodo(limitador, IP, 2);
+        Consumo consultado = limitador.consultar(IP);
+
+        assertThat(consultado).isEqualTo(limitador.consumir(IP));
+        assertThat(consultado.permitido()).isFalse();
+        assertThat(consultado.segundosParaReintentar()).isEqualTo(20);
+        reloj.avanzar(Duration.ofSeconds(20));
+        assertThat(limitador.consultar(IP).permitido()).isTrue();
+        assertThat(limitador.consumir(IP).permitido()).isTrue();
+    }
+
+    @Test
+    void consultar_una_ip_nueva_no_la_guarda() {
+        LimitadorDePedidos limitador = limitador(1, 1, Duration.ofMinutes(1));
+
+        assertThat(limitador.consultar(IP).permitido()).isTrue();
+
+        assertThat(limitador.baldesEnMemoria()).isZero();
+    }
+
     // ---------------------------------------------------------------- concurrencia
 
     @Test
-    void con_pedidos_simultaneos_no_deja_pasar_mas_que_la_rafaga() throws Exception {
-        LimitadorDePedidos limitador = limitador(1_000, 1, Duration.ofHours(1));
+    void con_pedidos_simultaneos_no_deja_pasar_mas_que_la_rafaga_aunque_otras_ips_desalojen_baldes() throws Exception {
+        // Con lugar para 64 baldes y 4000 IPs de paso, el desalojo ocurre todo el tiempo y en paralelo. La IP medida
+        // no se desaloja nunca: cada hilo la usa entre IP e IP de paso, así que entre dos usos suyos entran, como
+        // mucho, tantas IPs nuevas como hilos hay.
+        LimitadorDePedidos limitador = new LimitadorDePedidos(1_000, 1, Duration.ofHours(1), 64, reloj);
         int hilos = 16;
         int pedidosPorHilo = 250;
         ExecutorService pool = Executors.newFixedThreadPool(hilos);
@@ -191,7 +243,7 @@ class LimitadorDePedidosTest {
                         if (limitador.consumir(IP).permitido()) {
                             pasaron++;
                         }
-                        // Mientras, otras IPs entran y salen del mapa.
+                        // Mientras, otras IPs entran al mapa y desalojan a las más viejas.
                         limitador.consumir("otra-" + numero + "-" + i);
                     }
                     return pasaron;
@@ -204,6 +256,7 @@ class LimitadorDePedidosTest {
             }
 
             assertThat(total).isEqualTo(1_000);
+            assertThat(limitador.baldesEnMemoria()).isEqualTo(64);
         } finally {
             pool.shutdownNow();
         }

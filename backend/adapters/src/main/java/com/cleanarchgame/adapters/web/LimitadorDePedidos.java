@@ -13,14 +13,17 @@ import java.util.Map;
  *
  * <p>La memoria está acotada de dos maneras. Un balde que pasó sin usarse el tiempo de llenarse entero está lleno,
  * igual que uno nuevo: se olvida sin que cambie ningún resultado. Y si aun así hay {@code maximoDeClaves} baldes, se
- * olvida el que hace más tiempo que no se usa. Quien rote IPs (o direcciones IPv6) puede, como mucho, devolverle la
- * ráfaga a una IP que estuvo quieta mientras él llenaba el mapa; nunca hacerlo crecer.
+ * olvida el que hace más tiempo que no se usa, aunque no esté lleno. Así el mapa nunca crece; lo que no queda acotado
+ * es el total de pedidos de quien tenga muchas IPs: si rota más IPs que el tope, cada una vuelve cuando su balde ya se
+ * olvidó y lo encuentra lleno otra vez. Un límite por IP frena a una IP, no a un atacante con miles; para eso el
+ * registro tiene además un balde global, con una sola clave.
  *
  * <p>Las cuentas son enteras: un token vale {@code periodo} en milisegundos, y cada milisegundo recarga {@code recarga}
  * de esas unidades. Así la espera que se le informa al cliente es exacta: pasado ese tiempo, el pedido entra.
  *
  * <p>Es seguro ante concurrencia con un solo lock alrededor de todo: con el tráfico de este juego no hay contención que
- * justifique algo más fino, y así es fácil ver que es correcto.
+ * justifique algo más fino, y así es fácil ver que es correcto. Para gastar de varios baldes a la vez o de ninguno,
+ * quien los usa toma su propio lock, consulta todos y recién después gasta: ver {@link LimiteDePedidosFilter}.
  */
 public final class LimitadorDePedidos {
 
@@ -65,6 +68,12 @@ public final class LimitadorDePedidos {
         return baldes.computeIfAbsent(clave, c -> new Balde(ahora)).consumir(ahora);
     }
 
+    /** Lo que respondería {@link #consumir} ahora, sin gastar nada ni guardar un balde para una clave nueva. */
+    public synchronized Consumo consultar(String clave) {
+        Balde balde = baldes.get(clave);
+        return balde == null ? Consumo.PERMITIDO : balde.consultar(reloj.millis());
+    }
+
     synchronized int baldesEnMemoria() {
         return baldes.size();
     }
@@ -88,22 +97,33 @@ public final class LimitadorDePedidos {
         }
 
         Consumo consumir(long ahora) {
-            recargar(ahora);
-            if (unidades >= unidadesPorToken) {
+            unidades = unidadesA(ahora);
+            ultimoUso = ahora;
+            Consumo consumo = consumoCon(unidades);
+            if (consumo.permitido()) {
                 unidades -= unidadesPorToken;
+            }
+            return consumo;
+        }
+
+        Consumo consultar(long ahora) {
+            return consumoCon(unidadesA(ahora));
+        }
+
+        private Consumo consumoCon(long disponibles) {
+            if (disponibles >= unidadesPorToken) {
                 return Consumo.PERMITIDO;
             }
-            long milisegundos = Math.ceilDiv(unidadesPorToken - unidades, recargaPorMilisegundo);
+            long milisegundos = Math.ceilDiv(unidadesPorToken - disponibles, recargaPorMilisegundo);
             return new Consumo(false, Math.max(1, Math.ceilDiv(milisegundos, 1000)));
         }
 
-        /** Si el reloj volvió atrás, no recarga nada y sigue contando desde la hora nueva. */
-        private void recargar(long ahora) {
+        /** Las unidades que tiene a la hora {@code ahora}. Si el reloj volvió atrás, no recarga nada. */
+        private long unidadesA(long ahora) {
             long transcurrido = Math.max(0, ahora - ultimoUso);
-            unidades = transcurrido >= milisegundosParaLlenarse
+            return transcurrido >= milisegundosParaLlenarse
                     ? capacidad
                     : Math.min(capacidad, unidades + transcurrido * recargaPorMilisegundo);
-            ultimoUso = ahora;
         }
 
         boolean yaSeLleno(long ahora) {

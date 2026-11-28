@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.net.Socket;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -15,6 +16,8 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import org.junit.jupiter.api.Test;
@@ -34,19 +37,24 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Las defensas de la API frente a pedidos abusivos, por HTTP real: el tope del cuerpo, el límite de pedidos por IP y
- * las cabeceras de seguridad, y que los tres convivan con CORS. Los baldes son chicos para llegar al límite en pocos
+ * los headers de seguridad, y que los tres convivan con CORS. Los baldes son chicos para llegar al límite en pocos
  * pedidos, el reloj del límite lo mueve el test, y cada test pide desde su propia IP (el header de confianza es
  * {@code X-Real-IP}, como detrás del borde de Railway) para no gastar los baldes de otro. El tope del cuerpo es el de
  * {@code application.yml}.
  */
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT, properties = {
-        "juego.limite.cabecera-ip=X-Real-IP",
+        "juego.limite.header-ip=X-Real-IP",
         "juego.limite.general.rafaga=5",
         "juego.limite.general.recarga=5",
         "juego.limite.general.periodo=1m",
         "juego.limite.registro.rafaga=2",
         "juego.limite.registro.recarga=2",
-        "juego.limite.registro.periodo=1h" })
+        "juego.limite.registro.periodo=1h",
+        "juego.limite.registro-global.rafaga=30",
+        "juego.limite.registro-global.recarga=30",
+        "juego.limite.registro-global.periodo=1h",
+        // Los 429 se loguean (acotados); acá se provocan a propósito y no ensucian la salida.
+        "logging.level.com.cleanarchgame.adapters.web.LimiteDePedidosFilter=ERROR" })
 @Import(ProteccionHttpTest.ConRelojManual.class)
 @Testcontainers
 class ProteccionHttpTest {
@@ -54,9 +62,11 @@ class ProteccionHttpTest {
     private static final String ORIGEN = "http://localhost:5173";
     private static final int TOPE = 8 * 1024;
     private static final String MENSAJE_GENERAL =
-            "Hiciste demasiados pedidos seguidos. Esperá un momento y volvé a intentar.";
+            "Hiciste demasiadas peticiones seguidas. Esperá un momento y volvé a intentar.";
     private static final String MENSAJE_REGISTRO =
             "Se registraron demasiados jugadores desde tu conexión. Probá de nuevo más tarde.";
+    private static final String MENSAJE_REGISTRO_GLOBAL =
+            "Se registraron demasiados jugadores nuevos en poco tiempo. Probá de nuevo más tarde.";
 
     @Container
     @ServiceConnection
@@ -91,9 +101,9 @@ class ProteccionHttpTest {
         HttpResponse<String> respuesta = enviar(registro(UUID.randomUUID(), TOPE + 1).header("Origin", ORIGEN));
 
         assertError(respuesta, 413, "cuerpo_demasiado_grande");
-        assertThat(cuerpo(respuesta).get("mensaje").asText()).isEqualTo("El cuerpo del pedido es demasiado grande");
+        assertThat(cuerpo(respuesta).get("mensaje").asText()).isEqualTo("El cuerpo de la petición es demasiado grande");
         assertThat(respuesta.headers().firstValue("Access-Control-Allow-Origin")).contains(ORIGEN);
-        assertCabecerasDeSeguridad(respuesta);
+        assertHeadersDeSeguridad(respuesta);
     }
 
     @Test
@@ -113,7 +123,7 @@ class ProteccionHttpTest {
 
         assertError(respuesta, 413, "cuerpo_demasiado_grande");
         assertThat(respuesta.headers().firstValue("Access-Control-Allow-Origin")).contains(ORIGEN);
-        assertCabecerasDeSeguridad(respuesta);
+        assertHeadersDeSeguridad(respuesta);
     }
 
     @Test
@@ -145,6 +155,38 @@ class ProteccionHttpTest {
         assertThat(get("/api/partida", jugador).body()).isEqualTo(antes);
     }
 
+    @Test
+    void un_cuerpo_en_chunks_mal_formado_es_400_con_la_forma_de_los_errores_y_cors() throws Exception {
+        RespuestaCruda respuesta = enviarCrudo("POST /api/jugadores HTTP/1.1\r\n"
+                + "Host: localhost\r\n"
+                + "Origin: " + ORIGEN + "\r\n"
+                + "X-Real-IP: " + ip + "\r\n"
+                + "X-Jugador-Id: " + UUID.randomUUID() + "\r\n"
+                + "Content-Type: application/json\r\n"
+                + "Transfer-Encoding: chunked\r\n"
+                + "Connection: close\r\n"
+                + "\r\n"
+                + "zz\r\n{}\r\n0\r\n\r\n"); // "zz" no es un largo de chunk en hexadecimal
+
+        assertThat(respuesta.estado()).as(respuesta.toString()).isEqualTo(400);
+        assertThat(respuesta.headers().get("Content-Type")).as(respuesta.toString()).startsWith("application/json");
+        JsonNode json = JSON.readTree(respuesta.cuerpo());
+        assertThat(json.propertyNames()).containsExactlyInAnyOrder("error", "mensaje");
+        assertThat(json.get("error").asText()).isEqualTo("datos_invalidos");
+        assertThat(json.get("mensaje").asText()).isEqualTo("El cuerpo de la petición no se pudo leer");
+        assertThat(respuesta.headers().get("Access-Control-Allow-Origin")).isEqualTo(ORIGEN);
+        assertThat(respuesta.headers().get("X-Content-Type-Options")).isEqualTo("nosniff");
+    }
+
+    @Test
+    void un_multipart_mal_formado_es_un_error_del_cliente_y_no_un_500() throws Exception {
+        HttpResponse<String> respuesta = enviar(pedido("/api/jugadores", UUID.randomUUID())
+                .header("Content-Type", "multipart/form-data; boundary=limite")
+                .POST(HttpRequest.BodyPublishers.ofString("--limite\r\nesto no es un multipart")));
+
+        assertError(respuesta, 415, "datos_invalidos");
+    }
+
     // ---------------------------------------------------------------- límite de pedidos
 
     @Test
@@ -162,7 +204,7 @@ class ProteccionHttpTest {
         assertThat(respuesta.headers().firstValue("Access-Control-Allow-Origin")).contains(ORIGEN);
         assertThat(respuesta.headers().firstValue("Access-Control-Expose-Headers").orElse(""))
                 .containsIgnoringCase("Retry-After");
-        assertCabecerasDeSeguridad(respuesta);
+        assertHeadersDeSeguridad(respuesta);
     }
 
     @Test
@@ -196,6 +238,30 @@ class ProteccionHttpTest {
     }
 
     @Test
+    void el_registro_tiene_ademas_un_techo_global_que_comparten_todas_las_ips() throws Exception {
+        try {
+            // Cada registro desde una IP distinta: ninguna toca su propio límite, pero entre todas agotan el global.
+            HttpResponse<String> respuesta = null;
+            for (int i = 0; i <= 30; i++) {
+                respuesta = enviar(registro(UUID.randomUUID(), 0).setHeader("X-Real-IP", ipAlAzar()));
+                if (respuesta.statusCode() != 200) {
+                    break;
+                }
+            }
+
+            assertError(respuesta, 429, "demasiados_pedidos");
+            assertThat(cuerpo(respuesta).get("mensaje").asText()).isEqualTo(MENSAJE_REGISTRO_GLOBAL);
+            // 30 por hora: uno cada 2 minutos como mucho (menos si el reloj ya avanzó en otro test).
+            assertThat(Long.parseLong(respuesta.headers().firstValue("Retry-After").orElseThrow())).isBetween(1L, 120L);
+            // Es solo el registro: el resto de la API sigue andando.
+            assertThat(get("/api/partida", UUID.randomUUID()).statusCode()).isEqualTo(404);
+        } finally {
+            // En una hora el balde global se llena otra vez, para los tests que registran después.
+            reloj.avanzar(Duration.ofHours(1));
+        }
+    }
+
+    @Test
     void las_otras_formas_de_escribir_la_ruta_del_registro_gastan_el_mismo_balde() throws Exception {
         // Spring MVC las lleva al mismo registro: si no gastaran del balde de registro, serían una forma de saltearlo.
         for (String ruta : List.of("/api/jugadores;x=1", "/api/%6Augadores")) {
@@ -226,7 +292,7 @@ class ProteccionHttpTest {
 
         assertThat(preflight.statusCode()).isEqualTo(200);
         assertThat(preflight.headers().firstValue("Access-Control-Allow-Origin")).contains(ORIGEN);
-        assertCabecerasDeSeguridad(preflight);
+        assertHeadersDeSeguridad(preflight);
     }
 
     @Test
@@ -248,10 +314,10 @@ class ProteccionHttpTest {
         assertThat(conOtraAdelante.statusCode()).isEqualTo(429);
     }
 
-    // ---------------------------------------------------------------- cabeceras de seguridad
+    // ---------------------------------------------------------------- headers de seguridad
 
     @Test
-    void todas_las_respuestas_llevan_las_cabeceras_de_seguridad() throws Exception {
+    void todas_las_respuestas_llevan_los_headers_de_seguridad() throws Exception {
         UUID jugador = UUID.randomUUID();
         List<HttpResponse<String>> respuestas = List.of(
                 enviar(registro(jugador, 0)),
@@ -272,9 +338,9 @@ class ProteccionHttpTest {
         assertThat(respuestas).extracting(HttpResponse::statusCode).containsExactly(200, 200, 400, 404, 404, 405,
                 200, 403, 413);
         for (HttpResponse<String> respuesta : respuestas) {
-            assertCabecerasDeSeguridad(respuesta);
+            assertHeadersDeSeguridad(respuesta);
         }
-        assertCabecerasDeSeguridad(limitada);
+        assertHeadersDeSeguridad(limitada);
     }
 
     @Test
@@ -293,7 +359,7 @@ class ProteccionHttpTest {
     // ---------------------------------------------------------------- límites de Tomcat
 
     @Test
-    void cabeceras_de_mas_de_8_KB_no_llegan_a_la_aplicacion() throws Exception {
+    void headers_de_mas_de_8_KB_no_llegan_a_la_aplicacion() throws Exception {
         HttpResponse<String> respuesta = enviar(pedido("/api/partida", UUID.randomUUID())
                 .header("X-Relleno", "a".repeat(9 * 1024)));
 
@@ -356,6 +422,50 @@ class ProteccionHttpTest {
                 .method("OPTIONS", HttpRequest.BodyPublishers.noBody()));
     }
 
+    /** Un pedido escrito a mano, para mandar lo que el cliente HTTP de Java no deja (como un chunk mal formado). */
+    private RespuestaCruda enviarCrudo(String pedido) throws IOException {
+        try (Socket socket = new Socket("localhost", puerto)) {
+            socket.setSoTimeout(10_000);
+            socket.getOutputStream().write(pedido.getBytes(StandardCharsets.ISO_8859_1));
+            socket.getOutputStream().flush();
+            return RespuestaCruda.de(socket.getInputStream().readAllBytes());
+        }
+    }
+
+    /** Una respuesta HTTP/1.1 leída del socket, con el cuerpo ya sin chunks. */
+    private record RespuestaCruda(int estado, Map<String, String> headers, String cuerpo) {
+
+        static RespuestaCruda de(byte[] bytes) {
+            String texto = new String(bytes, StandardCharsets.UTF_8);
+            int finDeLaCabeza = texto.indexOf("\r\n\r\n");
+            String[] lineas = texto.substring(0, finDeLaCabeza).split("\r\n");
+            Map<String, String> headers = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+            for (int i = 1; i < lineas.length; i++) {
+                int dosPuntos = lineas[i].indexOf(':');
+                headers.put(lineas[i].substring(0, dosPuntos).trim(), lineas[i].substring(dosPuntos + 1).trim());
+            }
+            String cuerpo = texto.substring(finDeLaCabeza + 4);
+            if ("chunked".equalsIgnoreCase(headers.get("Transfer-Encoding"))) {
+                cuerpo = sinChunks(cuerpo);
+            }
+            return new RespuestaCruda(Integer.parseInt(lineas[0].split(" ")[1]), headers, cuerpo);
+        }
+
+        private static String sinChunks(String chunks) {
+            StringBuilder cuerpo = new StringBuilder();
+            int desde = 0;
+            while (true) {
+                int finDelLargo = chunks.indexOf("\r\n", desde);
+                int largo = Integer.parseInt(chunks.substring(desde, finDelLargo).trim(), 16);
+                if (largo == 0) {
+                    return cuerpo.toString();
+                }
+                cuerpo.append(chunks, finDelLargo + 2, finDelLargo + 2 + largo);
+                desde = finDelLargo + 2 + largo + 2;
+            }
+        }
+    }
+
     private static JsonNode cuerpo(HttpResponse<String> respuesta) {
         return JSON.readTree(respuesta.body());
     }
@@ -370,14 +480,14 @@ class ProteccionHttpTest {
         assertThat(json.get("mensaje").asText()).isNotBlank();
     }
 
-    private static void assertCabecerasDeSeguridad(HttpResponse<String> respuesta) {
-        var cabeceras = respuesta.headers();
+    private static void assertHeadersDeSeguridad(HttpResponse<String> respuesta) {
+        var headers = respuesta.headers();
         String cual =
                 respuesta.request().method() + " " + respuesta.uri().getRawPath() + " -> " + respuesta.statusCode();
-        assertThat(cabeceras.firstValue("X-Content-Type-Options")).as(cual).contains("nosniff");
-        assertThat(cabeceras.firstValue("Cache-Control")).as(cual).contains("no-store");
-        assertThat(cabeceras.firstValue("Referrer-Policy")).as(cual).contains("no-referrer");
-        assertThat(cabeceras.firstValue("X-Frame-Options")).as(cual).contains("DENY");
+        assertThat(headers.firstValue("X-Content-Type-Options")).as(cual).contains("nosniff");
+        assertThat(headers.firstValue("Cache-Control")).as(cual).contains("no-store");
+        assertThat(headers.firstValue("Referrer-Policy")).as(cual).contains("no-referrer");
+        assertThat(headers.firstValue("X-Frame-Options")).as(cual).contains("DENY");
     }
 
     /** Un reloj que solo avanza cuando el test lo dice; el límite de pedidos lo toma del contexto. */

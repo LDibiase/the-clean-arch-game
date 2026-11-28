@@ -21,7 +21,7 @@ class FiltrosHttpConfigTest {
 
     private static LimiteDePedidosProperties propiedades(boolean habilitado) {
         LimiteDePedidosProperties.Balde balde = new LimiteDePedidosProperties.Balde(1, 1, Duration.ofMinutes(1));
-        return new LimiteDePedidosProperties(habilitado, "", 100, balde, balde);
+        return new LimiteDePedidosProperties(habilitado, "", 100, balde, balde, balde);
     }
 
     private static RespuestaDeError respuestaDeError() {

@@ -5,13 +5,16 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * La IP de la que viene un pedido, como clave del límite de pedidos.
  *
  * <p>Detrás de un proxy (el borde de Railway) la conexión llega desde el proxy, y {@code getRemoteAddr()} es la del
  * proxy para todos. La IP real viene en el header que escribe el borde, configurado en
- * {@code juego.limite.cabecera-ip}. Sin header configurado, que es el caso sin proxy (desarrollo local), vale la
+ * {@code juego.limite.header-ip}. Sin header configurado, que es el caso sin proxy (desarrollo local), vale la
  * dirección de la conexión: un header que mandara el cliente sería falsificable, y nunca se mira.
  *
  * <p>Si el header aparece más de una vez o trae una lista (como {@code X-Forwarded-For}), vale el último valor: es el
@@ -20,32 +23,54 @@ import java.util.Optional;
  *
  * <p>Una IPv6 se agrupa por su /64, que es lo que suele tener un solo cliente (una casa, un teléfono): si no, cambiar
  * los últimos 64 bits daría un balde nuevo por pedido. Una IPv4 escrita como IPv6 ({@code ::ffff:a.b.c.d}) es la IPv4.
+ *
+ * <p>Avisa en el log, una sola vez cada cosa, lo que hace pensar que la configuración no coincide con el despliegue:
+ * un pedido con {@code X-Real-IP} o {@code X-Forwarded-For} sin header configurado (hay un proxy delante y todos
+ * comparten su IP), o un pedido sin el header configurado o sin una IP en él (no hay un proxy que lo escriba). Los
+ * avisos no llevan lo que mandó el cliente.
  */
 public class IpDelCliente {
+
+    private static final Logger LOG = LoggerFactory.getLogger(IpDelCliente.class);
 
     /** Una IPv6 escrita del todo, con una IPv4 al final y una zona, ocupa menos que esto. */
     private static final int LARGO_MAXIMO = 64;
 
-    private final String cabecera;
+    private final String header;
+    private final AtomicBoolean avisoSinHeader = new AtomicBoolean();
+    private final AtomicBoolean avisoHeaderFaltante = new AtomicBoolean();
 
-    /** @param cabecera el header de confianza con la IP del cliente, o vacío si no hay proxy delante */
-    public IpDelCliente(String cabecera) {
-        this.cabecera = cabecera == null || cabecera.isBlank() ? null : cabecera.trim();
+    /** @param header el header de confianza con la IP del cliente, o vacío si no hay proxy delante */
+    public IpDelCliente(String header) {
+        this.header = header == null || header.isBlank() ? null : header.trim();
     }
 
     public String de(HttpServletRequest pedido) {
-        if (cabecera != null) {
-            Optional<String> delProxy = normalizar(ultimoValor(pedido));
-            if (delProxy.isPresent()) {
-                return delProxy.get();
-            }
-        }
         String conexion = pedido.getRemoteAddr();
-        return normalizar(conexion).orElse(conexion);
+        String deLaConexion = normalizar(conexion).orElse(conexion);
+        if (header == null) {
+            if ((pedido.getHeader("X-Real-IP") != null || pedido.getHeader("X-Forwarded-For") != null)
+                    && avisoSinHeader.compareAndSet(false, true)) {
+                LOG.warn("Llegó un pedido con X-Real-IP o X-Forwarded-For y juego.limite.header-ip está vacío: si hay"
+                        + " un proxy delante, todos los pedidos comparten el límite de la IP del proxy. En Railway,"
+                        + " definí JUEGO_LIMITE_HEADER_IP=X-Real-IP. Este aviso no se repite.");
+            }
+            return deLaConexion;
+        }
+        Optional<String> delProxy = normalizar(ultimoValor(pedido));
+        if (delProxy.isPresent()) {
+            return delProxy.get();
+        }
+        if (avisoHeaderFaltante.compareAndSet(false, true)) {
+            LOG.warn("Llegó un pedido sin una IP en {} (juego.limite.header-ip): se usa la dirección de la conexión,"
+                    + " {}. Si no hay un proxy delante que escriba ese header, dejalo vacío. Este aviso no se repite.",
+                    header, deLaConexion);
+        }
+        return deLaConexion;
     }
 
     private String ultimoValor(HttpServletRequest pedido) {
-        List<String> valores = Collections.list(pedido.getHeaders(cabecera));
+        List<String> valores = Collections.list(pedido.getHeaders(header));
         if (valores.isEmpty()) {
             return null;
         }

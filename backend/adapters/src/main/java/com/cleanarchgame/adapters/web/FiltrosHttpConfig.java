@@ -18,7 +18,7 @@ import tools.jackson.databind.json.JsonMapper;
  * Los filters que protegen la API, todos antes de Spring MVC y en este orden:
  *
  * <ol>
- *   <li><b>Cabeceras de seguridad</b>: primero, para que las lleve cualquier respuesta, la corte quien la corte.
+ *   <li><b>Headers de seguridad</b>: primero, para que los lleve cualquier respuesta, la corte quien la corte.
  *   <li><b>CORS</b>: responde las preflight sin seguir la cadena (así no gastan ningún balde) y rechaza los orígenes
  *       no configurados; a un pedido permitido le agrega el permiso antes de seguir, así el 429 y el 413 de abajo
  *       llegan con permiso y el front puede leer el error.
@@ -31,8 +31,8 @@ import tools.jackson.databind.json.JsonMapper;
 @EnableConfigurationProperties(LimiteDePedidosProperties.class)
 public class FiltrosHttpConfig {
 
-    private static final int ORDEN_CABECERAS_DE_SEGURIDAD = Ordered.HIGHEST_PRECEDENCE + 1;
-    private static final int ORDEN_CORS = ORDEN_CABECERAS_DE_SEGURIDAD + 1;
+    private static final int ORDEN_HEADERS_DE_SEGURIDAD = Ordered.HIGHEST_PRECEDENCE + 1;
+    private static final int ORDEN_CORS = ORDEN_HEADERS_DE_SEGURIDAD + 1;
     private static final int ORDEN_LIMITE_DE_PEDIDOS = ORDEN_CORS + 1;
     private static final int ORDEN_TOPE_DEL_CUERPO = ORDEN_LIMITE_DE_PEDIDOS + 1;
 
@@ -42,10 +42,10 @@ public class FiltrosHttpConfig {
     }
 
     @Bean
-    FilterRegistrationBean<CabecerasDeSeguridadFilter> cabecerasDeSeguridad() {
-        FilterRegistrationBean<CabecerasDeSeguridadFilter> registro =
-                new FilterRegistrationBean<>(new CabecerasDeSeguridadFilter());
-        registro.setOrder(ORDEN_CABECERAS_DE_SEGURIDAD);
+    FilterRegistrationBean<HeadersDeSeguridadFilter> headersDeSeguridad() {
+        FilterRegistrationBean<HeadersDeSeguridadFilter> registro =
+                new FilterRegistrationBean<>(new HeadersDeSeguridadFilter());
+        registro.setOrder(ORDEN_HEADERS_DE_SEGURIDAD);
         registro.setDispatcherTypes(DispatcherType.REQUEST, DispatcherType.ERROR);
         return registro;
     }
@@ -64,8 +64,10 @@ public class FiltrosHttpConfig {
         LimiteDePedidosFilter filter = new LimiteDePedidosFilter(
                 limitador(limite.general(), limite.maximoDeIps(), relojDelLimite),
                 limitador(limite.registro(), limite.maximoDeIps(), relojDelLimite),
-                new IpDelCliente(limite.cabeceraIp()),
-                respuestaDeError);
+                limitador(limite.registroGlobal(), 1, relojDelLimite),
+                new IpDelCliente(limite.headerIp()),
+                respuestaDeError,
+                relojDelLimite);
         FilterRegistrationBean<LimiteDePedidosFilter> registro = new FilterRegistrationBean<>(filter);
         registro.addUrlPatterns("/api/*");
         registro.setOrder(ORDEN_LIMITE_DE_PEDIDOS);
@@ -79,6 +81,8 @@ public class FiltrosHttpConfig {
         FilterRegistrationBean<LimiteDeCuerpoFilter> registro =
                 new FilterRegistrationBean<>(new LimiteDeCuerpoFilter(cuerpoMaximo.toBytes(), respuestaDeError));
         registro.setOrder(ORDEN_TOPE_DEL_CUERPO);
+        // También en la página de error, donde responde por un cuerpo en chunks que no se pudo leer.
+        registro.setDispatcherTypes(DispatcherType.REQUEST, DispatcherType.ERROR);
         return registro;
     }
 
