@@ -543,8 +543,8 @@ enemigos:
           }
 
           // Fuera del negocio, junto a los repositories:
-          class NotificadorDeBoletines {
-            void boletinCerrado(Boletin b) {
+          public class NotificadorDeBoletines {
+            public void boletinCerrado(Boletin b) {
               String html = plantillas.boletin(b);
               mailSender.send(mailPara(
                   b.getAlumno().getMailFamilia(), html));

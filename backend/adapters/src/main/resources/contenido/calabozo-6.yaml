@@ -15,7 +15,7 @@ introduccion: >
   adapter traduce; si una regla todavía la decide el monolito, se le pide a
   él. Cada dato tiene un solo dueño, que es el que lo escribe. Después elegís
   camino. Estrangular: un sistema nuevo al lado le
-  saca funcionalidades de a una con una ruta en la puerta de entrada, sin
+  saca funcionalidades de a una con una ruta en el gateway, sin
   escribir en dos bases a la vez, hasta apagar y borrar lo viejo; se paga
   operando dos sistemas mientras dure. O refactorizar desde adentro: módulos
   con una API pública, dependencias en una sola dirección, límites que hace
@@ -861,12 +861,11 @@ enemigos:
             nombre: Poner un gateway delante de los dos y enrutar ahí /inscripciones/** al nuevo
             efectividad: CRITICO
             explicacion: >
-              La puerta de entrada decide, y ni los clientes ni el monolito se
-              enteran: pasar o volver es cambiar una ruta. El costo: una pieza más
-              delante de todo, que tiene que estar siempre arriba, y dos sistemas
-              detrás.
+              El gateway decide, y ni los clientes ni el monolito se enteran: pasar o
+              volver es cambiar una ruta. El costo: una pieza más delante de todo,
+              que tiene que estar siempre arriba, y dos sistemas detrás.
           - id: c
-            nombre: Apuntar registro.edu al sistema nuevo y dejar de operar dos sistemas desde el lunes
+            nombre: Apuntar registro.edu al nuevo, sin gateway, y dejar de operar dos sistemas el lunes
             efectividad: ERROR
             explicacion: >
               Suena a ahorro, pero el sistema nuevo sabe de inscripciones y de nada

@@ -291,8 +291,8 @@ enemigos:
             explicacion: >
               Anda, y es una línea. Pero la jugada mete en el caso de uso el límite
               de la transacción, que es del borde, atado a spring-tx (el enforcer de
-              este juego no lo dejaría compilar); fuera de Spring (un test, otro
-              módulo) corre sin transacción.
+              este juego frenaría el build); fuera de Spring (un test, otro módulo)
+              corre sin transacción.
           - id: c
             nombre: Abrir la transacción en el controller y borrar el @Service y el @Transactional
             efectividad: CRITICO

@@ -427,7 +427,8 @@ enemigos:
           // new Dni("48.123.456") es igual a
           // new Dni("48123456"): el record compara por
           // valor. Se guarda solo con dígitos, y una
-          // migración limpia los DNI ya cargados.
+          // migración limpia los DNI ya cargados y une
+          // al alumno repetido.
         hechizos:
           - id: a
             nombre: Comparar sin puntos en la consulta del repository, con REPLACE
@@ -454,9 +455,9 @@ enemigos:
             nombre: Crear un tipo Dni de solo dígitos y migrar los ya cargados
             efectividad: CRITICO
             explicacion: >
-              El DNI se normaliza al nacer y se compara por valor, y la migración
-              pasa a dígitos los que ya estaban: queda un solo formato, en el código
-              y en la base. De paso, un DNI de tres dígitos ya no entra.
+              El DNI se normaliza al nacer y se compara por valor, y la migración pasa a
+              dígitos los que ya estaban y une al alumno repetido: queda un solo formato,
+              en el código y en la base. De paso, un DNI de tres dígitos ya no entra.
 
       - id: c2-zombi-primitivo-4
         contexto: >
@@ -835,8 +836,8 @@ enemigos:
       - id: c2-espectro-anemico-6
         contexto: >
           Boletin ya recibe una Nota, de 1 a 10. Examen sigue calificando con un
-          BigDecimal y su propio if, que acepta desde 0: un 0,50 que aceptó el
-          examen explotó semanas después, al pasarlo al boletín.
+          BigDecimal y su propio if, que solo rechaza el 0 o menos: un 0,50 que
+          aceptó el examen explotó semanas después, al pasarlo al boletín.
         codigo: |
           // En Examen, todavía con BigDecimal
           public void calificar(BigDecimal valor) {

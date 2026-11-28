@@ -96,7 +96,13 @@ El juego sigue a Robert Martin, pero sin extremismo. Solo dos cosas son siempre 
 2. **Meter un framework donde no va.** Ni el dominio ni los casos de uso conocen Spring, JPA, Jackson ni la API de
    servlets.
 
-Todo lo demás es criterio y ahí viven los golpes parciales: dónde vive una validación, qué granularidad tiene un caso de
+Por eso mover la consulta con su `JdbcTemplate` del controller a un service o a un caso de uso es un error en todos los
+calabozos, aunque el controller quede más limpio: el framework se mudó adentro del negocio.
+
+Además puede ser un error lo cosmético que no resuelve nada (pasar el SQL a una constante, juntar los `if` en un método
+privado) y lo que empeora las cosas. Eso no sale de una regla: la explicación de cada situación tiene que demostrarlo.
+
+El resto es criterio y ahí viven los golpes parciales: dónde vive una validación, qué granularidad tiene un caso de
 uso, cómo se llaman las cosas, si el error es una excepción o un código de resultado. Las explicaciones lo presentan como
 un trade-off, no como un dogma, y una discusión de nombres o de granularidad nunca cuesta un corazón. Los dos caminos de
 El Monolito, estrangular o refactorizar desde adentro, se tratan igual: ninguno se presenta como el mejor. La guía
@@ -126,7 +132,7 @@ El backend es un proyecto Maven con cuatro módulos, y la regla de dependencia e
   sabe qué es HTTP, una transacción ni una base de datos.
 - **[`adapters`](backend/adapters)** traduce el mundo exterior a esos puertos y casos de uso: los controllers REST, el
   repository de Postgres con JPA y sus migraciones de Flyway, el lector de los calabozos en YAML y el barajado al azar. Acá viven Spring, Jakarta
-  Persistence y Jackson, y ninguno sale de este módulo.
+  Persistence y Jackson, y ninguno entra a `application` ni a `domain`.
 - **[`bootstrap`](backend/bootstrap)** es la aplicación Spring Boot: `application.yml` y
   [`UseCaseConfig`](backend/bootstrap/src/main/java/com/cleanarchgame/bootstrap/UseCaseConfig.java), el único lugar donde
   se hace `new` de los casos de uso con sus dependencias.
@@ -224,8 +230,11 @@ Railway es un servicio pago: antes de empezar, mirá su precio vigente.
    | `JUEGO_CORS_ORIGENES` | Orígenes que pueden llamar a la API, separados por comas; en producción, la URL del frontend, sin barra final. |
    | `PORT` | Puerto en el que escucha el backend. Railway lo define solo; no hace falta tocarlo. |
 
-   Los datos de la base se pueden referenciar desde las variables del servicio con las del servicio de Postgres (host,
-   puerto, base, usuario y contraseña). Generá un dominio público para el servicio y anotá la URL.
+   El host, el puerto, la base, el usuario y la contraseña salen de las variables del servicio de Postgres: el usuario y
+   la contraseña van tal cual, y host, puerto y base se combinan en `SPRING_DATASOURCE_URL` como
+   `jdbc:postgresql://HOST:PUERTO/BASE`. Railway deja referenciar variables de otro servicio; la sintaxis exacta hay
+   que verificarla en su documentación al momento de desplegar. Generá un dominio público para el servicio y anotá la
+   URL.
 
 2. **Frontend en Vercel.** Importá el mismo repositorio como proyecto con **Root Directory** en `frontend/`. Vercel
    reconoce Vite sin configuración: [`frontend/vercel.json`](frontend/vercel.json) solo lo declara, porque la app no
@@ -246,3 +255,13 @@ curl -si -X OPTIONS https://API/api/partida -H 'Origin: https://FRONT' -H 'Acces
 
 La primera tiene que devolver 400 con `jugador_invalido`, la segunda el calabozo 1 y la tercera el origen del frontend.
 Después, jugá una partida desde el celular.
+
+**Limpieza, opcional.** Cada navegador que entra suma una fila a la tabla `partida`, y nada la borra. Si alguna vez
+pesa, esta consulta saca las partidas que nadie toca hace 90 días y que siguen en el calabozo 1 sin un combate:
+
+```sql
+delete from partida
+where actualizada_en < now() - interval '90 days'
+  and calabozo_actual = 1
+  and combate_enemigo_id is null;
+```

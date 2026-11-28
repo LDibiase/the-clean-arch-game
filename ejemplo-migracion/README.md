@@ -49,10 +49,10 @@ las dos versiones.
 ## Cómo correrlo
 
 Todo se corre desde la raíz del repositorio. Hace falta un JDK 21 o posterior en `JAVA_HOME`; Maven no, porque se usa
-el wrapper del juego. Con el JDK 25 de Homebrew, por ejemplo:
+el wrapper del juego:
 
 ```bash
-export JAVA_HOME=/opt/homebrew/opt/openjdk@25/libexec/openjdk.jdk/Contents/Home
+export JAVA_HOME=<tu JDK 21 o más nuevo>
 ```
 
 Los tests de los tres módulos:
@@ -301,6 +301,10 @@ public void guardar(Boletin boletin) {
             """, alumnoId, periodo, materia.id(), promedio.valor(), promedio.condicion().name()));
 }
 ```
+
+Que `guardar` escriba el promedio y la condición de cada materia es a propósito: son la foto oficial del boletín
+cerrado, lo que se informó ese día, y no la copia guardada para leerse en lugar de calcularse que El Monolito cobra
+como error porque se pone vieja.
 
 La flecha va de `adapters` hacia `application`, nunca al revés: el caso de uso no sabe que hay una base, y
 [`CerrarBoletinUseCaseTest`](despues/src/test/java/com/cleanarchgame/ejemplo/despues/application/CerrarBoletinUseCaseTest.java)
