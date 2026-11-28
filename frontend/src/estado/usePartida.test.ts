@@ -74,7 +74,7 @@ describe('usePartida', () => {
     let terminar!: (r: Response) => void
     fetchMock.mockReturnValueOnce(new Promise<Response>((resolver) => (terminar = resolver)))
 
-    let primera!: Promise<void>
+    let primera!: Promise<boolean>
     await act(async () => {
       primera = result.current.acciones.registrar('Ana')
       void result.current.acciones.registrar('Ana')
@@ -128,5 +128,63 @@ describe('usePartida', () => {
 
     expect(result.current.ultimaRonda).toBeNull()
     expect(result.current.partida).toEqual(ronda.partida)
+  })
+  it('lanzarHechizo llama a alEnviar solo si el pedido sale, no si hay otro en vuelo', async () => {
+    fetchMock.mockResolvedValueOnce(respuestaJson(200, partidaDeEjemplo('Ana')))
+    const { result } = renderHook(() => usePartida())
+    await waitFor(() => expect(result.current.listo).toBe(true))
+    let terminar!: (r: Response) => void
+    fetchMock.mockReturnValueOnce(new Promise<Response>((resolver) => (terminar = resolver)))
+    const primero = vi.fn()
+    const segundo = vi.fn()
+
+    let primera!: Promise<void>
+    await act(async () => {
+      primera = result.current.acciones.lanzarHechizo('a', primero)
+      void result.current.acciones.lanzarHechizo('b', segundo)
+    })
+
+    expect(primero).toHaveBeenCalledTimes(1)
+    expect(segundo).not.toHaveBeenCalled()
+    expect(metodosYRutas()).toEqual(['GET /api/partida', 'POST /api/combates/actual/hechizos'])
+    await act(async () => {
+      terminar(respuestaError(409, 'conflicto', 'x'))
+      fetchMock.mockResolvedValueOnce(respuestaJson(200, partidaDeEjemplo('Ana')))
+      await primera
+    })
+  })
+
+  it('un 404 no_encontrado en una accion se trata como un 409: conserva el error y recarga la partida', async () => {
+    fetchMock.mockResolvedValueOnce(respuestaJson(200, partidaDeEjemplo('Ana')))
+    const { result } = renderHook(() => usePartida())
+    await waitFor(() => expect(result.current.listo).toBe(true))
+    const alRecargar = { ...partidaDeEjemplo('Ana'), puedeBajar: true }
+    fetchMock.mockResolvedValueOnce(respuestaError(404, 'no_encontrado', 'No hay combate abierto'))
+    fetchMock.mockResolvedValueOnce(respuestaJson(200, alRecargar))
+
+    await act(() => result.current.acciones.bajar())
+
+    expect(result.current.error).toMatchObject({ status: 404, mensaje: 'No hay combate abierto' })
+    expect(result.current.partida).toEqual(alRecargar)
+    expect(metodosYRutas()).toEqual(['GET /api/partida', 'POST /api/partida/bajar', 'GET /api/partida'])
+  })
+
+  it('iniciarCombate informa si el servidor lo acepto', async () => {
+    fetchMock.mockResolvedValueOnce(respuestaJson(200, partidaDeEjemplo('Ana')))
+    const { result } = renderHook(() => usePartida())
+    await waitFor(() => expect(result.current.listo).toBe(true))
+    fetchMock.mockResolvedValueOnce(respuestaJson(200, partidaDeEjemplo('Ana')))
+    fetchMock.mockResolvedValueOnce(respuestaError(409, 'conflicto', 'x'))
+    fetchMock.mockResolvedValueOnce(respuestaJson(200, partidaDeEjemplo('Ana')))
+
+    let aceptado = false
+    await act(async () => {
+      aceptado = await result.current.acciones.iniciarCombate('c1-slime-sql')
+    })
+    expect(aceptado).toBe(true)
+    await act(async () => {
+      aceptado = await result.current.acciones.iniciarCombate('c1-slime-sql')
+    })
+    expect(aceptado).toBe(false)
   })
 })

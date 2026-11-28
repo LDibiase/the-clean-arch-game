@@ -1,16 +1,10 @@
 import { useEffect, useRef } from 'react'
-import type { VistaCombate, VistaPartida, VistaRonda, VistaSituacion } from '../api/tipos'
+import type { HechizoLanzado, VistaCombate, VistaPartida, VistaRonda, VistaSituacion } from '../api/tipos'
 import { BarraDeVida } from '../componentes/BarraDeVida'
 import { Codigo } from '../componentes/Codigo'
 import { Corazones } from '../componentes/Corazones'
 import { ResultadoDeRonda } from '../componentes/ResultadoDeRonda'
 import { Sprite } from '../sprites/Sprite'
-
-/** El hechizo lanzado y el código sobre el que se lanzó, para mostrarlos junto al resultado. */
-export interface HechizoLanzado {
-  hechizo: string
-  codigo: string
-}
 
 interface Props {
   partida: VistaPartida
@@ -28,8 +22,8 @@ interface Props {
   onVolver: () => void
 }
 
-// Se monta cuando aparece una situación nueva (o la misma con los hechizos reordenados tras un
-// error): el foco va al primer hechizo para que teclado y lector de pantalla no queden varados.
+// Se monta de nuevo cuando cambia la situación o el orden de los hechizos (ver `key` en el uso): el
+// foco va al primer hechizo para que teclado y lector de pantalla no queden varados.
 function Hechizos({
   situacion,
   enviando,
@@ -53,7 +47,12 @@ function Hechizos({
             ref={i === 0 ? primero : undefined}
             className="boton boton--hechizo"
             disabled={enviando}
-            onClick={() => onLanzar(hechizo.id)}
+            onClick={(evento) => {
+              // El segundo clic de un doble clic sobre "Continuar" cae acá, porque el botón se monta en
+              // el mismo lugar: es un clic accidental, no un hechizo elegido.
+              if (evento.detail > 1) return
+              onLanzar(hechizo.id)
+            }}
           >
             {hechizo.nombre}
           </button>
@@ -63,13 +62,20 @@ function Hechizos({
   )
 }
 
+function claveDeSituacion(situacion: VistaSituacion): string {
+  return `${situacion.codigo}\n${situacion.hechizos.map((h) => h.id).join(',')}`
+}
+
 function FinDelCombate({
   ganado,
+  termino,
   enviando,
   onVolver,
   onReintentar,
 }: {
   ganado: boolean
+  /** Era el último jefe: "volver" lleva al final del juego y no a la sala. */
+  termino: boolean
   enviando: boolean
   onVolver: () => void
   onReintentar: () => void
@@ -91,7 +97,7 @@ function FinDelCombate({
       </p>
       {ganado ? (
         <button type="button" className="boton" onClick={onVolver}>
-          Volver a la sala
+          {termino ? 'Ver el final' : 'Volver a la sala'}
         </button>
       ) : (
         <button type="button" className="boton" disabled={enviando} onClick={onReintentar}>
@@ -139,11 +145,16 @@ export function PantallaCombate({
         <>
           <p className="texto-largo">{combate.situacion.contexto}</p>
           <Codigo fuente={combate.situacion.codigo} />
-          <Hechizos situacion={combate.situacion} enviando={enviando} onLanzar={onLanzar} />
+          <Hechizos
+            key={claveDeSituacion(combate.situacion)}
+            situacion={combate.situacion} enviando={enviando}
+            onLanzar={onLanzar}
+          />
         </>
       ) : (
         <FinDelCombate
           ganado={combate.estado === 'GANADO'}
+          termino={partida.terminada}
           enviando={enviando}
           onVolver={onVolver}
           onReintentar={() => onReintentar(combate.enemigoId)}

@@ -70,3 +70,9 @@ export interface VistaRonda {
   danio: number
   partida: VistaPartida
 }
+
+/** El hechizo lanzado y el código sobre el que se lanzó, para mostrarlos junto al resultado. */
+export interface HechizoLanzado {
+  hechizo: string
+  codigo: string
+}

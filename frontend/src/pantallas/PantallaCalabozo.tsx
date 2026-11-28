@@ -9,6 +9,8 @@ interface Props {
   error: string | null
   onEnfrentar: (enemigoId: string) => void
   onBajar: () => void
+  /** Solo con la partida terminada: vuelve a la pantalla del final. */
+  onVerFinal?: () => void
 }
 
 function etiquetaDeTipo(tipo: VistaEnemigo['tipo']): string | null {
@@ -54,7 +56,7 @@ function FilaDeEnemigo({ enemigo, enviando, onEnfrentar }: FilaProps) {
   )
 }
 
-export function PantallaCalabozo({ partida, enviando, error, onEnfrentar, onBajar }: Props) {
+export function PantallaCalabozo({ partida, enviando, error, onEnfrentar, onBajar, onVerFinal }: Props) {
   const { calabozo } = partida
   return (
     <main className="pantalla">
@@ -73,6 +75,11 @@ export function PantallaCalabozo({ partida, enviando, error, onEnfrentar, onBaja
           <FilaDeEnemigo key={enemigo.id} enemigo={enemigo} enviando={enviando} onEnfrentar={onEnfrentar} />
         ))}
       </ol>
+      {onVerFinal && (
+        <button type="button" className="boton" onClick={onVerFinal}>
+          Ver el final
+        </button>
+      )}
       {partida.puedeBajar && (
         <button type="button" className="boton" disabled={enviando} onClick={onBajar}>
           Bajar al siguiente calabozo

@@ -1,0 +1,83 @@
+import { useEffect, useRef } from 'react'
+import type { Camino, VistaCombate, VistaPartida } from '../api/tipos'
+import { BarraDeVida } from '../componentes/BarraDeVida'
+import { Corazones } from '../componentes/Corazones'
+import { tarjetasDeCamino } from '../contenido/finales'
+import { Sprite } from '../sprites/Sprite'
+
+interface Props {
+  partida: VistaPartida
+  combate: VistaCombate
+  /** Hay un pedido en vuelo: los botones se deshabilitan. */
+  enviando: boolean
+  /** Mensaje de un error de la última acción que no es de conexión. */
+  error: string | null
+  onElegir: (camino: Camino) => void
+}
+
+// Las dos tarjetas son iguales en estructura y orden de lectura: el juego no recomienda ninguna.
+const CAMINOS: Camino[] = ['ESTRANGULAR', 'REFACTOR_INTERNO']
+
+export function PantallaElegirCamino({ partida, combate, enviando, error, onElegir }: Props) {
+  const enemigo = partida.calabozo.enemigos.find((e) => e.id === combate.enemigoId)
+  const nombre = enemigo?.nombre ?? combate.enemigoId
+
+  // El foco va al título y no a una tarjeta: ninguna opción parte con ventaja.
+  const titulo = useRef<HTMLHeadingElement>(null)
+  useEffect(() => {
+    titulo.current?.focus()
+  }, [])
+
+  return (
+    <main className="pantalla">
+      <header className="combate__enemigo">
+        <Sprite id={combate.enemigoId} escala={4} etiqueta={nombre} />
+        <div className="combate__datos">
+          <h1 ref={titulo} tabIndex={-1} className="titulo-pantalla">
+            {nombre}: elegí el camino
+          </h1>
+          <BarraDeVida actual={combate.vidaEnemigo} maxima={combate.vidaMaxima} />
+          <Corazones restantes={combate.corazones} maximos={combate.corazonesMaximos} />
+        </div>
+      </header>
+      <p className="texto-largo">
+        Lo que tienen en común los dos caminos ya está hecho. Ahora {nombre} se migra por uno de ellos: los
+        dos funcionan y los dos cuestan algo. Elegí el que quieras.
+      </p>
+      {error && (
+        <p role="alert" className="mensaje-error">
+          {error}
+        </p>
+      )}
+      <ul className="caminos">
+        {CAMINOS.map((camino) => {
+          const tarjeta = tarjetasDeCamino[camino]
+          return (
+            <li key={camino} className="camino">
+              <h2 className="camino__titulo">
+                {tarjeta.titulo}
+              </h2>
+              <p>
+                <span className="camino__etiqueta">Qué es: </span>
+                {tarjeta.queEs}
+              </p>
+              <p>
+                <span className="camino__etiqueta">Qué cuesta: </span>
+                {tarjeta.queCuesta}
+              </p>
+              <button
+                type="button"
+                className="boton"
+                aria-label={`Elegir ${tarjeta.titulo}`}
+                disabled={enviando}
+                onClick={() => onElegir(camino)}
+              >
+                Elegir
+              </button>
+            </li>
+          )
+        })}
+      </ul>
+    </main>
+  )
+}

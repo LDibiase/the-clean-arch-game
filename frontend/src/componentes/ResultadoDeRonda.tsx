@@ -1,6 +1,5 @@
 import { useEffect, useRef } from 'react'
-import type { Efectividad, VistaRonda } from '../api/tipos'
-import type { HechizoLanzado } from '../pantallas/PantallaCombate'
+import type { Efectividad, HechizoLanzado, VistaRonda } from '../api/tipos'
 import { Codigo } from './Codigo'
 
 const TITULOS: Record<Efectividad, string> = {
@@ -47,7 +46,15 @@ export function ResultadoDeRonda({ ronda, lanzado, onContinuar }: Props) {
           <Codigo fuente={ronda.codigoArreglado} />
         </>
       )}
-      <button type="button" className="boton" onClick={onContinuar}>
+      <button
+        type="button"
+        className="boton"
+        onClick={(evento) => {
+          // El segundo clic de un doble clic sobre un hechizo caería acá y taparía el resultado sin leerlo.
+          if (evento.detail > 1) return
+          onContinuar()
+        }}
+      >
         Continuar
       </button>
     </section>

@@ -1,4 +1,5 @@
 import type {
+  Camino,
   VistaCalabozo,
   VistaCombate,
   VistaEnemigo,
@@ -101,4 +102,59 @@ export function fabricaRonda(parcial: Partial<VistaRonda> = {}): VistaRonda {
     partida: partidaEnCombate({ vidaEnemigo: 2 }),
     ...parcial,
   }
+}
+
+/** El último calabozo: los otros jefes ya vencidos y El Monolito (jefe final) listo para enfrentar. */
+export function fabricaCalabozoFinal(jefeFinal: Partial<VistaEnemigo> = {}): VistaCalabozo {
+  return fabricaCalabozo({
+    numero: 6,
+    nombre: 'La Cámara del Gran Registro',
+    introduccion: 'Al fondo late El Monolito.',
+    enemigos: [
+      fabricaEnemigo({ id: 'c6-heraldo-big-bang', nombre: 'Heraldo del Big Bang', vencido: true }),
+      fabricaEnemigo({
+        id: 'c6-monolito',
+        nombre: 'El Monolito',
+        tipo: 'BOSS_FINAL',
+        concepto: 'Migrar sin parar la escuela, de a partes y con red',
+        disponible: true,
+        ...jefeFinal,
+      }),
+    ],
+  })
+}
+
+/** Combate contra El Monolito, con la fase común terminada y esperando que se elija el camino. */
+export function combateEsperandoCamino(parcial: Partial<VistaCombate> = {}): VistaCombate {
+  return fabricaCombate({
+    enemigoId: 'c6-monolito',
+    vidaEnemigo: 6,
+    vidaMaxima: 14,
+    estado: 'ESPERANDO_CAMINO',
+    situacion: null,
+    ...parcial,
+  })
+}
+
+/** Una partida contra El Monolito con el combate dado (por defecto, esperando camino). */
+export function partidaContraElMonolito(
+  combate: VistaCombate | null = combateEsperandoCamino(),
+  parcial: Partial<VistaPartida> = {},
+): VistaPartida {
+  return fabricaPartida({
+    calabozo: fabricaCalabozoFinal({ disponible: false }),
+    combate,
+    ...parcial,
+  })
+}
+
+/** Una partida terminada por el camino dado, con El Monolito otra vez disponible. */
+export function partidaTerminada(camino: Camino = 'ESTRANGULAR', parcial: Partial<VistaPartida> = {}): VistaPartida {
+  return fabricaPartida({
+    calabozo: fabricaCalabozoFinal(),
+    terminada: true,
+    caminoElegido: camino,
+    repoUrl: 'https://github.com/ejemplo/clean-arch-game',
+    ...parcial,
+  })
 }

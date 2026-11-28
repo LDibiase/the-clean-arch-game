@@ -4,11 +4,13 @@ import { ErrorDeApi } from '../api/cliente'
 import type { Camino, VistaPartida, VistaRonda } from '../api/tipos'
 
 export interface Acciones {
-  registrar: (apodo: string) => Promise<void>
-  iniciarCombate: (enemigoId: string) => Promise<void>
-  lanzarHechizo: (hechizoId: string) => Promise<void>
-  elegirCamino: (camino: Camino) => Promise<void>
-  bajar: () => Promise<void>
+  registrar: (apodo: string) => Promise<boolean>
+  /** true si el servidor aceptó el pedido (y la partida ya trae el combate nuevo). */
+  iniciarCombate: (enemigoId: string) => Promise<boolean>
+  /** `alEnviar` se llama solo si el pedido sale de verdad (no si hay otro en vuelo). */
+  lanzarHechizo: (hechizoId: string, alEnviar?: () => void) => Promise<void>
+  elegirCamino: (camino: Camino) => Promise<boolean>
+  bajar: () => Promise<boolean>
   cerrarRonda: () => void
   /** Vuelve a pedir la partida al servidor. */
   reintentar: () => Promise<void>
@@ -31,6 +33,16 @@ function comoErrorDeApi(e: unknown): ErrorDeApi {
   return e instanceof ErrorDeApi ? e : new ErrorDeApi(0, 'sin_conexion', 'Algo salió mal.')
 }
 
+/**
+ * La partida cambió en el servidor desde que el cliente la vio: un 409, o un 404 `no_encontrado`
+ * en una acción (el recurso ya no está). En una acción ambos se tratan igual: aviso en la misma
+ * pantalla y recarga. Solo el 404 sin cuerpo de error del servidor (URL mal configurada) o los
+ * fallos de conexión reemplazan la pantalla entera.
+ */
+export function esPartidaDesactualizada(error: ErrorDeApi): boolean {
+  return error.status === 409 || (error.status === 404 && error.codigo === 'no_encontrado')
+}
+
 export function usePartida(): EstadoPartida {
   const [partida, setPartida] = useState<VistaPartida | null>(null)
   const [ultimaRonda, setUltimaRonda] = useState<VistaRonda | null>(null)
@@ -40,17 +52,18 @@ export function usePartida(): EstadoPartida {
   const enVuelo = useRef(false)
 
   // Ejecuta un pedido a la vez; si hay otro en vuelo, ignora este.
-  const ejecutar = useCallback(async (pedido: () => Promise<void>) => {
-    if (enVuelo.current) return
+  const ejecutar = useCallback(async (pedido: () => Promise<void>): Promise<boolean> => {
+    if (enVuelo.current) return false
     enVuelo.current = true
     setCargando(true)
     setError(null)
     try {
       await pedido()
+      return true
     } catch (e) {
       const errorDeApi = comoErrorDeApi(e)
       setError(errorDeApi)
-      if (errorDeApi.status === 409) {
+      if (esPartidaDesactualizada(errorDeApi)) {
         // La partida cambió en el servidor: la mostramos como está ahora.
         try {
           setPartida(await cliente.verPartida())
@@ -58,6 +71,7 @@ export function usePartida(): EstadoPartida {
           setError(comoErrorDeApi(eRecarga))
         }
       }
+      return false
     } finally {
       enVuelo.current = false
       setCargando(false)
@@ -98,12 +112,14 @@ export function usePartida(): EstadoPartida {
     iniciarCombate: (enemigoId) => conPartida(() => cliente.iniciarCombate(enemigoId)),
     elegirCamino: (camino) => conPartida(() => cliente.elegirCamino(camino)),
     bajar: () => conPartida(() => cliente.bajar()),
-    lanzarHechizo: (hechizoId) =>
-      ejecutar(async () => {
+    lanzarHechizo: async (hechizoId, alEnviar) => {
+      await ejecutar(async () => {
+        alEnviar?.()
         const ronda = await cliente.lanzarHechizo(hechizoId)
         setUltimaRonda(ronda)
         setPartida(ronda.partida)
-      }),
+      })
+    },
     cerrarRonda: () => setUltimaRonda(null),
     reintentar: cargar,
   }
