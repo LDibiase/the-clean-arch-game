@@ -55,10 +55,21 @@ public class Partida {
             throw new ReglaVioladaException("Ya hay un combate sin terminar");
         }
         Enemigo enemigo = calabozo.enemigo(enemigoId);
-        if (!esElSiguiente(calabozo, enemigo) && !esRepeticionDelBossFinal(calabozo, enemigo)) {
+        if (!puedeEnfrentar(calabozo, enemigo)) {
             throw new ReglaVioladaException("El enemigo " + enemigoId + " no es el que toca enfrentar");
         }
         combate = Combate.iniciar(enemigo, barajador);
+    }
+
+    /**
+     * Se puede enfrentar con ningún combate abierto y siendo el siguiente en orden, o el boss final de una partida
+     * terminada. Es exactamente la condición con la que {@link #iniciarCombate} acepta al enemigo.
+     */
+    public boolean puedeEnfrentar(Calabozo calabozo, Enemigo enemigo) {
+        verificarCalabozo(calabozo);
+        Validacion.requerido(enemigo, "El enemigo");
+        return !hayCombateAbierto()
+                && (esElSiguiente(calabozo, enemigo) || esRepeticionDelBossFinal(calabozo, enemigo));
     }
 
     public ResultadoRonda lanzarHechizo(String hechizoId, Calabozo calabozo, Barajador barajador) {

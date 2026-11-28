@@ -432,6 +432,48 @@ class PartidaTest {
         assertThatThrownBy(() -> partida.puedeBajar(dos, TOTAL)).isInstanceOf(IllegalArgumentException.class);
     }
 
+    // ---- puedeEnfrentar ----
+
+    @Test
+    void puede_enfrentar_solo_al_siguiente_en_orden() {
+        Partida partida = nueva();
+
+        assertThat(partida.puedeEnfrentar(uno, uno.enemigo("m1"))).isTrue();
+        assertThat(partida.puedeEnfrentar(uno, uno.enemigo("m2"))).isFalse();
+        assertThat(partida.puedeEnfrentar(uno, uno.enemigo("boss"))).isFalse();
+    }
+
+    @Test
+    void puede_enfrentar_es_falso_para_todos_con_un_combate_abierto() {
+        Partida partida = nueva();
+        partida.iniciarCombate(uno, "m1", IDENTIDAD);
+
+        assertThat(uno.enemigos()).noneMatch(e -> partida.puedeEnfrentar(uno, e));
+    }
+
+    @Test
+    void puede_enfrentar_al_boss_final_de_una_partida_terminada() {
+        Partida partida = enElCalabozo(6, Set.of("m1", "m2", "boss-final"), null, Camino.ESTRANGULAR, true);
+
+        assertThat(partida.puedeEnfrentar(seis, seis.enemigo("boss-final"))).isTrue();
+        assertThat(partida.puedeEnfrentar(seis, seis.enemigo("m1"))).isFalse();
+    }
+
+    @Test
+    void puede_enfrentar_no_al_boss_final_de_una_partida_sin_terminar() {
+        Partida partida = enElCalabozo(6, Set.of("m1", "m2", "boss-final"), null, null, false);
+
+        assertThat(partida.puedeEnfrentar(seis, seis.enemigo("boss-final"))).isFalse();
+    }
+
+    @Test
+    void puede_enfrentar_rechaza_el_calabozo_equivocado() {
+        Partida partida = nueva();
+
+        assertThatThrownBy(() -> partida.puedeEnfrentar(dos, dos.enemigo("m1")))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
     // ---- rehidratar ----
 
     @Test

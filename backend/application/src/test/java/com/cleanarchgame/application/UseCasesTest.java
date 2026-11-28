@@ -349,6 +349,33 @@ class UseCasesTest {
     }
 
     @Test
+    void boss_final_no_esta_disponible_al_empezar_el_calabozo_final() {
+        armar(IDENTIDAD, Fixtures.calabozoFinal(1));
+
+        VistaPartida inicio = registrar.ejecutar(jugador, "Ana");
+
+        assertThat(enemigo(inicio, "m1").disponible()).isTrue();
+        assertThat(enemigo(inicio, "m2").disponible()).isFalse();
+        assertThat(enemigo(inicio, "boss-final").disponible()).isFalse();
+    }
+
+    @Test
+    void partida_terminada_puede_volver_a_pelear_al_boss_final_y_el_combate_se_bloquea() {
+        armar(IDENTIDAD, Fixtures.calabozoFinal(1));
+        registrar.ejecutar(jugador, "Ana");
+        vencer("m1");
+        vencer("m2");
+        terminarBossFinal(Camino.ESTRANGULAR);
+
+        VistaPartida otraVez = iniciar.ejecutar(jugador, "boss-final");
+
+        assertThat(otraVez.terminada()).isTrue();
+        assertThat(otraVez.combate().estado()).isEqualTo("EN_CURSO");
+        assertThat(otraVez.combate().vidaEnemigo()).isEqualTo(14);
+        assertThat(otraVez.calabozo().enemigos()).noneMatch(VistaEnemigo::disponible);
+    }
+
+    @Test
     void boss_final_esperando_camino_no_termina_la_partida_ni_esta_disponible() {
         armar(IDENTIDAD, Fixtures.calabozoFinal(1));
         registrar.ejecutar(jugador, "Ana");
@@ -428,8 +455,10 @@ class UseCasesTest {
         assertThat(conBossVencido.calabozo().enemigos()).allMatch(VistaEnemigo::vencido);
         assertThat(conBossVencido.puedeBajar()).isTrue();
 
+        int guardadosAntes = partidas.guardados();
         VistaPartida abajo = bajar.ejecutar(jugador);
 
+        assertThat(partidas.guardados()).isEqualTo(guardadosAntes + 1);
         assertThat(abajo.calabozo().numero()).isEqualTo(2);
         assertThat(abajo.calabozo().nombre()).isEqualTo("Calabozo 2");
         assertThat(abajo.combate()).isNull();
