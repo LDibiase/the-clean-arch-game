@@ -118,11 +118,7 @@ public class Partida {
         }
     }
 
-    /**
-     * El combate guardado, si su enemigo sigue en el calabozo. Una edición del contenido que renombra o saca a ese
-     * enemigo lo deja sin contra quién pelear: cuenta como si no hubiera combate, y el próximo {@link #iniciarCombate}
-     * lo reemplaza.
-     */
+    /** El de {@link #combateEn}, sin volver a verificar el calabozo (quien llama ya lo hizo). */
     private Optional<Combate> combateVigente(Calabozo calabozo) {
         return Optional.ofNullable(combate).filter(c -> calabozo.tieneEnemigo(c.enemigoId()));
     }
@@ -162,7 +158,11 @@ public class Partida {
         return Set.copyOf(enemigosVencidos);
     }
 
-    /** El combate que se puede jugar y mostrar en el calabozo actual; ver {@link #combateVigente}. */
+    /**
+     * El combate guardado, si su enemigo sigue en el calabozo: el que se puede jugar y mostrar. Una edición del
+     * contenido que renombra o saca a ese enemigo lo deja sin contra quién pelear: cuenta como si no hubiera combate, y
+     * el próximo {@link #iniciarCombate} lo reemplaza.
+     */
     public Optional<Combate> combateEn(Calabozo calabozo) {
         verificarCalabozo(calabozo);
         return combateVigente(calabozo);
