@@ -20,6 +20,7 @@ import org.springframework.boot.testcontainers.service.connection.ServiceConnect
 import org.springframework.context.annotation.Import;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Propagation;
@@ -59,6 +60,12 @@ class PartidaJpaRepositoryTest {
         jdbc.update("delete from partida where jugador_id = ?", jugadorId);
     }
 
+    /** Escribe en Postgres y vacía el contexto de persistencia, para que el siguiente buscar lea de la base. */
+    private void recargar() {
+        entityManager.flush();
+        entityManager.clear();
+    }
+
     @Test
     void la_migracion_de_flyway_creo_el_esquema() {
         Integer aplicadas = jdbc.queryForObject(
@@ -71,6 +78,7 @@ class PartidaJpaRepositoryTest {
     void guarda_y_recupera_partida_sin_combate() {
         repository.guardar(Partida.nueva(jugadorId, "Ada"));
 
+        recargar();
         Partida recuperada = repository.buscar(jugadorId).orElseThrow();
 
         assertThat(recuperada.jugadorId()).isEqualTo(jugadorId);
@@ -88,6 +96,7 @@ class PartidaJpaRepositoryTest {
                 Camino.ESTRANGULAR, EstadoCombate.EN_CURSO);
         repository.guardar(Partida.rehidratar(jugadorId, "Ada", 2, Set.of("m1", "m2"), combate, null, false));
 
+        recargar();
         Partida recuperada = repository.buscar(jugadorId).orElseThrow();
 
         assertThat(recuperada.calabozoActual()).isEqualTo(2);
@@ -108,6 +117,7 @@ class PartidaJpaRepositoryTest {
                 EstadoCombate.ESPERANDO_CAMINO);
         repository.guardar(Partida.rehidratar(jugadorId, "Ada", 3, Set.of(), combate, null, false));
 
+        recargar();
         Combate recuperado = repository.buscar(jugadorId).orElseThrow().combate().orElseThrow();
 
         assertThat(recuperado.ordenHechizos()).isEmpty();
@@ -122,6 +132,7 @@ class PartidaJpaRepositoryTest {
         repository.guardar(Partida.rehidratar(jugadorId, "Ada", 3, Set.of("jefe-final"), ganado,
                 Camino.REFACTOR_INTERNO, true));
 
+        recargar();
         Partida recuperada = repository.buscar(jugadorId).orElseThrow();
 
         assertThat(recuperada.terminada()).isTrue();
@@ -138,7 +149,7 @@ class PartidaJpaRepositoryTest {
     void guardar_dos_veces_actualiza_en_lugar_de_duplicar() {
         repository.guardar(Partida.nueva(jugadorId, "Ada"));
         repository.guardar(Partida.rehidratar(jugadorId, "Ada", 2, Set.of(), null, null, false));
-        entityManager.flush();
+        recargar();
 
         Integer filas = jdbc.queryForObject(
                 "select count(*) from partida where jugador_id = ?", Integer.class, jugadorId);
@@ -152,6 +163,7 @@ class PartidaJpaRepositoryTest {
         repository.guardar(Partida.rehidratar(jugadorId, "Ada", 1, Set.of(), combate, null, false));
         repository.guardar(Partida.rehidratar(jugadorId, "Ada", 2, Set.of(), null, null, false));
 
+        recargar();
         assertThat(repository.buscar(jugadorId).orElseThrow().combate()).isEmpty();
     }
 
@@ -168,6 +180,15 @@ class PartidaJpaRepositoryTest {
                 "select count(*) from partida where jugador_id = ? and actualizada_en < '2001-01-01'",
                 Integer.class, jugadorId);
         assertThat(vieja).isZero();
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void buscar_y_guardar_exigen_una_transaccion_abierta() {
+        Partida partida = Partida.nueva(jugadorId, "Ada");
+
+        assertThatThrownBy(() -> repository.buscar(jugadorId)).isInstanceOf(IllegalTransactionStateException.class);
+        assertThatThrownBy(() -> repository.guardar(partida)).isInstanceOf(IllegalTransactionStateException.class);
     }
 
     @Test
@@ -189,6 +210,8 @@ class PartidaJpaRepositoryTest {
             repository.guardar(Partida.rehidratar(jugadorId, "Ada", 3, Set.of(), null, null, false));
         })).isInstanceOf(ObjectOptimisticLockingFailureException.class);
 
-        assertThat(repository.buscar(jugadorId).orElseThrow().calabozoActual()).isEqualTo(2);
+        int calabozo = new TransactionTemplate(transactionManager)
+                .execute(s -> repository.buscar(jugadorId).orElseThrow().calabozoActual());
+        assertThat(calabozo).isEqualTo(2);
     }
 }
