@@ -391,7 +391,9 @@ enemigos:
           // monolito expone una puerta chica que llama
           // a lo mismo; el pedido se guarda con la
           // inscripción, en su misma transacción, y se
-          // reenvía hasta que el monolito responda.
+          // reenvía hasta que el monolito responda. La
+          // puerta usa la inscripción como clave: un
+          // reenvío no cobra dos veces.
           // Descuento e historial: siempre del dueño.
         hechizos:
           - id: a
@@ -407,8 +409,8 @@ enemigos:
             explicacion: >
               La matrícula la escribe el dueño de las cuotas, con su descuento y su
               historial, y cuando cuotas se migre cambia solo este adapter. Si lo
-              nuevo vive al lado cuesta más: un pedido guardado con la inscripción
-              que se reenvía hasta que el monolito conteste.
+              nuevo vive al lado, el pedido se guarda con la inscripción y se reenvía
+              hasta que el monolito conteste.
           - id: c
             nombre: Copiar en el adapter el descuento por hermanos y el INSERT al historial viejo
             efectividad: ERROR
@@ -530,7 +532,7 @@ enemigos:
           }
           // Cupo y hermanos, en Curso.inscribir(). Si
           // vive adentro, el controller de Grails lo
-          // llama en un withTransaction y los puertos
+          // llama en un withTransaction y sus adapters
           // usan GORM; si vive al lado, lo llama por un
           // endpoint y la transacción es del nuevo.
         hechizos:
@@ -691,8 +693,7 @@ enemigos:
             efectividad: ERROR
             explicacion: >
               Vas a encontrar este bug, y el próximo va a estar igual de repartido:
-              la mezcla sigue y la escuela sigue sin ver nada, como con los logs del
-              cierre en la cripta.
+              la mezcla sigue y la escuela sigue sin ver nada.
 
       - id: c6-monolito-5
         contexto: >
@@ -847,8 +848,6 @@ enemigos:
           // Los clientes no cambian: siguen llamando a
           // registro.edu. Volver atrás es sacar una
           // ruta, sin deploy del monolito ni app nueva.
-          // El costo: una pieza más que operar, delante
-          // de todo, y dos sistemas detrás.
         hechizos:
           - id: a
             nombre: Que el monolito reciba todo y le reenvíe al sistema nuevo los pedidos de inscripciones
@@ -908,8 +907,8 @@ enemigos:
           // upsert en la tabla vieja; si falla,
           // reintenta, y el upsert no duplica.
           // Los reportes ven el alta unos segundos
-          // tarde: es el costo, y se dice.
-          // La tabla vieja queda como copia de lectura.
+          // tarde. La tabla vieja queda como copia de
+          // lectura.
         hechizos:
           - id: a
             nombre: Envolver las dos escrituras en un solo @Transactional en el caso de uso
@@ -1057,8 +1056,8 @@ enemigos:
             efectividad: ERROR
             explicacion: >
               El ministerio se queda sin su archivo a la mañana siguiente, y el
-              reclamo llega por la escuela, días después, sin un log que lo
-              explique.
+              reclamo llega por la escuela, días después, cuando para volver a darle
+              el archivo hay que restaurar código ya borrado.
           - id: c
             nombre: Dejar viva en el monolito solo la exportación y borrar el resto de inscripciones
             efectividad: PARCIAL
@@ -1129,7 +1128,7 @@ enemigos:
             efectividad: CRITICO
             explicacion: >
               Qué es estar inscripto se decide una vez, adentro del módulo, y la
-              próxima regla toca el módulo y su test, no 37 consultas. A cambio,
+              próxima regla toca el módulo y su test, no 37 consultas. El costo:
               mudar a los 37 lleva semanas, y el módulo sigue compartiendo deploy,
               base y versión de Grails con todo lo demás.
           - id: d
@@ -1183,7 +1182,7 @@ enemigos:
             efectividad: CRITICO
             explicacion: >
               La dependencia se invierte como en la guarida, y con la clase aparte
-              Spring tampoco ve un ciclo: cada módulo compila solo. El costo: una
+              Spring tampoco ve un ciclo: cuotas compila sin inscripciones. El costo: una
               interfaz y una clase más, y las tablas siguen en la misma base, donde
               un JOIN apurado vuelve a atarlas.
           - id: b
@@ -1265,7 +1264,7 @@ enemigos:
             efectividad: CRITICO
             explicacion: >
               El límite lo cuida el build en cada corrida, no la memoria del
-              revisor: el PR apurado no pasa. A cambio, la regla hay que escribirla
+              revisor: el PR apurado no pasa. El costo: la regla hay que escribirla
               y mantenerla: frena lo que alguien anotó, no lo que nadie previó.
 
       - id: c6-monolito-14
@@ -1303,14 +1302,14 @@ enemigos:
           // interfaz.
         hechizos:
           - id: a
-            nombre: Prender el promedio nuevo en todas las escuelas a la vez y sacar los doce if
+            nombre: Prender el promedio nuevo en todas las escuelas a la vez y sacar el flag
             efectividad: ERROR
             explicacion: >
               Se acaba la inconsistencia porque se acaba el reemplazo de a escuelas:
               todas pasan juntas y sin red, y si el promedio nuevo da distinto en
               alguna, vuelve el corte de un día que el flag evitaba.
           - id: b
-            nombre: Poner los dos promedios detrás de una interfaz que les esconda el flag
+            nombre: Esconder el flag y los dos promedios detrás de una interfaz común
             efectividad: CRITICO
             explicacion: >
               Los doce piden un promedio y no saben que hay dos: no queda ternario
