@@ -244,7 +244,7 @@ enemigos:
           // a.otorgarBeca(...), con sus reglas.
         hechizos:
           - id: a
-            nombre: Agregar @JsonIgnore al campo porcentajeBeca de la entidad Alumno
+            nombre: Agregar un @JsonIgnore al campo porcentajeBeca de la entidad Alumno
             efectividad: ERROR
             explicacion: >
               Una anotación de Jackson en el dominio, y una lista negra para

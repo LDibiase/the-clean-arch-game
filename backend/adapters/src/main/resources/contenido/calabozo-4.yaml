@@ -91,11 +91,11 @@ enemigos:
 
       - id: c4-murcielago-jpa-2
         contexto: >
-          Para guardarlo con JPA, Dni dejó de ser record: ahora es @Embeddable,
-          con constructor vacío y setNumero(). La importación corrige DNI con
-          ese setter, que no limpia, y ya entraron 35 con puntos que el buscador
-          no encuentra. Alumno, con 40 columnas y seis relaciones, sigue con
-          @Entity.
+          Para guardarlo con JPA, Dni dejó de ser record y pasó a @Embeddable, con
+          constructor vacío; de paso, alguien le sumó un setNumero(). La
+          importación corrige DNI con ese setter, que no limpia, y ya entraron 35
+          con puntos que el buscador no encuentra. Alumno, con 40 columnas y seis
+          relaciones, sigue con @Entity.
         codigo: |
           // Antes un record; ahora, para JPA:
           @Embeddable
@@ -171,20 +171,21 @@ enemigos:
             @Id @GeneratedValue           // no compila
             private Long id;
             @ElementCollection            // no compila
+            private List<String> materias;
+            @ElementCollection            // no compila
             private Map<String, Nota> notas;
             private boolean cerrado;
             private LocalDate fechaCierre;
-
             protected Boletin() {} // lo usa JPA
 
             public void cerrar(LocalDate fecha) { ... }
-            public BigDecimal promedio() { ... }
           }
         codigoArreglado: |
           // Dominio: las reglas, sin una anotación
           public class Boletin {
             // lo usa el mapper al leer de la base:
             public static Boletin rehidratar(Long id,
+                List<String> materias,
                 Map<String, Nota> notas, boolean cerrado,
                 LocalDate fechaCierre) { ... }
             public void cerrar(LocalDate fecha) { ... }
@@ -192,7 +193,6 @@ enemigos:
           // Persistencia: la fila, sin reglas
           @Entity @Table(name = "boletin")
           class BoletinJpaEntity { /* id, notas... */ }
-
           // BoletinMapper traduce en los dos sentidos.
           // Es el costo: cada campo nuevo se escribe en
           // el dominio, la entity y el mapper.
@@ -275,11 +275,11 @@ enemigos:
             nombre: Inyectar los dos repositories concretos con @Autowired en el caso de uso
             efectividad: ERROR
             explicacion: >
-              Spring entra al caso de uso, que sigue atado a las clases de JPA y
-              JDBC: para probarlo hay que levantar Spring, y con Spring, la base
-              de staging. El alumno que pagó sigue rompiendo el test.
+              Spring entra al caso de uso: ahora necesita un contenedor que le llene
+              los campos, y sigue atado a las clases de JPA y JDBC. Se cambió un new
+              por una anotación, y la flecha sigue apuntando hacia afuera.
           - id: b
-            nombre: Recibir las clases de JPA y JDBC por constructor y mockearlas en el test
+            nombre: Recibir las clases de JPA y JDBC por constructor y mockearlas
             efectividad: PARCIAL
             explicacion: >
               El test deja de depender de staging: eso resuelve. Pero el caso de
@@ -325,8 +325,7 @@ enemigos:
         codigoArreglado: |
           // CerrarTrimestreUseCase: recibe, no crea
           public CerrarTrimestreUseCase(
-              BoletinRepository boletines,
-              NotificadorDeBoletines aviso) { ... }
+              BoletinRepository boletines, ...) { ... }
 
           // La configuración, fuera del negocio:
           @Bean
@@ -346,13 +345,13 @@ enemigos:
               ese objeto y el @Transactional sigue sin aplicarse. El próximo error
               en el alumno 17 deja el curso igual de partido.
           - id: b
-            nombre: Que la configuración arme el repository y lo pase por constructor
+            nombre: Que la configuración arme el repository como un bean y se lo pase
             efectividad: CRITICO
             explicacion: >
               Las piezas las arma la configuración, una vez y fuera del negocio: el
               repository es un bean, Spring lo envuelve y guardarTodos() es todo o
-              nada. El caso de uso solo conoce la interfaz: ahora sí está
-              desacoplado.
+              nada. Del repository, el caso de uso solo conoce la interfaz: ahora
+              sí está desacoplado de JDBC.
           - id: c
             nombre: Abrir la transacción con la Connection adentro del caso de uso
             efectividad: ERROR
@@ -361,7 +360,7 @@ enemigos:
               las reglas. Y ni alcanza: el repository le pide sus propias
               conexiones al DataSource, que no son la del caso de uso.
           - id: d
-            nombre: Armar BoletinJdbcRepository en la configuración y pedir la clase concreta
+            nombre: Armar el bean en la configuración y pedir la clase JDBC en el constructor
             efectividad: PARCIAL
             explicacion: >
               Spring ahora envuelve el repository y el @Transactional vale: lo del
@@ -387,7 +386,7 @@ enemigos:
           }
 
           // CerrarTrimestreUseCase
-          boletines.forEach(b -> b.cerrar(hoy));
+          bs.forEach(b -> b.cerrar(hoy));
         codigoArreglado: |
           // En Boletin: la regla y el estado, nada más
           public void cerrar(LocalDate fecha) {
@@ -443,8 +442,8 @@ enemigos:
         contexto: >
           La interfaz BoletinRepository vive en el módulo de persistencia, junto
           a su implementación JPA. Para verla, aplicación depende de
-          persistencia, Hibernate quedó a mano, y el último PR usa el
-          EntityManager en un caso de uso "porque estaba ahí".
+          persistencia, Hibernate quedó a mano, y el último PR usa la Session de
+          Hibernate en un caso de uso "porque estaba ahí".
         codigo: |
           // módulo persistencia
           package escuela.persistencia;
@@ -473,23 +472,25 @@ enemigos:
           public class BoletinJpaRepository
               implements BoletinRepository { ... }
           // Hibernate ya no está en el classpath de
-          // aplicación: el EntityManager no compila ahí.
+          // aplicación: la Session no compila ahí. Con
+          // el dominio sin JPA, el EntityManager tampoco.
         hechizos:
           - id: a
             nombre: Renombrar la interfaz a BoletinPort y dejarla en persistencia
             efectividad: ERROR
             explicacion: >
               Cambia el nombre y no la flecha: aplicación sigue dependiendo de
-              persistencia, Hibernate sigue a mano y el próximo EntityManager
-              compila igual. Un puerto lo define quien lo declara, no cómo se llama.
+              persistencia, Hibernate sigue a mano y la próxima Session compila
+              igual. Un puerto lo define quien lo declara, no cómo se llama.
           - id: b
             nombre: Llevar la interfaz a aplicación y que persistencia dependa de ella
             efectividad: CRITICO
             explicacion: >
               La flecha se da vuelta: el caso de uso declara lo que necesita y
               persistencia lo implementa, como PartidaRepository en este juego.
-              Aplicación ya no ve Hibernate, y un EntityManager ahí no compila: lo
-              frena el compilador, no la revisión.
+              Aplicación ya no ve Hibernate, y una Session ahí no compila: lo frena
+              el compilador, no la revisión. Con el dominio sin JPA, tampoco el
+              EntityManager.
           - id: c
             nombre: Mover también BoletinJpaRepository al módulo de aplicación
             efectividad: ERROR
@@ -501,7 +502,7 @@ enemigos:
             nombre: Sacar la interfaz a un módulo de contratos del que dependan los dos
             efectividad: PARCIAL
             explicacion: >
-              Aplicación ya no ve Hibernate y el EntityManager deja de estar a mano:
+              Aplicación ya no ve Hibernate y la Session deja de estar a mano:
               resuelve. Pero el puerto queda lejos de quien lo usa, en un tercer
               módulo sin dueño, que tiende a crecer con lo que le queda cómodo a la
               base.
@@ -539,7 +540,7 @@ enemigos:
                   .findByFechaBajaIsNullAndCursoId(id);
             }
           }
-          // El fake implementa un método, no treinta.
+          // El fake implementa un método y nada más.
         hechizos:
           - id: a
             nombre: Declarar el puerto en persistencia, que es donde vive Spring Data
@@ -547,7 +548,7 @@ enemigos:
             explicacion: >
               Aplicación vuelve a depender de persistencia para ver su propio
               puerto: la flecha apunta hacia afuera otra vez. Y el fake sigue
-              teniendo que implementar los treinta métodos.
+              teniendo que implementar más de treinta métodos.
           - id: b
             nombre: Armar en el caso de uso un Specification de JPA y pasárselo al adapter
             efectividad: ERROR
@@ -608,7 +609,7 @@ enemigos:
           bs.forEach(aviso::boletinCerrado);
         hechizos:
           - id: a
-            nombre: Inyectar el cliente de push en el caso de uso, al lado del notificador
+            nombre: Inyectar el cliente de push en el caso de uso, junto al notificador
             efectividad: ERROR
             explicacion: >
               El SDK de push entra a la capa de negocio, y el cierre pasa a conocer
@@ -629,12 +630,12 @@ enemigos:
               configuración decide por dónde. Un canal nuevo es una clase nueva
               afuera, y el test del cierre usa un aviso en memoria.
           - id: d
-            nombre: Mandar el push desde Boletin.cerrar(), que es quien sabe que cerró
+            nombre: Mandar push y mail desde Boletin.cerrar(), que sabe cuándo cerró
             efectividad: ERROR
             explicacion: >
-              Un SDK de push adentro de la entidad, y el aviso sale antes del
-              commit, como el mail del osario: si guardar falla, la familia recibe
-              un boletín que oficialmente no existe.
+              El mail y un SDK de push adentro de la entidad, y los avisos salen
+              antes del commit, como en el osario: si guardar falla, la familia
+              recibe un boletín que oficialmente no existe.
 
       - id: c4-dragon-base-datos-4
         contexto: >
@@ -669,10 +670,9 @@ enemigos:
               .isInstanceOf(
                   TrimestreCerradoException.class);
 
-          // Postgres queda para el test del adapter:
-          // BoletinJpaRepositoryTest guarda y vuelve a
-          // leer con Testcontainers. Cada uno prueba lo
-          // suyo.
+          // Postgres queda para el test del adapter,
+          // que es lo único que habla con la base. Cada
+          // test prueba lo suyo.
         hechizos:
           - id: a
             nombre: Probar el caso de uso con puertos en memoria y Postgres solo en el adapter
@@ -725,18 +725,18 @@ enemigos:
           // Aplicación: el puerto dice cómo falla
           /** @throws YaInscriptoException */
           void guardar(Inscripcion i);
-
           // Persistencia: el adapter fuerza y traduce
           public void guardar(Inscripcion i) {
             try {
-              datos.saveAndFlush(i);
+              datos.saveAndFlush(i); // INSERT ya mismo
             } catch (DataIntegrityViolationException e) {
               if (!esAlumnoCursoUnico(e)) throw e;
               throw new YaInscriptoException(i.alumnoId());
             }
           }
-          // saveAndFlush hace el INSERT ahí, dentro de la
-          // transacción del controller.
+          // El controller la deja salir de su
+          // transacción (rollback) y un
+          // @ExceptionHandler responde "ya inscripto".
         hechizos:
           - id: a
             nombre: Atrapar en el caso de uso la SQLException del adapter, que es del JDK
@@ -761,7 +761,7 @@ enemigos:
               incluida. Y tampoco ataja el choque: el INSERT puede salir recién en
               el commit, cuando el caso de uso ya devolvió.
           - id: d
-            nombre: Traducir la excepción en el adapter a una YaInscriptoException
+            nombre: Traducir en el adapter la excepción de Spring a una YaInscriptoException
             efectividad: CRITICO
             explicacion: >
               Cómo puede fallar el puerto es parte de su contrato, y se dice en
@@ -776,18 +776,19 @@ enemigos:
         codigo: |
           // BoletinMapper, en persistencia
           static Boletin aDominio(BoletinJpaEntity e) {
-            return Boletin.rehidratar(e.id, e.notas,
-                e.cerrado, e.fechaCierre);
+            return Boletin.rehidratar(e.id, e.materias,
+                e.notas, e.cerrado, e.fechaCierre);
           }
           static void copiarA(Boletin b,
               BoletinJpaEntity e) {
+            e.materias = b.materias();
             e.notas = b.notas();
             e.cerrado = b.cerrado();
             e.fechaCierre = b.fechaCierre();
             // las observaciones: ni acá ni allá
           }
         codigoArreglado: |
-          // El mapper, completo, ida y vuelta:
+          // El mapper, con observaciones de ida y vuelta:
           e.observaciones = b.observaciones();
           // ...y rehidratar() las recibe al volver.
 
@@ -804,14 +805,14 @@ enemigos:
           // Si pierde un campo cargado, falla acá.
         hechizos:
           - id: a
-            nombre: Volver a poner @Entity en Boletin y borrar la entity y el mapper
+            nombre: Volver a poner @Entity en Boletin, así no hay mapper ni test que cuidar
             efectividad: ERROR
             explicacion: >
               Se acaba el mapper y vuelve JPA al dominio: es meter otra vez un
               framework donde no va, y el próximo cambio en la tabla toca la clase
               de las reglas. El costo del mapeo se cuida; no se paga con el dominio.
           - id: b
-            nombre: Completar el mapper y cubrirlo con un test de ida y vuelta contra Postgres
+            nombre: Arreglar el mapper y vigilarlo con un test de ida y vuelta
             efectividad: CRITICO
             explicacion: >
               Dos modelos cuestan un mapeo, y ese costo se vigila con un test que

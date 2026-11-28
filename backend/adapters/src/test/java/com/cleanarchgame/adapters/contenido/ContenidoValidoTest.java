@@ -174,12 +174,17 @@ class ContenidoValidoTest {
         return false;
     }
 
-    /** El de nombre más corto (o más largo); en un empate gana el primero del YAML. */
+    /**
+     * El de nombre más corto (o más largo). El jugador ve los hechizos barajados, así que el orden del YAML no
+     * desempata: entre los empatados se juega el mejor para el jugador (CRITICO, después PARCIAL, después ERROR).
+     */
     private static Hechizo elegirSinLeer(Situacion situacion, boolean elMasLargo) {
         Hechizo elegido = situacion.hechizos().getFirst();
         for (Hechizo hechizo : situacion.hechizos()) {
             int diferencia = hechizo.nombre().length() - elegido.nombre().length();
-            if (elMasLargo ? diferencia > 0 : diferencia < 0) {
+            boolean masExtremo = elMasLargo ? diferencia > 0 : diferencia < 0;
+            boolean empataYEsMejor = diferencia == 0 && hechizo.efectividad().danio() > elegido.efectividad().danio();
+            if (masExtremo || empataYEsMejor) {
                 elegido = hechizo;
             }
         }

@@ -245,7 +245,9 @@ En `ContenidoValidoTest`:
 - situaciones seguidas sin el mismo nombre de hechizo CRITICO. Compara solo
   nombres: el mismo movimiento con otras palabras pasa el test;
 - que ningún enemigo se venza sin perder un corazón eligiendo siempre el
-  nombre más corto, o siempre el más largo.
+  nombre más corto, o siempre el más largo. El jugador ve los hechizos
+  barajados, así que un empate de largo se resuelve a su favor: entre los
+  empatados se juega el mejor (CRITICO, después PARCIAL, después ERROR).
 
 Lo que ningún test ve es si la situación enseña. Para eso está la lista de
 abajo.
