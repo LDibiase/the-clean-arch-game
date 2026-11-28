@@ -12,10 +12,18 @@ interface Props {
   onVerSala: () => void
 }
 
-/** La URL del repositorio sin barras al final, o null si el servidor no la configuró. */
+/**
+ * La URL del repositorio sin barras ni `.git` al final, o null si el servidor no la configuró o no es
+ * una dirección http(s): nunca se arma un enlace con otro esquema (por ejemplo `javascript:`).
+ */
 function repoSinBarra(repoUrl: string | null): string | null {
-  const limpia = repoUrl?.trim().replace(/\/+$/, '') ?? ''
-  return limpia === '' ? null : limpia
+  const limpia = (repoUrl ?? '').trim().replace(/\/+$/, '').replace(/\.git$/, '').replace(/\/+$/, '')
+  try {
+    const { protocol } = new URL(limpia)
+    return protocol === 'http:' || protocol === 'https:' ? limpia : null
+  } catch {
+    return null
+  }
 }
 
 /** Una ruta con extensión (README.md) es un archivo: GitHub la sirve bajo `blob`, no `tree`. */

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import type { Efectividad, HechizoLanzado, VistaRonda } from '../api/tipos'
 import { Codigo } from './Codigo'
+import { sinDobleClic } from './sinDobleClic'
 
 const TITULOS: Record<Efectividad, string> = {
   CRITICO: '¡Golpe crítico!',
@@ -49,11 +50,8 @@ export function ResultadoDeRonda({ ronda, lanzado, onContinuar }: Props) {
       <button
         type="button"
         className="boton"
-        onClick={(evento) => {
-          // El segundo clic de un doble clic sobre un hechizo caería acá y taparía el resultado sin leerlo.
-          if (evento.detail > 1) return
-          onContinuar()
-        }}
+        // El segundo clic de un doble clic sobre un hechizo caería acá y taparía el resultado sin leerlo.
+        onClick={sinDobleClic(onContinuar)}
       >
         Continuar
       </button>

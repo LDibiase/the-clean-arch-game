@@ -187,4 +187,32 @@ describe('usePartida', () => {
     })
     expect(aceptado).toBe(false)
   })
+  it('un 404 no_encontrado en una accion seguido de una recarga que tambien da 404 deja sin partida y sin error', async () => {
+    fetchMock.mockResolvedValueOnce(respuestaJson(200, partidaDeEjemplo('Ana')))
+    const { result } = renderHook(() => usePartida())
+    await waitFor(() => expect(result.current.listo).toBe(true))
+    fetchMock.mockResolvedValueOnce(respuestaError(404, 'no_encontrado', 'No existe'))
+    fetchMock.mockResolvedValueOnce(respuestaError(404, 'no_encontrado', 'No existe'))
+
+    await act(() => result.current.acciones.bajar())
+
+    expect(result.current.partida).toBeNull()
+    expect(result.current.partidaAlCargar).toBeNull()
+    expect(result.current.error).toBeNull()
+  })
+
+  it('partidaAlCargar es la de la carga exitosa y no cambia con las acciones', async () => {
+    fetchMock.mockResolvedValueOnce(new Response('x', { status: 500 }))
+    const { result } = renderHook(() => usePartida())
+    await waitFor(() => expect(result.current.listo).toBe(true))
+    expect(result.current.partidaAlCargar).toBeNull()
+    fetchMock.mockResolvedValueOnce(respuestaJson(200, partidaDeEjemplo('Ana')))
+    await act(() => result.current.acciones.reintentar())
+    fetchMock.mockResolvedValueOnce(respuestaJson(200, { ...partidaDeEjemplo('Ana'), puedeBajar: true }))
+
+    await act(() => result.current.acciones.bajar())
+
+    expect(result.current.partidaAlCargar).toEqual(partidaDeEjemplo('Ana'))
+    expect(result.current.partida?.puedeBajar).toBe(true)
+  })
 })

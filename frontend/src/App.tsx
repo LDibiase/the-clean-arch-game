@@ -18,17 +18,13 @@ function esErrorDeConexion(error: EstadoPartida['error']): boolean {
   return error.status === 0 || error.status >= 500 || error.status === 404
 }
 
-/** Estado que es solo de la interfaz: el servidor no lo conoce. */
-interface EstadoDeInterfaz {
-  /** Enemigo cuya victoria el jugador ya cerró ("Volver a la sala"): el servidor conserva el combate ganado. */
-  victoriaDescartadaDe: string | null
+interface Interfaz {
+  /** Enemigo cuya pantalla de fin (victoria, o derrota de una revancha) el jugador ya cerró. */
+  finCerradoDe: string | null
   /** Desde el final, el jugador pidió mirar la última sala. */
   viendoSala: boolean
   lanzado: HechizoLanzado | null
-}
-
-interface Interfaz extends EstadoDeInterfaz {
-  descartarVictoria: (enemigoId: string | null) => void
+  cerrarFin: (enemigoId: string) => void
   verSala: (viendo: boolean) => void
   recordarLanzado: (lanzado: HechizoLanzado) => void
   /** Empieza un combate y, si el servidor lo aceptó, olvida lo que era del combate anterior. */
@@ -38,15 +34,16 @@ interface Interfaz extends EstadoDeInterfaz {
 function pantallaDePartida(partida: VistaPartida, estado: EstadoPartida, ui: Interfaz): ReactNode {
   const { ultimaRonda, cargando, error, acciones } = estado
   const mensajeDeError = error?.mensaje ?? null
-  const combate = partida.combate
-  const victoriaDescartada = combate !== null && combate.enemigoId === ui.victoriaDescartadaDe
+  const finCerrado = partida.combate !== null && partida.combate.enemigoId === ui.finCerradoDe
+  const elegida = pantallaDe(partida, ultimaRonda, finCerrado, ui.viendoSala)
 
-  switch (pantallaDe(partida, ultimaRonda, victoriaDescartada, ui.viendoSala)) {
-    case 'combate':
+  switch (elegida.pantalla) {
+    case 'combate': {
+      const combate = elegida.combate
       return (
         <PantallaCombate
           partida={partida}
-          combate={combate!}
+          combate={combate}
           ronda={ultimaRonda}
           lanzado={ui.lanzado}
           enviando={cargando}
@@ -54,7 +51,7 @@ function pantallaDePartida(partida: VistaPartida, estado: EstadoPartida, ui: Int
           onLanzar={(hechizoId) => {
             // La partida que vuelve con la ronda ya trae la situación siguiente: se recuerda la
             // actual, y solo si el pedido sale de verdad (no si hay otro en vuelo).
-            const situacion = combate!.situacion
+            const situacion = combate.situacion
             const hechizo = situacion?.hechizos.find((h) => h.id === hechizoId)
             void acciones.lanzarHechizo(hechizoId, () => {
               if (situacion && hechizo) ui.recordarLanzado({ hechizo: hechizo.nombre, codigo: situacion.codigo })
@@ -62,14 +59,15 @@ function pantallaDePartida(partida: VistaPartida, estado: EstadoPartida, ui: Int
           }}
           onContinuar={acciones.cerrarRonda}
           onReintentar={ui.iniciarCombate}
-          onVolver={() => ui.descartarVictoria(combate!.enemigoId)}
+          onVolver={() => ui.cerrarFin(combate.enemigoId)}
         />
       )
+    }
     case 'camino':
       return (
         <PantallaElegirCamino
           partida={partida}
-          combate={combate!}
+          combate={elegida.combate}
           enviando={cargando}
           error={mensajeDeError}
           onElegir={(camino) => void acciones.elegirCamino(camino)}
@@ -132,33 +130,32 @@ function elegirPantalla(estado: EstadoPartida, ui: Interfaz): ReactNode {
 
 export default function App() {
   const estado = usePartida()
-  const [victoriaDescartadaDe, setVictoriaDescartadaDe] = useState<string | null>(null)
+  // undefined: el jugador todavía no cerró ningún fin de combate en esta visita.
+  const [cerradoPorElJugador, setCerradoPorElJugador] = useState<string | null | undefined>(undefined)
   const [viendoSala, setViendoSala] = useState(false)
   const [lanzado, setLanzado] = useState<HechizoLanzado | null>(null)
-  const [cargaInicialVista, setCargaInicialVista] = useState(false)
 
-  // Al cargar una partida ya terminada, el combate ganado que el servidor conserva es el del jefe
-  // final, y su pantalla de victoria ya se vio en otra visita: se va directo al final.
-  if (!cargaInicialVista && estado.listo) {
-    setCargaInicialVista(true)
-    const combate = estado.partida?.combate
-    if (estado.partida?.terminada && combate?.estado === 'GANADO') setVictoriaDescartadaDe(combate.enemigoId)
-  }
+  // Si la partida se cargó ya terminada, el combate ganado que el servidor conserva es el del jefe
+  // final y su victoria ya se vio en otra visita: se va directo al final. Cuenta la última carga
+  // exitosa, no un intento fallido; cualquier cierre o combate nuevo del jugador la reemplaza.
+  const alCargar = estado.partidaAlCargar
+  const victoriaYaVista =
+    alCargar?.terminada && alCargar.combate?.estado === 'GANADO' ? alCargar.combate.enemigoId : null
+  const finCerradoDe = cerradoPorElJugador === undefined ? victoriaYaVista : cerradoPorElJugador
 
   const ui: Interfaz = {
-    victoriaDescartadaDe,
+    finCerradoDe,
     viendoSala,
     lanzado,
-    descartarVictoria: setVictoriaDescartadaDe,
+    cerrarFin: setCerradoPorElJugador,
     verSala: setViendoSala,
     recordarLanzado: setLanzado,
     iniciarCombate: (enemigoId) =>
       void estado.acciones.iniciarCombate(enemigoId).then((aceptado) => {
-        // Se olvida solo si empezó un combate nuevo: si falló, la victoria cerrada sigue cerrada.
-        // Sin esto, tras la revancha contra el jefe final (mismo id) la segunda victoria saltearía
-        // su pantalla de cierre.
+        // Se olvida solo si empezó un combate nuevo: si falló, el fin cerrado sigue cerrado. Sin esto,
+        // tras la revancha contra el jefe final (mismo id) la segunda victoria saltearía su cierre.
         if (!aceptado) return
-        setVictoriaDescartadaDe(null)
+        setCerradoPorElJugador(null)
         setViendoSala(false)
         setLanzado(null)
       }),

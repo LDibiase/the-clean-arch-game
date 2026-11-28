@@ -56,7 +56,9 @@ describe('PantallaElegirCamino', () => {
 
     expect(llamadas(fetchMock)).toEqual(['GET /api/partida', 'POST /api/combates/actual/camino'])
     expect(cuerpoDeLlamada(fetchMock, 1)).toEqual({ camino: 'REFACTOR_INTERNO' })
-    await waitFor(async () => expect(await screen.findByRole('button', { name: /Mover la consulta/ })).toHaveFocus())
+    const primero = await screen.findByRole('button', { name: /Mover la consulta/ })
+    await waitFor(() => expect(primero).toBeEnabled())
+    expect(primero).toHaveFocus()
   })
 
   it('elegir_estrangular_envia_ESTRANGULAR', async () => {

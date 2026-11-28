@@ -13,13 +13,13 @@ export interface TarjetaDeCamino {
 export const tarjetasDeCamino: Record<Camino, TarjetaDeCamino> = {
   ESTRANGULAR: {
     titulo: 'Estrangular',
-    queEs: 'Un sistema nuevo al lado, que le saca funcionalidades al monolito de a una.',
+    queEs: 'Un sistema nuevo al lado del monolito, que se queda con sus funcionalidades de a una.',
     queCuesta: 'Dos sistemas para operar hasta que el viejo se apague.',
   },
   REFACTOR_INTERNO: {
     titulo: 'Refactorizar desde adentro',
-    queEs: 'El mismo sistema, ordenado en módulos con límites que el build hace cumplir.',
-    queCuesta: 'Todo queda en el framework viejo hasta el último día.',
+    queEs: 'El mismo sistema, reorganizado en módulos con una API pública, de a uno por vez.',
+    queCuesta: 'Todo sigue en el framework viejo y en la misma base hasta terminar.',
   },
 }
 
@@ -32,33 +32,33 @@ export interface Final {
 
 export const finales: Record<Camino, Final> = {
   ESTRANGULAR: {
-    titulo: 'El Monolito, estrangulado',
+    titulo: 'Final del camino Estrangular',
     texto:
-      'Pusiste una ruta en la puerta de entrada y le fuiste sacando funcionalidades al monolito de a una, sin parar la escuela ni un día. Cuando dejó de llegarle el último pedido, lo apagaste y borraste lo viejo. Así termina este camino: con un sistema nuevo andando y uno viejo apagado.',
+      'Pusiste un gateway delante de todo y le fuiste pasando funcionalidades al sistema nuevo, de a una, sin parar la escuela ni un día. Cuando el último pedido dejó de llegar al monolito, lo apagaste y borraste su código. Así termina este camino: con un sistema nuevo andando y el viejo apagado.',
     seGana: [
-      'Cada funcionalidad se corta por separado y se puede revertir: si falla, la ruta vuelve a apuntar al sistema viejo.',
-      'El código nuevo nace sobre un stack actual, sin cargar con la versión vieja del framework.',
-      'Lo viejo se apaga de verdad: cuando nadie lo usa, se borra.',
+      'Cada funcionalidad se corta por separado y se puede revertir apuntando el gateway al sistema viejo.',
+      'El código nuevo nace sobre un stack actual, sin la versión vieja del framework.',
+      'Cada pieza vieja se puede apagar en cuanto nadie la usa, sin esperar al resto.',
     ],
     sePaga: [
-      'Una pieza más delante de todo (la ruta en la puerta de entrada) y dos sistemas para operar.',
-      'Los datos viven en dos lugares por un tiempo, con demora y un relevo que alguien tiene que mantener andando.',
-      'Hay que encontrar cada job, reporte e integración que toca lo que se movió.',
+      'Un gateway más delante de todo y dos sistemas para operar, cada uno con su deploy y su monitoreo.',
+      'Los datos viven en dos lugares por un tiempo, con demora y un relay que alguien tiene que mantener andando.',
+      'Hay que encontrar cada job, reporte e integración que toca lo que se movió y apuntarlo al sistema nuevo.',
     ],
   },
   REFACTOR_INTERNO: {
-    titulo: 'El Monolito, ordenado por dentro',
+    titulo: 'Final del camino Refactorizar desde adentro',
     texto:
-      'Armaste módulos con una API pública y fuiste mudando las dependencias del monolito de a una, sin parar la escuela ni un día. Cuando el build empezó a frenar los atajos, cada regla ya se decidía en un solo lugar. Así termina este camino: con el mismo sistema, ordenado por dentro.',
+      'Armaste módulos con una API pública y fuiste mudando los llamadores del monolito a esa API, de a uno, sin parar la escuela ni un día. Cuando el último llamador la usó, el límite quedó cerrado. Así termina este camino: con un solo sistema, ordenado en módulos.',
     seGana: [
       'Un solo sistema y un solo deploy todo el camino: no hay nada más que operar.',
       'Cada regla se decide en un solo lugar, dentro de un módulo con su API pública.',
       'Los límites los vigila el build: un atajo entre módulos hace fallar la compilación.',
     ],
     sePaga: [
-      'Semanas de mover llamadores antes de que se note algo desde afuera.',
-      'El mismo deploy, la misma base y la versión vieja del framework son de todos hasta el final.',
-      'Las reglas de límites las escribe y mantiene alguien, y solo frenan lo que alguien previó.',
+      'Hay que mover cada llamador a la API de su módulo, y hasta que termina el orden nuevo no se nota desde afuera.',
+      'El framework no se puede actualizar hasta el final: todos los módulos comparten la misma versión vieja.',
+      'La base compartida mantiene acoplados a los módulos por sus tablas, y las reglas de límites solo frenan lo que alguien previó.',
     ],
   },
 }

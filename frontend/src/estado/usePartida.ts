@@ -19,6 +19,8 @@ export interface Acciones {
 export interface EstadoPartida {
   /** null mientras el jugador no se registró. */
   partida: VistaPartida | null
+  /** La partida tal como la devolvió la última carga exitosa (no la de las acciones). */
+  partidaAlCargar: VistaPartida | null
   /** El último resultado de lanzar un hechizo, hasta que se llame a `cerrarRonda`. */
   ultimaRonda: VistaRonda | null
   /** Hay un pedido en vuelo: las acciones se ignoran hasta que termine. */
@@ -48,6 +50,7 @@ export function usePartida(): EstadoPartida {
   const [ultimaRonda, setUltimaRonda] = useState<VistaRonda | null>(null)
   const [cargando, setCargando] = useState(true)
   const [listo, setListo] = useState(false)
+  const [partidaAlCargar, setPartidaAlCargar] = useState<VistaPartida | null>(null)
   const [error, setError] = useState<ErrorDeApi | null>(null)
   const enVuelo = useRef(false)
 
@@ -68,7 +71,15 @@ export function usePartida(): EstadoPartida {
         try {
           setPartida(await cliente.verPartida())
         } catch (eRecarga) {
-          setError(comoErrorDeApi(eRecarga))
+          const errorDeRecarga = comoErrorDeApi(eRecarga)
+          if (errorDeRecarga.status === 404 && errorDeRecarga.codigo === 'no_encontrado') {
+            // La partida ya no existe en el servidor: no queda nada que mostrar salvo el título.
+            setPartida(null)
+            setPartidaAlCargar(null)
+            setError(null)
+          } else {
+            setError(errorDeRecarga)
+          }
         }
       }
       return false
@@ -83,7 +94,9 @@ export function usePartida(): EstadoPartida {
     setListo(false)
     await ejecutar(async () => {
       try {
-        setPartida(await cliente.verPartida())
+        const cargada = await cliente.verPartida()
+        setPartida(cargada)
+        setPartidaAlCargar(cargada)
       } catch (e) {
         // Un jugador sin registrar no tiene partida: es el estado inicial normal. Un 404 sin el
         // cuerpo de error del servidor (por ejemplo, una URL de API mal configurada) no lo es.
@@ -124,5 +137,5 @@ export function usePartida(): EstadoPartida {
     reintentar: cargar,
   }
 
-  return { partida, ultimaRonda, cargando, listo, error, acciones }
+  return { partida, partidaAlCargar, ultimaRonda, cargando, listo, error, acciones }
 }

@@ -3,6 +3,7 @@ import type { HechizoLanzado, VistaCombate, VistaPartida, VistaRonda, VistaSitua
 import { BarraDeVida } from '../componentes/BarraDeVida'
 import { Codigo } from '../componentes/Codigo'
 import { Corazones } from '../componentes/Corazones'
+import { sinDobleClic } from '../componentes/sinDobleClic'
 import { ResultadoDeRonda } from '../componentes/ResultadoDeRonda'
 import { Sprite } from '../sprites/Sprite'
 
@@ -34,9 +35,11 @@ function Hechizos({
   onLanzar: (hechizoId: string) => void
 }) {
   const primero = useRef<HTMLButtonElement>(null)
+  // Un botón deshabilitado no recibe el foco: si la pantalla se monta con un pedido en vuelo, el foco
+  // se da cuando los botones se habilitan.
   useEffect(() => {
-    primero.current?.focus()
-  }, [])
+    if (!enviando) primero.current?.focus()
+  }, [enviando])
 
   return (
     <ul className="hechizos" aria-label="Hechizos">
@@ -47,12 +50,8 @@ function Hechizos({
             ref={i === 0 ? primero : undefined}
             className="boton boton--hechizo"
             disabled={enviando}
-            onClick={(evento) => {
-              // El segundo clic de un doble clic sobre "Continuar" cae acá, porque el botón se monta en
-              // el mismo lugar: es un clic accidental, no un hechizo elegido.
-              if (evento.detail > 1) return
-              onLanzar(hechizo.id)
-            }}
+            // El segundo clic de un doble clic sobre "Continuar" cae acá: no es un hechizo elegido.
+            onClick={sinDobleClic(() => onLanzar(hechizo.id))}
           >
             {hechizo.nombre}
           </button>
@@ -95,14 +94,23 @@ function FinDelCombate({
           ? 'Despejaste el camino: el enemigo ya no está en la sala.'
           : 'El enemigo resistió. Podés volver a intentarlo desde el principio.'}
       </p>
+      {/* Los tres botones ignoran el segundo clic de un doble clic sobre "Continuar", que caería acá. */}
       {ganado ? (
-        <button type="button" className="boton" onClick={onVolver}>
+        <button type="button" className="boton" onClick={sinDobleClic(onVolver)}>
           {termino ? 'Ver el final' : 'Volver a la sala'}
         </button>
       ) : (
-        <button type="button" className="boton" disabled={enviando} onClick={onReintentar}>
-          Reintentar
-        </button>
+        <>
+          <button type="button" className="boton" disabled={enviando} onClick={sinDobleClic(onReintentar)}>
+            Reintentar
+          </button>
+          {/* En una partida terminada la revancha es opcional: perderla no impide ver el final. */}
+          {termino && (
+            <button type="button" className="boton boton--secundario" onClick={sinDobleClic(onVolver)}>
+              Ver el final
+            </button>
+          )}
+        </>
       )}
     </section>
   )

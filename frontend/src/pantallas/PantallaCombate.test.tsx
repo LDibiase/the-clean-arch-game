@@ -74,7 +74,8 @@ describe('PantallaCombate', () => {
   it('al_aparecer_una_situacion_el_foco_va_al_primer_hechizo', async () => {
     await conCombateEnCurso()
 
-    await waitFor(() => expect(screen.getByRole('button', { name: NOMBRES[0] })).toHaveFocus())
+    await waitFor(() => expect(screen.getByRole('button', { name: NOMBRES[0] })).toBeEnabled())
+    expect(screen.getByRole('button', { name: NOMBRES[0] })).toHaveFocus()
   })
 
   it('tras_lanzar_muestra_el_resultado_y_oculta_los_hechizos_hasta_continuar', async () => {
@@ -143,7 +144,8 @@ describe('PantallaCombate', () => {
 
     await usuario.click(screen.getByRole('button', { name: 'Continuar' }))
 
-    await waitFor(() => expect(screen.getByRole('button', { name: NOMBRES[0] })).toHaveFocus())
+    await waitFor(() => expect(screen.getByRole('button', { name: NOMBRES[0] })).toBeEnabled())
+    expect(screen.getByRole('button', { name: NOMBRES[0] })).toHaveFocus()
   })
 
   it('la_vida_y_los_corazones_se_actualizan_al_mostrar_el_resultado', async () => {
@@ -317,14 +319,78 @@ describe('PantallaCombate', () => {
     }
     const { rerender } = render(<PantallaCombate {...propiedades} />)
     const [primero, segundo] = screen.getAllByRole('button')
-    await waitFor(() => expect(primero).toHaveFocus())
+    expect(primero).toHaveFocus()
     segundo.focus()
 
     const reordenada = { ...situacion, hechizos: [...situacion.hechizos].reverse() }
     const combate = { ...partida.combate!, situacion: reordenada }
     rerender(<PantallaCombate {...propiedades} combate={combate} partida={{ ...partida, combate }} />)
 
-    await waitFor(() => expect(screen.getByRole('button', { name: reordenada.hechizos[0].nombre })).toHaveFocus())
+    expect(screen.getByRole('button', { name: reordenada.hechizos[0].nombre })).toHaveFocus()
+  })
+
+  it('si_los_hechizos_se_montan_con_un_pedido_en_vuelo_el_foco_llega_al_primero_cuando_se_habilitan', () => {
+    const partida = partidaEnCombate()
+    const propiedades = {
+      partida,
+      combate: partida.combate!,
+      ronda: null,
+      lanzado: null,
+      enviando: true,
+      error: null,
+      onLanzar: () => {},
+      onContinuar: () => {},
+      onReintentar: () => {},
+      onVolver: () => {},
+    }
+    const { rerender } = render(<PantallaCombate {...propiedades} />)
+    expect(screen.getByRole('button', { name: NOMBRES[0] })).toBeDisabled()
+    expect(screen.getByRole('button', { name: NOMBRES[0] })).not.toHaveFocus()
+
+    rerender(<PantallaCombate {...propiedades} enviando={false} />)
+
+    expect(screen.getByRole('button', { name: NOMBRES[0] })).toHaveFocus()
+  })
+
+  it('la_activacion_por_teclado_sigue_funcionando_en_un_hechizo', async () => {
+    const usuario = await conCombateEnCurso()
+    await waitFor(() => expect(screen.getByRole('button', { name: NOMBRES[0] })).toHaveFocus())
+    fetchMock.mockResolvedValueOnce(respuestaJson(200, fabricaRonda()))
+
+    await usuario.keyboard('{Enter}')
+
+    expect(await screen.findByRole('heading', { name: '¡Golpe crítico!' })).toBeInTheDocument()
+    await usuario.tab()
+    await usuario.keyboard('{Enter}')
+    expect(screen.queryByRole('heading', { name: '¡Golpe crítico!' })).not.toBeInTheDocument()
+  })
+
+  it('un_doble_clic_en_Continuar_tras_ganar_no_cierra_la_victoria_sin_leerla', async () => {
+    const usuario = await conCombateEnCurso()
+    const ganado = partidaEnCombate({ vidaEnemigo: 0, estado: 'GANADO', situacion: null })
+    await lanzarPrimerHechizo(usuario, fabricaRonda({ partida: ganado }))
+    await usuario.click(await screen.findByRole('button', { name: 'Continuar' }))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Volver a la sala' }), { detail: 2 })
+
+    expect(screen.getByRole('heading', { name: '¡Enemigo derrotado!' })).toBeInTheDocument()
+    await usuario.click(screen.getByRole('button', { name: 'Volver a la sala' }))
+    expect(screen.getByRole('heading', { level: 1, name: 'La Cripta del Controller' })).toBeInTheDocument()
+  })
+
+  it('un_doble_clic_en_Continuar_tras_perder_no_inicia_otro_combate', async () => {
+    const usuario = await conCombateEnCurso({ corazones: 1 })
+    const perdido = partidaEnCombate({ estado: 'PERDIDO', corazones: 0, situacion: null })
+    await lanzarPrimerHechizo(usuario, fabricaRonda({ efectividad: 'ERROR', danio: 0, codigoArreglado: null, partida: perdido }))
+    await usuario.click(await screen.findByRole('button', { name: 'Continuar' }))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }), { detail: 2 })
+
+    expect(llamadas(fetchMock)).toEqual(['GET /api/partida', 'POST /api/combates/actual/hechizos'])
+    fetchMock.mockResolvedValueOnce(respuestaJson(200, partidaEnCombate()))
+    await usuario.tab()
+    await usuario.keyboard('{Enter}')
+    expect(llamadas(fetchMock)).toHaveLength(3)
   })
 
   it('un_doble_clic_en_Continuar_no_lanza_el_hechizo_que_aparece_en_ese_lugar', async () => {

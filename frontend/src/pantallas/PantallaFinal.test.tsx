@@ -1,6 +1,8 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import App from '../App'
+import { olvidarJugador } from '../estado/jugadorId'
 import { finales, mapaDelTesoro } from '../contenido/finales'
 import { respuestaError, respuestaJson, simularFetch } from '../test/ayudas'
 import {
@@ -192,6 +194,63 @@ describe('PantallaFinal', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('No existe ese enemigo')
     expect(screen.getByRole('heading', { level: 1, name: /Lo lograste/ })).toBeInTheDocument()
     expect(llamadas(fetchMock)).toEqual(['GET /api/partida', 'POST /api/combates', 'GET /api/partida'])
+  })
+
+  it('un_repoUrl_que_no_es_http_no_genera_enlaces', async () => {
+    await conFinal(partidaTerminada('ESTRANGULAR', { repoUrl: 'javascript:alert(1)' }))
+
+    expect(screen.queryAllByRole('link')).toHaveLength(0)
+    expect(screen.getByText(/no está configurado/)).toBeInTheDocument()
+  })
+
+  it('un_repoUrl_con_sufijo_git_se_usa_sin_el', async () => {
+    await conFinal(partidaTerminada('ESTRANGULAR', { repoUrl: `${REPO}.git` }))
+
+    expect(screen.getByRole('link', { name: /Abrir el repositorio/ })).toHaveAttribute('href', REPO)
+    expect(screen.getAllByRole('link')[1]).toHaveAttribute('href', `${REPO}/tree/main/ejemplo-migracion/antes`)
+  })
+
+  it('perder_la_revancha_de_una_partida_terminada_ofrece_Reintentar_y_Ver_el_final', async () => {
+    const perdido = fabricaCombate({ enemigoId: 'c6-monolito', estado: 'PERDIDO', situacion: null, corazones: 0 })
+    montarApp(fetchMock, partidaTerminada('ESTRANGULAR', { combate: perdido }))
+    const usuario = userEvent.setup()
+
+    expect(await screen.findByRole('button', { name: 'Reintentar' })).toBeInTheDocument()
+    await usuario.click(screen.getByRole('button', { name: 'Ver el final' }))
+
+    expect(screen.getByRole('heading', { level: 1, name: /Lo lograste/ })).toBeInTheDocument()
+  })
+
+  it('perder_en_una_partida_no_terminada_ofrece_solo_Reintentar', async () => {
+    montarApp(fetchMock, partidaContraElMonolito(fabricaCombate({ enemigoId: 'c6-monolito', estado: 'PERDIDO', situacion: null })))
+
+    expect(await screen.findByRole('button', { name: 'Reintentar' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Ver el final' })).not.toBeInTheDocument()
+  })
+
+  it('un_reintento_exitoso_tras_una_carga_fallida_va_directo_al_final', async () => {
+    olvidarJugador()
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    const ganado = fabricaCombate({ enemigoId: 'c6-monolito', estado: 'GANADO', situacion: null, vidaEnemigo: 0 })
+    fetchMock.mockResolvedValueOnce(respuestaJson(200, partidaTerminada('REFACTOR_INTERNO', { combate: ganado })))
+    const usuario = userEvent.setup()
+    render(<App />)
+
+    await usuario.click(await screen.findByRole('button', { name: 'Reintentar' }))
+
+    expect(await screen.findByRole('heading', { level: 2, name: finales.REFACTOR_INTERNO.titulo })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: '¡Enemigo derrotado!' })).not.toBeInTheDocument()
+  })
+
+  it('si_la_partida_ya_no_existe_tras_un_404_en_una_accion_se_vuelve_al_titulo', async () => {
+    const usuario = await conFinal()
+    fetchMock.mockResolvedValueOnce(respuestaError(404, 'no_encontrado', 'No existe el jugador'))
+    fetchMock.mockResolvedValueOnce(respuestaError(404, 'no_encontrado', 'No existe el jugador'))
+
+    await usuario.click(screen.getByRole('button', { name: /Enfrentar a El Monolito/ }))
+
+    expect(await screen.findByLabelText('Tu apodo')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
   describe('el_recorrido_completo_contra_el_jefe_final', () => {

@@ -8,26 +8,51 @@ import { finales, mapaDelTesoro, tarjetasDeCamino } from './finales'
 const RAIZ = fileURLToPath(new URL('../../../', import.meta.url))
 
 describe('finales', () => {
-  it('cada_camino_tiene_tres_ganancias_y_tres_costos_de_peso_parecido', () => {
+  const [e, r] = [finales.ESTRANGULAR, finales.REFACTOR_INTERNO]
+  const proporcion = (a: string, b: string) => Math.max(a.length, b.length) / Math.min(a.length, b.length)
+
+  it('cada_camino_tiene_tres_ganancias_y_tres_costos', () => {
     for (const final of Object.values(finales)) {
       expect(final.seGana).toHaveLength(3)
       expect(final.sePaga).toHaveLength(3)
     }
-    const largo = (xs: string[]) => xs.join('').length
-    const [e, r] = [finales.ESTRANGULAR, finales.REFACTOR_INTERNO]
-    for (const [a, b] of [
-      [e.seGana, r.seGana],
-      [e.sePaga, r.sePaga],
-    ]) {
-      expect(Math.abs(largo(a) - largo(b)) / Math.max(largo(a), largo(b))).toBeLessThan(0.25)
+  })
+
+  it('cada_item_pesa_parecido_al_de_la_misma_posicion_del_otro_camino', () => {
+    for (const lista of ['seGana', 'sePaga'] as const) {
+      for (let i = 0; i < 3; i++) {
+        expect(proporcion(e[lista][i], r[lista][i]), `${lista}[${i}]`).toBeLessThan(1.5)
+      }
     }
-    expect(Math.abs(e.texto.length - r.texto.length)).toBeLessThan(80)
+    expect(proporcion(e.texto, r.texto)).toBeLessThan(1.25)
+    expect(proporcion(e.titulo, r.titulo)).toBeLessThan(1.6)
   })
 
   it('las_tarjetas_de_camino_son_de_largo_parecido', () => {
-    const [e, r] = [tarjetasDeCamino.ESTRANGULAR, tarjetasDeCamino.REFACTOR_INTERNO]
-    expect(Math.abs(e.queEs.length - r.queEs.length)).toBeLessThan(20)
-    expect(Math.abs(e.queCuesta.length - r.queCuesta.length)).toBeLessThan(20)
+    const [te, tr] = [tarjetasDeCamino.ESTRANGULAR, tarjetasDeCamino.REFACTOR_INTERNO]
+    expect(proporcion(te.queEs, tr.queEs)).toBeLessThan(1.3)
+    expect(proporcion(te.queCuesta, tr.queCuesta)).toBeLessThan(1.5)
+  })
+
+  const textosDe = (c: 'ESTRANGULAR' | 'REFACTOR_INTERNO') =>
+    [finales[c].titulo, finales[c].texto, ...finales[c].seGana, ...finales[c].sePaga, ...Object.values(tarjetasDeCamino[c])].join('\n')
+
+  it('ningun_texto_compara_ni_valora_un_camino_sobre_el_otro', () => {
+    const valorativas = /\b(mejor(es)?|peor(es)?|recomend\w*|ideal|conviene|correcto|incorrecto|superior|ventaja|más (seguro|rápido|limpio|fácil|simple|barato|prolijo)|de verdad)\b/i
+    for (const c of ['ESTRANGULAR', 'REFACTOR_INTERNO'] as const) {
+      expect(textosDe(c)).not.toMatch(valorativas)
+    }
+  })
+
+  it('cada_texto_habla_solo_de_su_propio_camino', () => {
+    expect(textosDe('ESTRANGULAR')).not.toMatch(/refactor|desde adentro|módulo/i)
+    expect(textosDe('REFACTOR_INTERNO')).not.toMatch(/estrangul|gateway|relay|sistema nuevo/i)
+  })
+
+  it('no_traduce_terminos_tecnicos', () => {
+    expect(textosDe('ESTRANGULAR')).not.toMatch(/relevo|puerta de entrada/i)
+    expect(textosDe('ESTRANGULAR')).toMatch(/gateway/)
+    expect(textosDe('ESTRANGULAR')).toMatch(/relay/)
   })
 })
 
