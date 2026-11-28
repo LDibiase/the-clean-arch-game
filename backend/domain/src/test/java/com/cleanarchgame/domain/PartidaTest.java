@@ -493,6 +493,41 @@ class PartidaTest {
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
+    // ---- contenido que cambió con un combate guardado ----
+
+    @Test
+    void un_combate_contra_un_enemigo_que_ya_no_esta_en_el_calabozo_cuenta_como_ausente() {
+        // Una edición del contenido renombró al enemigo con el que la partida estaba peleando.
+        Combate huerfano = Combate.rehidratar("m1-viejo", 3, 4, 1, 2, List.of("a", "b", "c"), null,
+                EstadoCombate.EN_CURSO);
+        Partida partida = enElCalabozo(1, Set.of(), huerfano, null, false);
+
+        assertThat(partida.combateEn(uno)).isEmpty();
+        assertThat(partida.puedeEnfrentar(uno, uno.enemigo("m1"))).isTrue();
+        assertThatThrownBy(() -> lanzarHechizo(partida, "a", uno)).isInstanceOf(ReglaVioladaException.class);
+
+        partida.iniciarCombate(uno, "m1", IDENTIDAD);
+
+        assertThat(partida.combateEn(uno).orElseThrow().enemigoId()).isEqualTo("m1");
+        assertThat(partida.combate().orElseThrow().enemigoId()).isEqualTo("m1");
+    }
+
+    @Test
+    void un_combate_huerfano_no_impide_bajar_con_el_boss_vencido() {
+        Combate huerfano = Combate.rehidratar("jefe-viejo", 5, 4, 2, 3, List.of("a", "b", "c"), null,
+                EstadoCombate.EN_CURSO);
+        Partida partida = enElCalabozo(1, Set.of("m1", "m2", "boss"), huerfano, null, false);
+
+        assertThat(partida.puedeBajar(uno, TOTAL)).isTrue();
+    }
+
+    @Test
+    void combate_en_tambien_exige_el_calabozo_actual() {
+        Partida partida = nueva();
+
+        assertThatThrownBy(() -> partida.combateEn(dos)).isInstanceOf(IllegalArgumentException.class);
+    }
+
     // ---- rehidratar ----
 
     @Test

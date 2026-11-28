@@ -44,6 +44,10 @@ public record Calabozo(int numero, String nombre, String introduccion, List<Enem
                         "El calabozo " + numero + " no tiene el enemigo " + id));
     }
 
+    public boolean tieneEnemigo(String id) {
+        return enemigos.stream().anyMatch(e -> e.id().equals(id));
+    }
+
     public Enemigo boss() {
         return enemigos.get(enemigos.size() - 1);
     }

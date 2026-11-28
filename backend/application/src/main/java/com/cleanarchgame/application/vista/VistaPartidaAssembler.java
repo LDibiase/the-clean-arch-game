@@ -25,7 +25,7 @@ public class VistaPartidaAssembler {
     public VistaPartida ensamblar(Partida partida) {
         Calabozo calabozo = calabozos.buscar(partida.calabozoActual());
         int total = calabozos.cantidad();
-        VistaCombate combate = partida.combate().map(c -> vistaCombate(c, calabozo)).orElse(null);
+        VistaCombate combate = partida.combateEn(calabozo).map(c -> vistaCombate(c, calabozo)).orElse(null);
         return new VistaPartida(
                 partida.apodo(),
                 vistaCalabozo(partida, calabozo, total),
@@ -56,10 +56,7 @@ public class VistaPartidaAssembler {
 
     private VistaSituacion vistaSituacion(Combate combate, Enemigo enemigo) {
         Situacion situacion = combate.situacionActual(enemigo);
-        List<VistaHechizo> hechizos = combate.ordenHechizos().stream()
-                .map(situacion::hechizo)
-                .map(this::vistaHechizo)
-                .toList();
+        List<VistaHechizo> hechizos = combate.hechizosEnOrden(enemigo).stream().map(this::vistaHechizo).toList();
         return new VistaSituacion(situacion.contexto(), situacion.codigo(), hechizos);
     }
 

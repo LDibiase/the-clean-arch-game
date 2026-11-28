@@ -15,6 +15,8 @@ import com.cleanarchgame.application.vista.VistaSituacion;
 import com.cleanarchgame.domain.Barajador;
 import com.cleanarchgame.domain.Calabozo;
 import com.cleanarchgame.domain.Camino;
+import com.cleanarchgame.domain.Combate;
+import com.cleanarchgame.domain.EstadoCombate;
 import com.cleanarchgame.domain.Fixtures;
 import com.cleanarchgame.domain.Partida;
 import com.cleanarchgame.domain.ReglaVioladaException;
@@ -23,6 +25,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -323,6 +326,35 @@ class UseCasesTest {
         assertThatThrownBy(() -> lanzar.ejecutar(jugador, 0, "no-existe")).isInstanceOf(ReglaVioladaException.class);
 
         assertThat(partidas.guardados()).isEqualTo(guardadosAntes);
+    }
+
+    // --- Contenido que cambió con un combate guardado
+
+    @Test
+    void un_orden_de_hechizos_que_el_contenido_ya_no_reconoce_no_traba_la_partida() {
+        // Se guardó con una letra que una edición del contenido renombró ("x" pasó a ser "c").
+        Combate guardado = Combate.rehidratar("m1", 4, 5, 0, 0, List.of("b", "x", "a"), null, EstadoCombate.EN_CURSO);
+        partidas.precargar(Partida.rehidratar(jugador, "Ana", 1, Set.of(), guardado, null, false));
+
+        VistaPartida vista = ver.ejecutar(jugador);
+
+        assertThat(vista.combate().situacion().hechizos()).extracting(VistaHechizo::id).containsExactly("a", "b", "c");
+        assertThat(lanzar.ejecutar(jugador, 0, "c").efectividad()).isEqualTo("ERROR");
+    }
+
+    @Test
+    void un_combate_contra_un_enemigo_que_ya_no_existe_se_ve_como_sin_combate_y_se_reemplaza() {
+        Combate huerfano = Combate.rehidratar("c1-renombrado", 3, 4, 1, 2, List.of("a", "b", "c"), null,
+                EstadoCombate.EN_CURSO);
+        partidas.precargar(Partida.rehidratar(jugador, "Ana", 1, Set.of(), huerfano, null, false));
+
+        VistaPartida vista = ver.ejecutar(jugador);
+
+        assertThat(vista.combate()).isNull();
+        assertThat(enemigo(vista, "m1").disponible()).isTrue();
+        VistaPartida nuevo = iniciar.ejecutar(jugador, "m1");
+        assertThat(nuevo.combate().enemigoId()).isEqualTo("m1");
+        assertThat(nuevo.combate().vidaEnemigo()).isEqualTo(4);
     }
 
     // --- Disponible

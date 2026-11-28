@@ -221,6 +221,28 @@ class JuegoApiTest {
         assertThat(get("/api/partida", jugador.toString()).json).isEqualTo(ronda.json.get("partida"));
     }
 
+    // ---------------------------------------------------------------- contenido que cambió con un combate guardado
+
+    @Test
+    void un_combate_guardado_que_el_contenido_ya_no_reconoce_no_traba_la_partida() throws Exception {
+        UUID jugador = UUID.randomUUID();
+        registrar(jugador, "Ana");
+        iniciar(jugador, SLIME);
+
+        // Un deploy renombró una letra de la situación en curso: la partida se sigue viendo, con las letras de ahora.
+        jdbc.update("update partida set combate_orden_hechizos = 'z,y,x,w' where jugador_id = ?", jugador);
+        Resp conOrdenVencido = get("/api/partida", jugador.toString());
+        assertThat(conOrdenVencido.status).as(conOrdenVencido.body).isEqualTo(200);
+        assertThat(lanzar(jugador, conOrdenVencido.json, hechizoCritico(conOrdenVencido.json)).status).isEqualTo(200);
+
+        // Otro deploy renombró al enemigo: el combate se descarta y el siguiente en orden se puede enfrentar.
+        jdbc.update("update partida set combate_enemigo_id = 'c1-ya-no-existe' where jugador_id = ?", jugador);
+        Resp sinEnemigo = get("/api/partida", jugador.toString());
+        assertThat(sinEnemigo.status).as(sinEnemigo.body).isEqualTo(200);
+        assertThat(sinEnemigo.json.get("combate").isNull()).isTrue();
+        assertThat(iniciar(jugador, SLIME).status).isEqualTo(200);
+    }
+
     // ---------------------------------------------------------------- identidad del jugador
 
     @Test

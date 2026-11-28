@@ -255,6 +255,49 @@ class CombateTest {
         assertThat(estadoDe(combate)).isEqualTo(antes);
     }
 
+    // ---- contenido que cambió con un combate guardado ----
+
+    private static List<String> ids(List<Hechizo> hechizos) {
+        return hechizos.stream().map(Hechizo::id).toList();
+    }
+
+    @Test
+    void los_hechizos_salen_en_el_orden_guardado_mientras_sea_de_la_situacion_actual() {
+        Enemigo menor = Fixtures.menor("m");
+        Combate combate = Combate.rehidratar("m", 4, 5, 0, 0, List.of("b", "c", "a"), null, EstadoCombate.EN_CURSO);
+
+        assertThat(ids(combate.hechizosEnOrden(menor))).containsExactly("b", "c", "a");
+    }
+
+    @Test
+    void si_se_renombro_una_letra_el_orden_guardado_se_descarta_y_se_usa_el_de_la_situacion() {
+        Enemigo menor = Fixtures.menor("m");
+        Combate combate = Combate.rehidratar("m", 4, 5, 0, 0, List.of("b", "x", "a"), null, EstadoCombate.EN_CURSO);
+
+        assertThat(ids(combate.hechizosEnOrden(menor))).containsExactly("a", "b", "c");
+    }
+
+    @Test
+    void si_la_situacion_ahora_tiene_menos_hechizos_se_usa_el_orden_de_la_situacion() {
+        Enemigo menor = Fixtures.menor("m");
+        Combate combate = Combate.rehidratar("m", 4, 5, 0, 0, List.of("d", "b", "c", "a"), null,
+                EstadoCombate.EN_CURSO);
+
+        assertThat(ids(combate.hechizosEnOrden(menor))).containsExactly("a", "b", "c");
+    }
+
+    @Test
+    void con_un_orden_vencido_se_sigue_jugando_y_un_error_lo_rebaraja_con_los_hechizos_de_ahora() {
+        Enemigo menor = Fixtures.menor("m");
+        Combate combate = Combate.rehidratar("m", 4, 5, 0, 0, List.of("b", "x", "a"), null, EstadoCombate.EN_CURSO);
+
+        lanzar(combate, "c", menor, INVERSO);
+
+        assertThat(combate.corazones()).isEqualTo(4);
+        assertThat(combate.ordenHechizos()).containsExactly("c", "b", "a");
+        assertThat(ids(combate.hechizosEnOrden(menor))).containsExactly("c", "b", "a");
+    }
+
     @Test
     void rehidratar_conserva_situacion_y_orden() {
         Enemigo boss = Fixtures.boss("b");

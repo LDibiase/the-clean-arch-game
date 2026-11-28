@@ -51,7 +51,7 @@ public class Partida {
 
     public void iniciarCombate(Calabozo calabozo, String enemigoId, Barajador barajador) {
         verificarCalabozo(calabozo);
-        if (hayCombateAbierto()) {
+        if (hayCombateAbierto(calabozo)) {
             throw new ReglaVioladaException("Ya hay un combate sin terminar");
         }
         Enemigo enemigo = calabozo.enemigo(enemigoId);
@@ -68,13 +68,13 @@ public class Partida {
     public boolean puedeEnfrentar(Calabozo calabozo, Enemigo enemigo) {
         verificarCalabozo(calabozo);
         Validacion.requerido(enemigo, "El enemigo");
-        return !hayCombateAbierto()
+        return !hayCombateAbierto(calabozo)
                 && (esElSiguiente(calabozo, enemigo) || esRepeticionDelBossFinal(calabozo, enemigo));
     }
 
     public ResultadoRonda lanzarHechizo(int ronda, String hechizoId, Calabozo calabozo, Barajador barajador) {
         verificarCalabozo(calabozo);
-        Combate actual = combateObligatorio();
+        Combate actual = combateObligatorio(calabozo);
         Enemigo enemigo = calabozo.enemigo(actual.enemigoId());
         ResultadoRonda resultado = actual.lanzar(ronda, hechizoId, enemigo, barajador);
         if (actual.estado() == EstadoCombate.GANADO) {
@@ -89,7 +89,7 @@ public class Partida {
 
     public void elegirCamino(Camino camino, Calabozo calabozo, Barajador barajador) {
         verificarCalabozo(calabozo);
-        Combate actual = combateObligatorio();
+        Combate actual = combateObligatorio(calabozo);
         actual.elegirCamino(camino, calabozo.enemigo(actual.enemigoId()), barajador);
     }
 
@@ -98,7 +98,7 @@ public class Partida {
         verificarCalabozo(calabozo);
         return enemigosVencidos.contains(calabozo.boss().id())
                 && calabozoActual < totalCalabozos
-                && !hayCombateAbierto();
+                && !hayCombateAbierto(calabozo);
     }
 
     public void bajar(Calabozo calabozo, int totalCalabozos) {
@@ -118,17 +118,23 @@ public class Partida {
         }
     }
 
-    private Combate combateObligatorio() {
-        if (combate == null) {
-            throw new ReglaVioladaException("No hay un combate iniciado");
-        }
-        return combate;
+    /**
+     * El combate guardado, si su enemigo sigue en el calabozo. Una edición del contenido que renombra o saca a ese
+     * enemigo lo deja sin contra quién pelear: cuenta como si no hubiera combate, y el próximo {@link #iniciarCombate}
+     * lo reemplaza.
+     */
+    private Optional<Combate> combateVigente(Calabozo calabozo) {
+        return Optional.ofNullable(combate).filter(c -> calabozo.tieneEnemigo(c.enemigoId()));
     }
 
-    private boolean hayCombateAbierto() {
-        return combate != null
-                && (combate.estado() == EstadoCombate.EN_CURSO
-                        || combate.estado() == EstadoCombate.ESPERANDO_CAMINO);
+    private Combate combateObligatorio(Calabozo calabozo) {
+        return combateVigente(calabozo).orElseThrow(() -> new ReglaVioladaException("No hay un combate iniciado"));
+    }
+
+    private boolean hayCombateAbierto(Calabozo calabozo) {
+        return combateVigente(calabozo)
+                .filter(c -> c.estado() == EstadoCombate.EN_CURSO || c.estado() == EstadoCombate.ESPERANDO_CAMINO)
+                .isPresent();
     }
 
     private boolean esElSiguiente(Calabozo calabozo, Enemigo enemigo) {
@@ -156,6 +162,13 @@ public class Partida {
         return Set.copyOf(enemigosVencidos);
     }
 
+    /** El combate que se puede jugar y mostrar en el calabozo actual; ver {@link #combateVigente}. */
+    public Optional<Combate> combateEn(Calabozo calabozo) {
+        verificarCalabozo(calabozo);
+        return combateVigente(calabozo);
+    }
+
+    /** El combate tal como se guardó, para persistirlo. Para jugarlo o mostrarlo, {@link #combateEn}. */
     public Optional<Combate> combate() {
         return Optional.ofNullable(combate);
     }

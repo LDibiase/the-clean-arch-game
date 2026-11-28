@@ -83,6 +83,12 @@ Detalles de YAML que muerden:
 - Hechizo: una letra minúscula, única dentro de la situación. La letra del
   CRITICO varía de una situación a otra: el id viaja al navegador y no tiene
   que delatar la respuesta.
+- Con el juego desplegado, el texto se cambia libremente, pero no se renombran
+  ids ni se reordenan o sacan situaciones. Un combate en curso guarda el id de
+  su enemigo, el número de su situación y el orden de sus hechizos: el juego no
+  se traba (muestra la situación que quede en ese lugar, o descarta el combate
+  si su enemigo ya no existe), pero el jugador ve cambiar la situación en medio
+  del combate, o lo empieza de nuevo.
 
 ## Idioma y tono
 

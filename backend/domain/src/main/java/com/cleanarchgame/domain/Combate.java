@@ -1,5 +1,6 @@
 package com.cleanarchgame.domain;
 
+import java.util.HashSet;
 import java.util.List;
 
 /** Combate por turnos contra un enemigo. Solo guarda el id del enemigo para poder persistirse. */
@@ -32,7 +33,7 @@ public class Combate {
     public static Combate iniciar(Enemigo enemigo, Barajador barajador) {
         Validacion.requerido(enemigo, "El enemigo");
         Validacion.requerido(barajador, "El barajador");
-        List<String> orden = barajador.barajar(idsDe(enemigo.situacionesDe(null).get(0)));
+        List<String> orden = barajador.barajar(idsDe(enemigo.situacionesDe(null).get(0).hechizos()));
         return new Combate(enemigo.id(), enemigo.tipo().vida(), CORAZONES_INICIALES, 0, 0, orden, null,
                 EstadoCombate.EN_CURSO);
     }
@@ -65,8 +66,8 @@ public class Combate {
             if (corazones <= 0) {
                 estado = EstadoCombate.PERDIDO;
             } else {
-                // Se baraja el orden actual: la misma situación, con los hechizos en otro orden.
-                ordenHechizos = List.copyOf(barajador.barajar(ordenHechizos));
+                // Se baraja el orden que ve el jugador: la misma situación, con los hechizos en otro orden.
+                ordenHechizos = List.copyOf(barajador.barajar(idsDe(hechizosEnOrden(enemigo))));
             }
             return new ResultadoRonda(efectividad, hechizo.explicacion(), null, 0);
         }
@@ -80,7 +81,7 @@ public class Combate {
             esperarCamino();
         } else {
             cursor++;
-            ordenHechizos = List.copyOf(barajador.barajar(idsDe(situacionActual(enemigo))));
+            ordenHechizos = List.copyOf(barajador.barajar(idsDe(situacionActual(enemigo).hechizos())));
         }
         return new ResultadoRonda(efectividad, hechizo.explicacion(), situacion.codigoArreglado(),
                 danioAplicado);
@@ -96,8 +97,21 @@ public class Combate {
         Validacion.requerido(barajador, "El barajador");
         this.camino = camino;
         this.cursor = 0;
-        this.ordenHechizos = List.copyOf(barajador.barajar(idsDe(enemigo.situacionesDe(camino).get(0))));
+        this.ordenHechizos = List.copyOf(barajador.barajar(idsDe(enemigo.situacionesDe(camino).get(0).hechizos())));
         this.estado = EstadoCombate.EN_CURSO;
+    }
+
+    /**
+     * Los hechizos de la situación actual, en el orden en que se le muestran al jugador: el guardado, mientras sea un
+     * orden de los hechizos de esa situación. Si el contenido cambió después de guardarlo (una letra renombrada, un
+     * hechizo de más o de menos, una situación agregada, sacada o movida), deja de serlo y se usa el orden de la
+     * propia situación: el combate sigue en lugar de quedar trabado.
+     */
+    public List<Hechizo> hechizosEnOrden(Enemigo enemigo) {
+        Situacion situacion = situacionActual(enemigo);
+        List<String> ids = idsDe(situacion.hechizos());
+        boolean vigente = ordenHechizos.size() == ids.size() && new HashSet<>(ordenHechizos).equals(new HashSet<>(ids));
+        return vigente ? ordenHechizos.stream().map(situacion::hechizo).toList() : situacion.hechizos();
     }
 
     public Situacion situacionActual(Enemigo enemigo) {
@@ -133,8 +147,8 @@ public class Combate {
         ordenHechizos = List.of();
     }
 
-    private static List<String> idsDe(Situacion situacion) {
-        return situacion.hechizos().stream().map(Hechizo::id).toList();
+    private static List<String> idsDe(List<Hechizo> hechizos) {
+        return hechizos.stream().map(Hechizo::id).toList();
     }
 
     public String enemigoId() {
