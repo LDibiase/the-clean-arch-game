@@ -1,0 +1,459 @@
+package com.cleanarchgame.application;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.cleanarchgame.application.fakes.FakeCalabozoRepository;
+import com.cleanarchgame.application.fakes.FakePartidaRepository;
+import com.cleanarchgame.application.vista.VistaCombate;
+import com.cleanarchgame.application.vista.VistaEnemigo;
+import com.cleanarchgame.application.vista.VistaHechizo;
+import com.cleanarchgame.application.vista.VistaPartida;
+import com.cleanarchgame.application.vista.VistaPartidaAssembler;
+import com.cleanarchgame.application.vista.VistaRonda;
+import com.cleanarchgame.application.vista.VistaSituacion;
+import com.cleanarchgame.domain.Barajador;
+import com.cleanarchgame.domain.Calabozo;
+import com.cleanarchgame.domain.Camino;
+import com.cleanarchgame.domain.Fixtures;
+import com.cleanarchgame.domain.Partida;
+import com.cleanarchgame.domain.ReglaVioladaException;
+import java.lang.reflect.RecordComponent;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+class UseCasesTest {
+
+    private static final String REPO_URL = "https://github.com/ejemplo/the-clean-arch-game";
+    private static final Barajador IDENTIDAD = ids -> ids;
+    /** Cada vez que baraja rota la lista un lugar: el orden cambia con cada llamada. */
+    private static final Barajador ROTADOR = ids -> {
+        List<String> rotada = new ArrayList<>(ids);
+        Collections.rotate(rotada, 1);
+        return rotada;
+    };
+
+    private final UUID jugador = UUID.randomUUID();
+
+    private FakePartidaRepository partidas;
+    private FakeCalabozoRepository calabozos;
+    private VistaPartidaAssembler assembler;
+    private RegistrarJugadorUseCase registrar;
+    private VerPartidaUseCase ver;
+    private IniciarCombateUseCase iniciar;
+    private LanzarHechizoUseCase lanzar;
+    private ElegirCaminoUseCase elegirCamino;
+    private BajarDeCalabozoUseCase bajar;
+
+    @BeforeEach
+    void preparar() {
+        armar(IDENTIDAD, Fixtures.calabozo(1), Fixtures.calabozo(2));
+    }
+
+    private void armar(Barajador barajador, Calabozo... contenido) {
+        partidas = new FakePartidaRepository();
+        calabozos = new FakeCalabozoRepository(contenido);
+        assembler = new VistaPartidaAssembler(calabozos, REPO_URL);
+        registrar = new RegistrarJugadorUseCase(partidas, assembler);
+        ver = new VerPartidaUseCase(partidas, assembler);
+        iniciar = new IniciarCombateUseCase(partidas, calabozos, barajador, assembler);
+        lanzar = new LanzarHechizoUseCase(partidas, calabozos, barajador, assembler);
+        elegirCamino = new ElegirCaminoUseCase(partidas, calabozos, barajador, assembler);
+        bajar = new BajarDeCalabozoUseCase(partidas, calabozos, assembler);
+    }
+
+    /** Lanza siempre el hechizo "a" (CRITICO) hasta que el combate deje de estar EN_CURSO. */
+    private VistaPartida vencer(String enemigoId) {
+        VistaPartida vista = iniciar.ejecutar(jugador, enemigoId);
+        while (vista.combate().estado().equals("EN_CURSO")) {
+            vista = lanzar.ejecutar(jugador, "a").partida();
+        }
+        return vista;
+    }
+
+    private VistaEnemigo enemigo(VistaPartida vista, String id) {
+        return vista.calabozo().enemigos().stream().filter(e -> e.id().equals(id)).findFirst().orElseThrow();
+    }
+
+    // --- Registrar
+
+    @Test
+    void registrar_crea_partida_en_calabozo_1() {
+        VistaPartida vista = registrar.ejecutar(jugador, "Ana");
+
+        assertThat(vista.apodo()).isEqualTo("Ana");
+        assertThat(vista.calabozo().numero()).isEqualTo(1);
+        assertThat(vista.calabozo().total()).isEqualTo(2);
+        assertThat(vista.calabozo().nombre()).isEqualTo("Calabozo 1");
+        assertThat(vista.calabozo().introduccion()).isEqualTo("introduccion 1");
+        assertThat(vista.calabozo().enemigos()).extracting(VistaEnemigo::id).containsExactly("m1", "m2", "boss");
+        assertThat(vista.combate()).isNull();
+        assertThat(vista.puedeBajar()).isFalse();
+        assertThat(vista.terminada()).isFalse();
+        assertThat(vista.caminoElegido()).isNull();
+        assertThat(partidas.guardados()).isEqualTo(1);
+        assertThat(partidas.buscar(jugador)).isPresent();
+    }
+
+    @Test
+    void registrar_dos_veces_no_pisa_el_progreso() {
+        registrar.ejecutar(jugador, "Ana");
+        iniciar.ejecutar(jugador, "m1");
+        int guardadosAntes = partidas.guardados();
+
+        VistaPartida vista = registrar.ejecutar(jugador, "Otro apodo");
+
+        assertThat(vista.apodo()).isEqualTo("Ana");
+        assertThat(vista.combate()).isNotNull();
+        assertThat(vista.combate().enemigoId()).isEqualTo("m1");
+        assertThat(partidas.guardados()).isEqualTo(guardadosAntes);
+    }
+
+    @Test
+    void registrar_con_apodo_invalido_no_guarda() {
+        assertThatThrownBy(() -> registrar.ejecutar(jugador, "  "))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        assertThat(partidas.guardados()).isZero();
+    }
+
+    // --- Ver
+
+    @Test
+    void ver_partida_de_jugador_desconocido() {
+        assertThatThrownBy(() -> ver.ejecutar(UUID.randomUUID())).isInstanceOf(NoEncontradoException.class);
+    }
+
+    @Test
+    void los_demas_casos_de_uso_tambien_fallan_con_jugador_desconocido() {
+        UUID desconocido = UUID.randomUUID();
+
+        assertThatThrownBy(() -> iniciar.ejecutar(desconocido, "m1")).isInstanceOf(NoEncontradoException.class);
+        assertThatThrownBy(() -> lanzar.ejecutar(desconocido, "a")).isInstanceOf(NoEncontradoException.class);
+        assertThatThrownBy(() -> elegirCamino.ejecutar(desconocido, Camino.ESTRANGULAR))
+                .isInstanceOf(NoEncontradoException.class);
+        assertThatThrownBy(() -> bajar.ejecutar(desconocido)).isInstanceOf(NoEncontradoException.class);
+        assertThat(partidas.guardados()).isZero();
+    }
+
+    @Test
+    void ver_partida_no_guarda() {
+        registrar.ejecutar(jugador, "Ana");
+        int guardadosAntes = partidas.guardados();
+
+        ver.ejecutar(jugador);
+
+        assertThat(partidas.guardados()).isEqualTo(guardadosAntes);
+    }
+
+    @Test
+    void calabozo_inexistente_lanza_no_encontrado() {
+        assertThatThrownBy(() -> calabozos.buscar(99)).isInstanceOf(NoEncontradoException.class);
+    }
+
+    // --- Lo que la vista expone
+
+    @Test
+    void la_vista_nunca_expone_efectividad() {
+        assertThat(nombresDeComponentes(VistaHechizo.class)).containsExactly("id", "nombre");
+        assertThat(nombresDeComponentes(VistaSituacion.class)).containsExactly("contexto", "codigo", "hechizos");
+        assertThat(nombresDeComponentes(VistaCombate.class)).containsExactly("enemigoId", "vidaEnemigo",
+                "vidaMaxima", "corazones", "corazonesMaximos", "estado", "situacion");
+
+        registrar.ejecutar(jugador, "Ana");
+        String vista = iniciar.ejecutar(jugador, "m1").toString();
+
+        assertThat(vista).doesNotContain("CRITICO", "PARCIAL", "ERROR", "Explicacion", "codigo arreglado");
+    }
+
+    private static List<String> nombresDeComponentes(Class<? extends Record> tipo) {
+        return Arrays.stream(tipo.getRecordComponents()).map(RecordComponent::getName).toList();
+    }
+
+    @Test
+    void iniciar_combate_muestra_combate_con_valores_iniciales() {
+        registrar.ejecutar(jugador, "Ana");
+
+        VistaCombate combate = iniciar.ejecutar(jugador, "m1").combate();
+
+        assertThat(combate.enemigoId()).isEqualTo("m1");
+        assertThat(combate.vidaEnemigo()).isEqualTo(4);
+        assertThat(combate.vidaMaxima()).isEqualTo(4);
+        assertThat(combate.corazones()).isEqualTo(5);
+        assertThat(combate.corazonesMaximos()).isEqualTo(5);
+        assertThat(combate.estado()).isEqualTo("EN_CURSO");
+        assertThat(combate.situacion().contexto()).isEqualTo("contexto m1-s1");
+        assertThat(combate.situacion().codigo()).isEqualTo("codigo m1-s1");
+        assertThat(combate.situacion().hechizos()).extracting(VistaHechizo::id).containsExactlyInAnyOrder("a", "b", "c");
+        assertThat(combate.situacion().hechizos()).extracting(VistaHechizo::nombre)
+                .containsExactlyInAnyOrder("Hechizo critico", "Hechizo parcial", "Hechizo erroneo");
+        assertThat(partidas.guardados()).isEqualTo(2);
+    }
+
+    @Test
+    void vida_maxima_depende_del_tipo_de_enemigo() {
+        registrar.ejecutar(jugador, "Ana");
+        vencer("m1");
+        vencer("m2");
+
+        VistaPartida vista = iniciar.ejecutar(jugador, "boss");
+
+        assertThat(enemigo(vista, "m1").tipo()).isEqualTo("MENOR");
+        assertThat(enemigo(vista, "boss").tipo()).isEqualTo("BOSS");
+        assertThat(vista.combate().vidaMaxima()).isEqualTo(10);
+        assertThat(vista.combate().vidaEnemigo()).isEqualTo(10);
+    }
+
+    @Test
+    void ver_partida_dos_veces_devuelve_misma_situacion_y_mismo_orden() {
+        armar(ROTADOR, Fixtures.calabozo(1), Fixtures.calabozo(2));
+        registrar.ejecutar(jugador, "Ana");
+        iniciar.ejecutar(jugador, "m1");
+        List<String> ordenDelCombate = partidas.buscar(jugador).orElseThrow().combate().orElseThrow().ordenHechizos();
+
+        VistaPartida primera = ver.ejecutar(jugador);
+        VistaPartida segunda = ver.ejecutar(jugador);
+
+        assertThat(segunda).isEqualTo(primera);
+        assertThat(primera.combate().situacion().hechizos()).extracting(VistaHechizo::id)
+                .containsExactlyElementsOf(ordenDelCombate);
+        assertThat(ordenDelCombate).isNotEqualTo(List.of("a", "b", "c"));
+    }
+
+    // --- Lanzar hechizo
+
+    @Test
+    void lanzar_hechizo_guarda_y_devuelve_resultado_con_partida_actualizada() {
+        registrar.ejecutar(jugador, "Ana");
+        iniciar.ejecutar(jugador, "m1");
+        int guardadosAntes = partidas.guardados();
+
+        VistaRonda ronda = lanzar.ejecutar(jugador, "a");
+
+        assertThat(ronda.efectividad()).isEqualTo("CRITICO");
+        assertThat(ronda.explicacion()).isEqualTo("Explicacion critica");
+        assertThat(ronda.codigoArreglado()).isEqualTo("codigo arreglado m1-s1");
+        assertThat(ronda.danio()).isEqualTo(2);
+        assertThat(ronda.partida().combate().vidaEnemigo()).isEqualTo(2);
+        assertThat(ronda.partida().combate().situacion().contexto()).isEqualTo("contexto m1-s2");
+        assertThat(partidas.guardados()).isEqualTo(guardadosAntes + 1);
+        assertThat(ver.ejecutar(jugador)).isEqualTo(ronda.partida());
+    }
+
+    @Test
+    void lanzar_hechizo_erroneo_resta_un_corazon_y_no_da_codigo_arreglado() {
+        registrar.ejecutar(jugador, "Ana");
+        iniciar.ejecutar(jugador, "m1");
+
+        VistaRonda ronda = lanzar.ejecutar(jugador, "c");
+
+        assertThat(ronda.efectividad()).isEqualTo("ERROR");
+        assertThat(ronda.explicacion()).isEqualTo("Explicacion erronea");
+        assertThat(ronda.codigoArreglado()).isNull();
+        assertThat(ronda.danio()).isZero();
+        assertThat(ronda.partida().combate().corazones()).isEqualTo(4);
+        assertThat(ronda.partida().combate().vidaEnemigo()).isEqualTo(4);
+    }
+
+    @Test
+    void combate_perdido_o_ganado_no_expone_situacion() {
+        registrar.ejecutar(jugador, "Ana");
+        iniciar.ejecutar(jugador, "m1");
+        VistaPartida perdido = null;
+        for (int i = 0; i < 5; i++) {
+            perdido = lanzar.ejecutar(jugador, "c").partida();
+        }
+        assertThat(perdido.combate().estado()).isEqualTo("PERDIDO");
+        assertThat(perdido.combate().situacion()).isNull();
+
+        VistaPartida ganado = vencer("m1");
+
+        assertThat(ganado.combate().estado()).isEqualTo("GANADO");
+        assertThat(ganado.combate().situacion()).isNull();
+    }
+
+    // --- Reglas violadas
+
+    @Test
+    void regla_violada_no_guarda() {
+        partidas.precargar(Partida.nueva(jugador, "Ana"));
+
+        assertThatThrownBy(() -> bajar.ejecutar(jugador)).isInstanceOf(ReglaVioladaException.class);
+        assertThatThrownBy(() -> iniciar.ejecutar(jugador, "m2")).isInstanceOf(ReglaVioladaException.class);
+        assertThatThrownBy(() -> lanzar.ejecutar(jugador, "a")).isInstanceOf(ReglaVioladaException.class);
+        assertThatThrownBy(() -> elegirCamino.ejecutar(jugador, Camino.ESTRANGULAR))
+                .isInstanceOf(ReglaVioladaException.class);
+
+        assertThat(partidas.guardados()).isZero();
+        assertThat(ver.ejecutar(jugador).combate()).isNull();
+    }
+
+    @Test
+    void hechizo_inexistente_no_guarda() {
+        registrar.ejecutar(jugador, "Ana");
+        iniciar.ejecutar(jugador, "m1");
+        int guardadosAntes = partidas.guardados();
+
+        assertThatThrownBy(() -> lanzar.ejecutar(jugador, "no-existe")).isInstanceOf(ReglaVioladaException.class);
+
+        assertThat(partidas.guardados()).isEqualTo(guardadosAntes);
+    }
+
+    // --- Disponible
+
+    @Test
+    void disponible_es_solo_el_siguiente_en_orden() {
+        VistaPartida inicio = registrar.ejecutar(jugador, "Ana");
+
+        assertThat(enemigo(inicio, "m1").disponible()).isTrue();
+        assertThat(enemigo(inicio, "m2").disponible()).isFalse();
+        assertThat(enemigo(inicio, "boss").disponible()).isFalse();
+
+        vencer("m1");
+        VistaPartida despues = ver.ejecutar(jugador);
+
+        assertThat(enemigo(despues, "m1").vencido()).isTrue();
+        assertThat(enemigo(despues, "m1").disponible()).isFalse();
+        assertThat(enemigo(despues, "m2").vencido()).isFalse();
+        assertThat(enemigo(despues, "m2").disponible()).isTrue();
+        assertThat(enemigo(despues, "boss").disponible()).isFalse();
+    }
+
+    @Test
+    void disponible_se_bloquea_con_un_combate_abierto() {
+        registrar.ejecutar(jugador, "Ana");
+
+        VistaPartida vista = iniciar.ejecutar(jugador, "m1");
+
+        assertThat(vista.calabozo().enemigos()).noneMatch(VistaEnemigo::disponible);
+    }
+
+    @Test
+    void disponible_es_el_boss_final_de_una_partida_terminada() {
+        armar(IDENTIDAD, Fixtures.calabozoFinal(1));
+        registrar.ejecutar(jugador, "Ana");
+        vencer("m1");
+        vencer("m2");
+        VistaPartida terminada = terminarBossFinal(Camino.ESTRANGULAR);
+
+        assertThat(terminada.terminada()).isTrue();
+        assertThat(enemigo(terminada, "m1").disponible()).isFalse();
+        assertThat(enemigo(terminada, "m2").disponible()).isFalse();
+        assertThat(enemigo(terminada, "boss-final").vencido()).isTrue();
+        assertThat(enemigo(terminada, "boss-final").disponible()).isTrue();
+    }
+
+    @Test
+    void boss_final_esperando_camino_no_termina_la_partida_ni_esta_disponible() {
+        armar(IDENTIDAD, Fixtures.calabozoFinal(1));
+        registrar.ejecutar(jugador, "Ana");
+        vencer("m1");
+        vencer("m2");
+
+        VistaPartida vista = ver.ejecutar(jugador);
+
+        assertThat(enemigo(vista, "boss-final").disponible()).isTrue(); // es el siguiente en orden
+        vencer("boss-final"); // llega hasta ESPERANDO_CAMINO
+        assertThat(ver.ejecutar(jugador).terminada()).isFalse();
+        assertThat(ver.ejecutar(jugador).calabozo().enemigos()).noneMatch(VistaEnemigo::disponible);
+    }
+
+    // --- Camino y boss final
+
+    private VistaPartida terminarBossFinal(Camino camino) {
+        VistaPartida vista = vencer("boss-final");
+        assertThat(vista.combate().estado()).isEqualTo("ESPERANDO_CAMINO");
+        return terminarDesdeEsperandoCamino(camino);
+    }
+
+    private VistaPartida terminarDesdeEsperandoCamino(Camino camino) {
+        VistaPartida vista = elegirCamino.ejecutar(jugador, camino);
+        while (vista.combate().estado().equals("EN_CURSO")) {
+            vista = lanzar.ejecutar(jugador, "a").partida();
+        }
+        return vista;
+    }
+
+    @Test
+    void elegir_camino_reanuda_el_combate_y_guarda() {
+        armar(IDENTIDAD, Fixtures.calabozoFinal(1));
+        registrar.ejecutar(jugador, "Ana");
+        vencer("m1");
+        vencer("m2");
+
+        VistaPartida esperando = vencer("boss-final");
+
+        assertThat(esperando.combate().estado()).isEqualTo("ESPERANDO_CAMINO");
+        assertThat(esperando.combate().situacion()).isNull();
+        assertThat(esperando.combate().vidaMaxima()).isEqualTo(14);
+        assertThat(esperando.combate().vidaEnemigo()).isEqualTo(6);
+        int guardadosAntes = partidas.guardados();
+
+        VistaPartida vista = elegirCamino.ejecutar(jugador, Camino.REFACTOR_INTERNO);
+
+        assertThat(vista.combate().estado()).isEqualTo("EN_CURSO");
+        assertThat(vista.combate().situacion().contexto()).isEqualTo("contexto boss-final-REFACTOR_INTERNO-1");
+        assertThat(partidas.guardados()).isEqualTo(guardadosAntes + 1);
+    }
+
+    @Test
+    void camino_elegido_aparece_al_terminar() {
+        armar(IDENTIDAD, Fixtures.calabozoFinal(1));
+        registrar.ejecutar(jugador, "Ana");
+        vencer("m1");
+        vencer("m2");
+
+        VistaPartida terminada = terminarBossFinal(Camino.REFACTOR_INTERNO);
+
+        assertThat(terminada.caminoElegido()).isEqualTo("REFACTOR_INTERNO");
+        assertThat(terminada.combate().estado()).isEqualTo("GANADO");
+    }
+
+    // --- Flujo y repo
+
+    @Test
+    void flujo_completo() {
+        registrar.ejecutar(jugador, "Ana");
+        assertThat(ver.ejecutar(jugador).puedeBajar()).isFalse();
+
+        vencer("m1");
+        vencer("m2");
+        VistaPartida conBossVencido = vencer("boss");
+
+        assertThat(conBossVencido.calabozo().enemigos()).allMatch(VistaEnemigo::vencido);
+        assertThat(conBossVencido.puedeBajar()).isTrue();
+
+        VistaPartida abajo = bajar.ejecutar(jugador);
+
+        assertThat(abajo.calabozo().numero()).isEqualTo(2);
+        assertThat(abajo.calabozo().nombre()).isEqualTo("Calabozo 2");
+        assertThat(abajo.combate()).isNull();
+        assertThat(abajo.puedeBajar()).isFalse();
+        assertThat(abajo.calabozo().enemigos()).noneMatch(VistaEnemigo::vencido);
+        assertThat(enemigo(abajo, "m1").disponible()).isTrue();
+    }
+
+    @Test
+    void repo_url_solo_al_terminar() {
+        armar(IDENTIDAD, Fixtures.calabozoFinal(1));
+        VistaPartida inicio = registrar.ejecutar(jugador, "Ana");
+        assertThat(inicio.repoUrl()).isNull();
+
+        vencer("m1");
+        vencer("m2");
+        VistaPartida esperandoCamino = vencer("boss-final");
+        assertThat(esperandoCamino.terminada()).isFalse();
+        assertThat(esperandoCamino.repoUrl()).isNull();
+
+        VistaPartida terminada = terminarDesdeEsperandoCamino(Camino.ESTRANGULAR);
+
+        assertThat(terminada.terminada()).isTrue();
+        assertThat(terminada.repoUrl()).isEqualTo(REPO_URL);
+        assertThat(ver.ejecutar(jugador).repoUrl()).isEqualTo(REPO_URL);
+    }
+}
