@@ -256,8 +256,8 @@ curl -si -X OPTIONS https://API/api/partida -H 'Origin: https://FRONT' -H 'Acces
 La primera tiene que devolver 400 con `jugador_invalido`, la segunda el calabozo 1 y la tercera el origen del frontend.
 Después, jugá una partida desde el celular.
 
-**Limpieza, opcional.** Cada navegador que entra suma una fila a la tabla `partida`, y nada la borra. Si alguna vez
-pesa, esta consulta saca las partidas que nadie toca hace 90 días y que siguen en el calabozo 1 sin un combate:
+**Limpieza, opcional.** Cada jugador que se registra suma una fila a la tabla `partida`, y nada la borra. Si alguna
+vez pesa, esta consulta saca las partidas que nadie toca hace 90 días y que siguen en el calabozo 1 sin un combate:
 
 ```sql
 delete from partida
