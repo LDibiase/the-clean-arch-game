@@ -836,7 +836,7 @@ enemigos:
       - id: c2-espectro-anemico-6
         contexto: >
           Boletin ya recibe una Nota, de 1 a 10. Examen sigue calificando con un
-          BigDecimal y su propio if, que solo rechaza el 0 o menos: un 0,50 que
+          BigDecimal y su propio if, que por abajo solo frena el 0 o menos: un 0,50 que
           aceptó el examen explotó semanas después, al pasarlo al boletín.
         codigo: |
           // En Examen, todavía con BigDecimal
