@@ -62,6 +62,19 @@ class CombateTest {
     }
 
     @Test
+    void al_avanzar_el_orden_corresponde_a_la_nueva_situacion() {
+        Enemigo menor = Fixtures.menorConHechizosPropios("m");
+        Combate combate = Combate.iniciar(menor, INVERSO);
+        assertThat(combate.ordenHechizos()).containsExactly("m-s1-c", "m-s1-b", "m-s1-a");
+
+        combate.lanzar("m-s1-b", menor, INVERSO);
+        assertThat(combate.ordenHechizos()).containsExactly("m-s2-c", "m-s2-b", "m-s2-a");
+
+        combate.lanzar("m-s2-a", menor, INVERSO);
+        assertThat(combate.ordenHechizos()).containsExactly("m-s3-c", "m-s3-b", "m-s3-a");
+    }
+
+    @Test
     void error_quita_un_corazon_no_avanza_y_rebaraja() {
         Enemigo menor = Fixtures.menor("m");
         Combate combate = Combate.iniciar(menor, INVERSO);

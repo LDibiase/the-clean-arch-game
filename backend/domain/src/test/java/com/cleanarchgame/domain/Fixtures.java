@@ -61,6 +61,21 @@ public final class Fixtures {
                 List.of(menor("m1"), menor("m2"), bossFinal("boss-final")));
     }
 
+    /** Menor cuyas 3 situaciones tienen hechizos con ids propios: "<id>-s<n>-a" (CRITICO), "-b" (PARCIAL), "-c" (ERROR). */
+    public static Enemigo menorConHechizosPropios(String id) {
+        List<Situacion> situaciones = new ArrayList<>();
+        for (int i = 1; i <= 3; i++) {
+            String situacionId = id + "-s" + i;
+            List<Hechizo> hechizos = List.of(
+                    new Hechizo(situacionId + "-a", "Hechizo critico", Efectividad.CRITICO, "Explicacion critica"),
+                    new Hechizo(situacionId + "-b", "Hechizo parcial", Efectividad.PARCIAL, "Explicacion parcial"),
+                    new Hechizo(situacionId + "-c", "Hechizo erroneo", Efectividad.ERROR, "Explicacion erronea"));
+            situaciones.add(new Situacion(situacionId, "contexto " + situacionId, "codigo " + situacionId,
+                    "codigo arreglado " + situacionId, null, hechizos));
+        }
+        return new Enemigo(id, "Enemigo " + id, TipoEnemigo.MENOR, "concepto " + id, situaciones);
+    }
+
     private static Enemigo enemigo(String id, TipoEnemigo tipo, int cantidadSituaciones) {
         List<Situacion> situaciones = new ArrayList<>();
         for (int i = 1; i <= cantidadSituaciones; i++) {
