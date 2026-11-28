@@ -14,6 +14,7 @@ describe('PantallaElegirCamino', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals()
+    vi.restoreAllMocks()
   })
 
   async function conElegirCamino() {
@@ -29,6 +30,27 @@ describe('PantallaElegirCamino', () => {
     await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveFocus())
     expect(screen.getByText('vida 6 de 14')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Enfrentar' })).not.toBeInTheDocument()
+  })
+
+  it('lleva_el_numero_de_su_calabozo_y_al_jefe_en_su_retrato_de_combate', async () => {
+    await conElegirCamino()
+
+    expect(screen.getByRole('main')).toHaveAttribute('data-calabozo', '6')
+    const retrato = screen.getByRole('img', { name: 'El Monolito' }).parentElement
+    expect(retrato).toHaveClass('retrato', 'retrato--combate', 'retrato--jefe')
+  })
+
+  it('el_foco_va_al_titulo_sin_bajar_la_pagina_y_se_ve_el_principio', async () => {
+    const enfocar = vi.spyOn(HTMLElement.prototype, 'focus')
+    const desplazar = vi.spyOn(Element.prototype, 'scrollIntoView')
+
+    await conElegirCamino()
+
+    // El foco llega con el efecto que corre después de dibujar el título.
+    const titulo = screen.getByRole('heading', { level: 1 })
+    await waitFor(() => expect(titulo).toHaveFocus())
+    expect(enfocar.mock.calls[enfocar.mock.contexts.indexOf(titulo)]).toEqual([{ preventScroll: true }])
+    expect(desplazar.mock.contexts).toContain(screen.getByRole('main'))
   })
 
   it('las_dos_tarjetas_tienen_la_misma_estructura_y_ninguna_es_recomendada', async () => {

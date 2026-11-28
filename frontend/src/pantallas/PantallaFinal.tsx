@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import type { VistaPartida } from '../api/tipos'
+import { AvisoDeError } from '../componentes/AvisoDeError'
 import { enfocarDesdeArriba } from '../componentes/desdeArriba'
 import { finales, mapaDelTesoro } from '../contenido/finales'
 import { Sprite } from '../sprites/Sprite'
@@ -81,11 +82,7 @@ export function PantallaFinal({ partida, enviando, error, onRevancha, onVerSala 
       <h1 ref={titulo} tabIndex={-1} className="titulo-pantalla">
         ¡Lo lograste, {partida.apodo}!
       </h1>
-      {error && (
-        <p role="alert" className="mensaje-error">
-          {error}
-        </p>
-      )}
+      {error && <AvisoDeError mensaje={error} />}
 
       {final && (
         <section className="final__camino" aria-labelledby="final-titulo">

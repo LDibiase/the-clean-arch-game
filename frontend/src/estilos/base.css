@@ -38,7 +38,7 @@
 
 /*
  * Cada calabozo tiñe su pantalla: fondo, juntas de los ladrillos, superficie de las tarjetas y un
- * acento para su encabezado y la tarjeta del jefe. Cuanto más hondo, más oscuro y más frío. La
+ * acento para su encabezado y la tarjeta del jefe (el mismo de ACENTOS en sprites/definiciones.ts). Cuanto más hondo, más oscuro y más frío. La
  * pantalla dice en qué calabozo está con `data-calabozo`. Todo el texto pasa el 4.5:1 de WCAG AA
  * sobre el fondo y sobre la superficie de cada calabozo; el par más justo es --color-error sobre
  * el fondo del calabozo 1 (5.7:1).

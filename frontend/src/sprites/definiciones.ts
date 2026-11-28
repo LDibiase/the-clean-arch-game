@@ -4,8 +4,7 @@
  *
  * Estilo común a todos: contorno de 1 píxel en `k`, luz desde arriba a la izquierda (el claro
  * arriba a la izquierda, la sombra abajo a la derecha) y hasta 8 colores por sprite. Los enemigos
- * menores miden 24×24 y los jefes 32×32. Cada calabozo tiene su color de acento, el mismo que usa
- * su fondo en `base.css`.
+ * menores miden 24×24 y los jefes 32×32. Cada calabozo tiene su color de acento (ver ACENTOS).
  */
 export type DefinicionSprite = { paleta: Record<string, string>; filas: string[] }
 
@@ -16,13 +15,18 @@ const PIEL = '#f2c9a0'
 const PIEL_SOMBRA = '#c98f6a'
 const ORO = '#ffd23f'
 
-// Acento de cada calabozo (ojos, runas, brillos).
-const ACENTO_1 = '#ffb54d'
-const ACENTO_2 = '#8ff0c8'
-const ACENTO_3 = '#c4e86b'
-const ACENTO_4 = '#6fc8ff'
-const ACENTO_5 = '#ff7a59'
-const ACENTO_6 = '#b49bff'
+/**
+ * Acento de cada calabozo, por número (ojos, runas, brillos). Es el mismo color que
+ * `--color-acento-calabozo` en base.css: un test compara los dos.
+ */
+export const ACENTOS: Record<number, string> = {
+  1: '#ffb54d',
+  2: '#8ff0c8',
+  3: '#c4e86b',
+  4: '#6fc8ff',
+  5: '#ff7a59',
+  6: '#b49bff',
+}
 
 // Aprendiz de Arquitecto/a: sombrero, túnica y bastón con una gema. 24x24.
 const heroe: DefinicionSprite = {
@@ -81,7 +85,7 @@ const desconocido: DefinicionSprite = {
 // Calabozo 1: La Cripta del Controller (acento ámbar).
 // Slime de SQL: un slime con el SQL que se tragó a la vista. 24x24.
 const slimeDeSql: DefinicionSprite = {
-  paleta: { k: CONTORNO, g: '#6fd66b', G: '#3a9a4a', l: '#c4f7b0', w: BLANCO, t: ACENTO_1 },
+  paleta: { k: CONTORNO, g: '#6fd66b', G: '#3a9a4a', l: '#c4f7b0', w: BLANCO, t: ACENTOS[1] },
   filas: [
     '........................',
     '........................',
@@ -144,7 +148,7 @@ const duendeDeValidaciones: DefinicionSprite = {
 // El Controller Obeso: traje, corbata y la panza a punto de reventar; bajo el brazo una
 // base de datos y en el bolsillo un mail. 32x32.
 const controllerObeso: DefinicionSprite = {
-  paleta: { k: CONTORNO, s: PIEL, S: PIEL_SOMBRA, j: '#5d6b9a', J: '#3a4470', w: '#e8e4f4', t: '#e04a4a', a: ACENTO_1 },
+  paleta: { k: CONTORNO, s: PIEL, S: PIEL_SOMBRA, j: '#5d6b9a', J: '#3a4470', w: '#e8e4f4', t: '#e04a4a', a: ACENTOS[1] },
   filas: [
     '.............kkkkkk.............',
     '............kJJJJJJk............',
@@ -184,7 +188,7 @@ const controllerObeso: DefinicionSprite = {
 // Calabozo 2: El Osario de los Setters (acento menta).
 // Gemelos Getter y Setter: dos esqueletitos idénticos de la mano, con su inicial en el buzo. 24x24.
 const gemelosGetterSetter: DefinicionSprite = {
-  paleta: { k: CONTORNO, b: '#e8dcc0', B: '#a8987a', v: '#6b5b9a', V: '#463a6e', a: ACENTO_2 },
+  paleta: { k: CONTORNO, b: '#e8dcc0', B: '#a8987a', v: '#6b5b9a', V: '#463a6e', a: ACENTOS[2] },
   filas: [
     '........................',
     '........................',
@@ -215,7 +219,7 @@ const gemelosGetterSetter: DefinicionSprite = {
 
 // Zombi Primitivo: arrastra los pies con los brazos al frente y un 75 en la camiseta. 24x24.
 const zombiPrimitivo: DefinicionSprite = {
-  paleta: { k: CONTORNO, z: '#9cc48a', Z: '#5f8a5a', c: '#c9b98a', C: '#8a7a5a', p: '#4a4a78', a: ACENTO_2 },
+  paleta: { k: CONTORNO, z: '#9cc48a', Z: '#5f8a5a', c: '#c9b98a', C: '#8a7a5a', p: '#4a4a78', a: ACENTOS[2] },
   filas: [
     '........................',
     '......kkkkkk............',
@@ -246,7 +250,7 @@ const zombiPrimitivo: DefinicionSprite = {
 
 // El Espectro Anémico: un fantasma traslúcido y pálido, de ojos cansados y hueco en el pecho. 32x32.
 const espectroAnemico: DefinicionSprite = {
-  paleta: { k: CONTORNO, g: '#e6fff4c0', G: '#9fdcc8b0', l: '#ffffffe0', h: '#e6fff42a', a: ACENTO_2 },
+  paleta: { k: CONTORNO, g: '#e6fff4c0', G: '#9fdcc8b0', l: '#ffffffe0', h: '#e6fff42a', a: ACENTOS[2] },
   filas: [
     '................................',
     '.............kkkkkk.............',
@@ -286,7 +290,7 @@ const espectroAnemico: DefinicionSprite = {
 // Calabozo 3: El Nido de las Mil Cabezas (acento lima).
 // Hidra Utils: tres cabezas que salen de una caja de herramientas abierta. 24x24.
 const hidraUtils: DefinicionSprite = {
-  paleta: { k: CONTORNO, h: '#4fb3a0', H: '#2c7a6c', a: ACENTO_3, r: '#d9583b', R: '#8f3426', m: '#b8b4cc', w: BLANCO },
+  paleta: { k: CONTORNO, h: '#4fb3a0', H: '#2c7a6c', a: ACENTOS[3], r: '#d9583b', R: '#8f3426', m: '#b8b4cc', w: BLANCO },
   filas: [
     '..........kkkk..........',
     '.........khhhhk.........',
@@ -317,7 +321,7 @@ const hidraUtils: DefinicionSprite = {
 
 // Mímico de los Flags: un cofre con dientes y dos banderitas, una de cada valor. 24x24.
 const mimicoDeLosFlags: DefinicionSprite = {
-  paleta: { k: CONTORNO, b: '#a0683a', B: '#6a4024', g: ORO, w: BLANCO, r: '#e05a5a', a: ACENTO_3 },
+  paleta: { k: CONTORNO, b: '#a0683a', B: '#6a4024', g: ORO, w: BLANCO, r: '#e05a5a', a: ACENTOS[3] },
   filas: [
     '......kkkkk......kkkkk..',
     '.....kgaaaak....kgrrrrk.',
@@ -348,7 +352,7 @@ const mimicoDeLosFlags: DefinicionSprite = {
 
 // El Service de Mil Cabezas: una hidra grande con siete cabezas, cada una en lo suyo. 32x32.
 const serviceDeMilCabezas: DefinicionSprite = {
-  paleta: { k: CONTORNO, h: '#9a5fc0', H: '#5e3580', y: '#d7b8ea', a: ACENTO_3, w: BLANCO },
+  paleta: { k: CONTORNO, h: '#9a5fc0', H: '#5e3580', y: '#d7b8ea', a: ACENTOS[3], w: BLANCO },
   filas: [
     '..........kkkk....kkkk..........',
     '.........khhhhk..khhhhk.........',
@@ -388,7 +392,7 @@ const serviceDeMilCabezas: DefinicionSprite = {
 // Calabozo 4: La Guarida del Esquema (acento celeste hielo).
 // Murciélago JPA: alas abiertas, orejas grandes y colmillos. 24x24.
 const murcielagoJpa: DefinicionSprite = {
-  paleta: { k: CONTORNO, b: '#5a4a8a', B: '#3a2f5e', m: '#8a7ac0', M: '#5a4f94', a: ACENTO_4, w: BLANCO },
+  paleta: { k: CONTORNO, b: '#5a4a8a', B: '#3a2f5e', m: '#8a7ac0', M: '#5a4f94', a: ACENTOS[4], w: BLANCO },
   filas: [
     '........................',
     '........................',
@@ -419,7 +423,7 @@ const murcielagoJpa: DefinicionSprite = {
 
 // Araña del new: ocho patas y un `new` escrito en el abdomen. 24x24.
 const aranaDelNew: DefinicionSprite = {
-  paleta: { k: CONTORNO, p: '#b0553a', P: '#6e3424', a: ACENTO_4, w: BLANCO },
+  paleta: { k: CONTORNO, p: '#b0553a', P: '#6e3424', a: ACENTOS[4], w: BLANCO },
   filas: [
     '........................',
     '........................',
@@ -450,7 +454,7 @@ const aranaDelNew: DefinicionSprite = {
 
 // El Dragón de la Base de Datos: con las alas abiertas sobre su pila de cilindros, la cola enroscada adelante. 32x32.
 const dragonDeLaBaseDeDatos: DefinicionSprite = {
-  paleta: { k: CONTORNO, d: '#c8463c', D: '#7e2a2e', y: '#f0b060', c: '#8fa8c8', C: '#56708f', t: '#d6e6f5', a: ACENTO_4 },
+  paleta: { k: CONTORNO, d: '#c8463c', D: '#7e2a2e', y: '#f0b060', c: '#8fa8c8', C: '#56708f', t: '#d6e6f5', a: ACENTOS[4] },
   filas: [
     '...........k........k...........',
     '..........kykk.kk.kkyk..........',
@@ -490,7 +494,7 @@ const dragonDeLaBaseDeDatos: DefinicionSprite = {
 // Calabozo 5: La Fragua del Framework (acento brasa).
 // Fantasma del Request: un fantasmita que viaja con un sobre sellado en las manos. 24x24.
 const fantasmaDelRequest: DefinicionSprite = {
-  paleta: { k: CONTORNO, g: '#ece6ff', G: '#a99fd0', e: '#fff1cf', E: '#d9c08f', a: ACENTO_5 },
+  paleta: { k: CONTORNO, g: '#ece6ff', G: '#a99fd0', e: '#fff1cf', E: '#d9c08f', a: ACENTOS[5] },
   filas: [
     '........................',
     '........................',
@@ -521,7 +525,7 @@ const fantasmaDelRequest: DefinicionSprite = {
 
 // Gárgola de Anotaciones: de piedra, sobre su pedestal, con una @ que brilla en el pecho. 24x24.
 const gargolaDeAnotaciones: DefinicionSprite = {
-  paleta: { k: CONTORNO, s: '#9a96aa', S: '#625e78', l: '#c8c4d8', a: ACENTO_5, w: BLANCO },
+  paleta: { k: CONTORNO, s: '#9a96aa', S: '#625e78', l: '#c8c4d8', a: ACENTOS[5], w: BLANCO },
   filas: [
     '....kSk..........kSk....',
     '....kSSk........klSk....',
@@ -552,7 +556,7 @@ const gargolaDeAnotaciones: DefinicionSprite = {
 
 // El Golem del Framework: un gigante de hierro armado con engranajes, con la brasa en el pecho. 32x32.
 const golemDelFramework: DefinicionSprite = {
-  paleta: { k: CONTORNO, i: '#7d7f96', I: '#4c4d66', l: '#b0b2c8', g: '#d9a440', G: '#9a6a28', a: ACENTO_5 },
+  paleta: { k: CONTORNO, i: '#7d7f96', I: '#4c4d66', l: '#b0b2c8', g: '#d9a440', G: '#9a6a28', a: ACENTOS[5] },
   filas: [
     '................................',
     '............kkkkkkkk............',
@@ -592,7 +596,7 @@ const golemDelFramework: DefinicionSprite = {
 // Calabozo 6: La Cámara del Gran Registro (acento violeta).
 // Heraldo del Big Bang: anuncia el gran día con su trompeta, y a sus pies una bomba encendida. 24x24.
 const heraldoDelBigBang: DefinicionSprite = {
-  paleta: { k: CONTORNO, s: PIEL, v: '#5d3fa0', V: '#3d2870', g: ORO, G: '#b08a2a', b: '#4a4468', a: ACENTO_6 },
+  paleta: { k: CONTORNO, s: PIEL, v: '#5d3fa0', V: '#3d2870', g: ORO, G: '#b08a2a', b: '#4a4468', a: ACENTOS[6] },
   filas: [
     '....kaak................',
     '...kkakk............kk..',
@@ -623,7 +627,7 @@ const heraldoDelBigBang: DefinicionSprite = {
 
 // Parásito Compartido: una sanguijuela prendida a una tabla ajena, chupándole los datos. 24x24.
 const parasitoCompartido: DefinicionSprite = {
-  paleta: { k: CONTORNO, p: '#8a4a9a', P: '#5a2e6a', l: '#c48ad4', w: BLANCO, m: '#b8b4cc', M: '#6e6a88', a: ACENTO_6 },
+  paleta: { k: CONTORNO, p: '#8a4a9a', P: '#5a2e6a', l: '#c48ad4', w: BLANCO, m: '#b8b4cc', M: '#6e6a88', a: ACENTOS[6] },
   filas: [
     '........................',
     '........................',
@@ -654,7 +658,7 @@ const parasitoCompartido: DefinicionSprite = {
 
 // El Monolito: una piedra enorme con ojos, una grieta por boca y las runas del Gran Registro. 32x32.
 const monolito: DefinicionSprite = {
-  paleta: { k: CONTORNO, s: '#6e6a86', S: '#46425c', l: '#9e9ab8', a: ACENTO_6, A: '#7a5ad8' },
+  paleta: { k: CONTORNO, s: '#6e6a86', S: '#46425c', l: '#9e9ab8', a: ACENTOS[6], A: '#7a5ad8' },
   filas: [
     '...........kkkkkkkkkkk..........',
     '..........klllllllllllk.........',

@@ -152,11 +152,14 @@
   border-width: 3px;
 }
 
+/* Vencido: el sprite en gris y apagado, y el borde punteado. El texto conserva sus colores (y su
+   contraste): nada que se lea se atenúa con opacity. */
 .enemigo--vencido {
-  opacity: 0.55;
+  border-style: dashed;
 }
 
 .enemigo--vencido .sprite {
+  opacity: 0.6;
   filter: grayscale(1);
 }
 
@@ -354,8 +357,8 @@
   box-shadow: none;
 }
 
+/* Deshabilitado (hay un pedido en vuelo): sin sombra y con el texto suave de .boton:disabled. */
 .boton--hechizo:disabled {
-  opacity: 0.6;
   box-shadow: none;
 }
 

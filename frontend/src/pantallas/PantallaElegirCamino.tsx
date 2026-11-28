@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import type { Camino, VistaCombate, VistaPartida } from '../api/tipos'
+import { AvisoDeError } from '../componentes/AvisoDeError'
 import { BarraDeVida } from '../componentes/BarraDeVida'
 import { Corazones } from '../componentes/Corazones'
 import { enfocarDesdeArriba } from '../componentes/desdeArriba'
@@ -50,11 +51,7 @@ export function PantallaElegirCamino({ partida, combate, enviando, error, onEleg
         Lo que tienen en común los dos caminos ya está hecho. Ahora {nombre} se migra por uno de ellos: los
         dos funcionan y los dos cuestan algo. Elegí el que quieras.
       </p>
-      {error && (
-        <p role="alert" className="mensaje-error">
-          {error}
-        </p>
-      )}
+      {error && <AvisoDeError mensaje={error} />}
       <ul className="caminos">
         {CAMINOS.map((camino) => {
           const tarjeta = tarjetasDeCamino[camino]

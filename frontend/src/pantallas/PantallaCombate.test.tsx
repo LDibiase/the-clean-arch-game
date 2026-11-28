@@ -586,10 +586,69 @@ describe('PantallaCombate: animaciones, calabozo y foco', () => {
 
     await lanzar(usuario, fabricaRonda())
 
+    // El foco llega con el efecto que corre después de dibujar el resultado.
     const titulo = await screen.findByRole('heading', { name: '¡Golpe crítico!' })
-    expect(titulo).toHaveFocus()
+    await waitFor(() => expect(titulo).toHaveFocus())
     expect(enfocar.mock.calls[enfocar.mock.contexts.indexOf(titulo)]).toEqual([{ preventScroll: true }])
     expect(desplazar.mock.contexts.at(-1)).toBe(screen.getByRole('main'))
+  })
+
+  it('tras_un_lanzamiento_que_falla_la_pagina_no_vuelve_al_principio_y_el_foco_vuelve_al_hechizo_lanzado', async () => {
+    const usuario = await conCombateEnCurso()
+    let responder!: (respuesta: Response) => void
+    fetchMock.mockReturnValueOnce(new Promise<Response>((r) => (responder = r)))
+    fetchMock.mockResolvedValueOnce(respuestaJson(200, partidaEnCombate()))
+    const segundo = screen.getByRole('button', { name: NOMBRES[1] })
+    await usuario.click(segundo)
+    // El navegador saca el foco de un botón que se deshabilita; jsdom no lo hace (ni deja hacer
+    // blur() sobre uno deshabilitado): el foco se lleva a un botón temporal que después se quita.
+    const temporal = document.body.appendChild(document.createElement('button'))
+    temporal.focus()
+    temporal.remove()
+    expect(segundo).not.toHaveFocus()
+    const enfocar = vi.spyOn(HTMLElement.prototype, 'focus')
+    const desplazar = vi.spyOn(Element.prototype, 'scrollIntoView')
+
+    responder(respuestaError(409, 'conflicto', 'La partida cambió'))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('La partida cambió')
+    await waitFor(() => expect(segundo).toBeEnabled())
+    expect(segundo).toHaveFocus()
+    expect(enfocar.mock.calls[enfocar.mock.contexts.indexOf(segundo)]).toEqual([{ preventScroll: true }])
+    expect(desplazar.mock.contexts).not.toContain(screen.getByRole('main'))
+  })
+
+  it('si_el_aviso_de_error_queda_fuera_de_la_vista_se_lo_trae_sin_ir_al_principio', async () => {
+    const usuario = await conCombateEnCurso()
+    const medir = Element.prototype.getBoundingClientRect
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      // El jugador bajó hasta los hechizos: el aviso, que va arriba, queda por encima de la vista.
+      return this.getAttribute('role') === 'alert' ? ({ top: -300, bottom: -276 } as DOMRect) : medir.call(this)
+    })
+    const desplazar = vi.spyOn(Element.prototype, 'scrollIntoView')
+    fetchMock.mockResolvedValueOnce(respuestaError(409, 'conflicto', 'La partida cambió'))
+    fetchMock.mockResolvedValueOnce(respuestaJson(200, partidaEnCombate()))
+
+    await usuario.click(screen.getByRole('button', { name: NOMBRES[1] }))
+
+    const aviso = await screen.findByRole('alert')
+    await waitFor(() => expect(screen.getByRole('button', { name: NOMBRES[1] })).toBeEnabled())
+    expect(desplazar.mock.contexts).toContain(aviso)
+    expect(desplazar.mock.calls[desplazar.mock.contexts.indexOf(aviso)]).toEqual([{ block: 'nearest' }])
+    expect(desplazar.mock.contexts).not.toContain(screen.getByRole('main'))
+  })
+
+  it('un_aviso_de_error_que_ya_se_ve_no_mueve_la_pagina', async () => {
+    const usuario = await conCombateEnCurso()
+    const desplazar = vi.spyOn(Element.prototype, 'scrollIntoView')
+    fetchMock.mockResolvedValueOnce(respuestaError(409, 'conflicto', 'La partida cambió'))
+    fetchMock.mockResolvedValueOnce(respuestaJson(200, partidaEnCombate()))
+
+    await usuario.click(screen.getByRole('button', { name: NOMBRES[1] }))
+
+    await screen.findByRole('alert')
+    await waitFor(() => expect(screen.getByRole('button', { name: NOMBRES[1] })).toBeEnabled())
+    expect(desplazar).not.toHaveBeenCalled()
   })
 
   it('antes_y_asi_queda_van_en_un_mismo_bloque_que_en_escritorio_los_pone_lado_a_lado', async () => {

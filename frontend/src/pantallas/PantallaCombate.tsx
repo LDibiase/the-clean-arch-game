@@ -1,5 +1,6 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { HechizoLanzado, VistaCombate, VistaPartida, VistaRonda, VistaSituacion } from '../api/tipos'
+import { AvisoDeError } from '../componentes/AvisoDeError'
 import { BarraDeVida } from '../componentes/BarraDeVida'
 import { Codigo } from '../componentes/Codigo'
 import { Corazones } from '../componentes/Corazones'
@@ -24,9 +25,7 @@ interface Props {
   onVolver: () => void
 }
 
-// Se monta de nuevo cuando cambia la situación o el orden de los hechizos (ver `key` en el uso): el
-// foco va al primer hechizo para que teclado y lector de pantalla no queden varados, sin bajar la
-// página hasta él: lo que se ve es el principio de la pantalla, con el enemigo.
+// Se monta de nuevo cuando cambia la situación o el orden de los hechizos (ver `key` en el uso).
 function Hechizos({
   situacion,
   enviando,
@@ -36,24 +35,47 @@ function Hechizos({
   enviando: boolean
   onLanzar: (hechizoId: string) => void
 }) {
+  const lista = useRef<HTMLUListElement>(null)
   const primero = useRef<HTMLButtonElement>(null)
-  // Un botón deshabilitado no recibe el foco: si la pantalla se monta con un pedido en vuelo, el foco
-  // se da cuando los botones se habilitan.
+  const mostrada = useRef(false)
+  // El último hechizo lanzado, para devolverle el foco si el pedido falla.
+  const [lanzado, setLanzado] = useState<string | null>(null)
+
+  // Un botón deshabilitado no recibe el foco: todo esto espera a que los botones se habiliten.
   useEffect(() => {
-    if (!enviando) enfocarDesdeArriba(primero.current)
-  }, [enviando])
+    if (enviando) return
+    if (!mostrada.current) {
+      // Situación nueva: el foco va al primer hechizo, para que teclado y lector de pantalla no
+      // queden varados, y se ve el principio de la pantalla, con el enemigo.
+      mostrada.current = true
+      enfocarDesdeArriba(primero.current)
+    } else if (!lista.current?.contains(document.activeElement)) {
+      // Volvió un pedido que falló y la situación es la misma: la página queda donde estaba (el aviso
+      // se trae solo a la vista) y, si el foco se perdió al deshabilitarse los botones, vuelve al
+      // hechizo que se lanzó.
+      const boton = lista.current?.querySelector<HTMLButtonElement>(`[data-hechizo="${lanzado}"]`)
+      ;(boton ?? primero.current)?.focus({ preventScroll: true })
+    }
+    // `lanzado` cambia con el clic, junto con `enviando`: esa vuelta sale en el primer `if`.
+  }, [enviando, lanzado])
+
+  function lanzar(hechizoId: string) {
+    setLanzado(hechizoId)
+    onLanzar(hechizoId)
+  }
 
   return (
-    <ul className="hechizos" aria-label="Hechizos">
+    <ul ref={lista} className="hechizos" aria-label="Hechizos">
       {situacion.hechizos.map((hechizo, i) => (
         <li key={hechizo.id}>
           <button
             type="button"
             ref={i === 0 ? primero : undefined}
+            data-hechizo={hechizo.id}
             className="boton boton--hechizo"
             disabled={enviando}
             // El segundo clic de un doble clic sobre "Continuar" cae acá: no es un hechizo elegido.
-            onClick={sinDobleClic(() => onLanzar(hechizo.id))}
+            onClick={sinDobleClic(() => lanzar(hechizo.id))}
           >
             {hechizo.nombre}
           </button>
@@ -159,11 +181,7 @@ export function PantallaCombate({
           <Corazones restantes={combate.corazones} maximos={combate.corazonesMaximos} recienPerdido={perdioUnCorazon} />
         </div>
       </header>
-      {error && (
-        <p role="alert" className="mensaje-error">
-          {error}
-        </p>
-      )}
+      {error && <AvisoDeError mensaje={error} />}
       {ronda !== null ? (
         <ResultadoDeRonda ronda={ronda} lanzado={lanzado} onContinuar={onContinuar} />
       ) : enCurso && combate.situacion !== null ? (

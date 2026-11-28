@@ -185,18 +185,31 @@ describe('PantallaCalabozo', () => {
 })
 
 describe('Sprite', () => {
-  function pixelesNoTransparentes(id: string): number {
-    return sprites[id].filas.join('').split('').filter((c) => c !== '.').length
+  /** Las celdas "x,y=color" que tienen color en la definición. */
+  function pixelesNoTransparentes(id: string): string[] {
+    const { paleta, filas } = sprites[id]
+    return filas.flatMap((fila, y) => [...fila].flatMap((c, x) => (c === '.' ? [] : [`${x},${y}=${paleta[c]}`]))).sort()
   }
 
-  it('dibuja_un_rect_por_pixel_no_transparente_con_bordes_nitidos_y_escala', () => {
+  /** Las celdas que cubren los rect dibujados (cada rect es una tira de una fila de alto). */
+  function pixelesDibujados(svg: Element): string[] {
+    return [...svg.querySelectorAll('rect')]
+      .flatMap((rect) => {
+        const [x, y, largo] = ['x', 'y', 'width'].map((a) => Number(rect.getAttribute(a)))
+        expect(rect).toHaveAttribute('height', '1')
+        return Array.from({ length: largo }, (_, i) => `${x + i},${y}=${rect.getAttribute('fill')}`)
+      })
+      .sort()
+  }
+
+  it('dibuja_exactamente_los_pixeles_no_transparentes_con_bordes_nitidos_y_escala', () => {
     const { container } = render(<Sprite id="c1-slime-sql" escala={5} />)
     const { filas } = sprites['c1-slime-sql']
     const [ancho, alto] = [filas[0].length, filas.length]
 
     const svg = container.querySelector('svg')!
     expect(svg).toHaveAttribute('shape-rendering', 'crispEdges')
-    expect(svg.querySelectorAll('rect')).toHaveLength(pixelesNoTransparentes('c1-slime-sql'))
+    expect(pixelesDibujados(svg)).toEqual(pixelesNoTransparentes('c1-slime-sql'))
     expect(svg).toHaveAttribute('width', String(ancho * 5))
     expect(svg).toHaveAttribute('height', String(alto * 5))
     expect(svg).toHaveAttribute('viewBox', `0 0 ${ancho} ${alto}`)
@@ -209,7 +222,19 @@ describe('Sprite', () => {
     const { container } = render(<Sprite id="no-existe" />)
 
     expect(container.querySelector('svg')).toHaveAttribute('data-sprite', 'desconocido')
-    expect(container.querySelectorAll('rect')).toHaveLength(pixelesNoTransparentes('desconocido'))
+    expect(pixelesDibujados(container.querySelector('svg')!)).toEqual(pixelesNoTransparentes('desconocido'))
+  })
+
+  it('una_tira_de_pixeles_seguidos_del_mismo_color_es_un_solo_rect', () => {
+    const { container } = render(<Sprite id="desconocido" />)
+    const { paleta, filas } = sprites.desconocido
+
+    // La fila 1 es el borde de arriba del cartel: contorno, 14 píxeles de marco y contorno.
+    expect(filas[1]).toBe('kxxxxxxxxxxxxxxk')
+    const marco = container.querySelector('rect[x="1"][y="1"]')!
+    expect(marco).toHaveAttribute('width', '14')
+    expect(marco).toHaveAttribute('fill', paleta.x)
+    expect(container.querySelectorAll('rect[y="1"]')).toHaveLength(3)
   })
 
   it('un_id_heredado_de_Object_tambien_cae_en_desconocido', () => {
