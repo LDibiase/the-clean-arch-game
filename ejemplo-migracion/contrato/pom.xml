@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>com.cleanarchgame.ejemplo</groupId>
+    <artifactId>ejemplo-migracion</artifactId>
+    <version>0.0.1-SNAPSHOT</version>
+  </parent>
+  <artifactId>contrato</artifactId>
+
+  <!--
+    Este módulo entero es un test: el contrato que comparten antes/ y despues/. Por eso su código vive en src/main/java
+    y las librerías de test van en scope compile. Cada módulo lo usa con una sola dependencia de scope test, que de paso
+    le trae JUnit, AssertJ, MockMvc y JdbcTemplate. (La alternativa era un test-jar: el código en src/test, pero cada
+    módulo tendría que repetir sus librerías de test.)
+  -->
+  <dependencies>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-webmvc-test</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-jdbc</artifactId>
+    </dependency>
+  </dependencies>
+</project>
