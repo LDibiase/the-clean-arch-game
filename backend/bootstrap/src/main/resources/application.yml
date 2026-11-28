@@ -1,0 +1,23 @@
+spring:
+  application:
+    name: clean-arch-game
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/juego}
+    username: ${SPRING_DATASOURCE_USERNAME:juego}
+    password: ${SPRING_DATASOURCE_PASSWORD:juego}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+
+server:
+  port: ${PORT:8080}
+
+juego:
+  # URL del repositorio que se revela al terminar el juego (JUEGO_REPO_URL).
+  repo-url: ${JUEGO_REPO_URL:}
+  cors:
+    # Lista separada por comas (JUEGO_CORS_ORIGENES).
+    origenes: ${JUEGO_CORS_ORIGENES:http://localhost:5173}

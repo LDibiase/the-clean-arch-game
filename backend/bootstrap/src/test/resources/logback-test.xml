@@ -1,0 +1,12 @@
+<configuration>
+  <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+    <encoder>
+      <pattern>%d{HH:mm:ss.SSS} %-5level %logger{36} - %msg%n</pattern>
+    </encoder>
+  </appender>
+  <!-- Sin appender: el test del error inesperado engancha el suyo y comprueba el log sin ensuciar la salida. -->
+  <logger name="com.cleanarchgame.adapters.web.GlobalExceptionHandler" level="ERROR" additivity="false"/>
+  <root level="WARN">
+    <appender-ref ref="CONSOLE"/>
+  </root>
+</configuration>
