@@ -1,0 +1,952 @@
+# Calabozo 2: las reglas viven en la entidad.
+# Reglas de escritura en docs/contenido/guia-de-contenido.md.
+numero: 2
+nombre: El Osario de los Setters
+introduccion: >
+  En la cripta de arriba las reglas salieron del controller y se mudaron a
+  los casos de uso. Acá abajo penan las entidades que quedaron huecas:
+  getters y setters que cualquiera usa, y reglas que cada service tiene que
+  acordarse de aplicar. Una entidad con comportamiento cuida lo suyo: un
+  Boletin sabe si se puede cerrar. Un valor con reglas propias, como una
+  nota, merece su tipo (un value object). Y el caso de uso coordina: busca,
+  le pide a la entidad que actúe y guarda.
+enemigos:
+
+  - id: c2-gemelos-getter-setter
+    nombre: Gemelos Getter y Setter
+    tipo: MENOR
+    concepto: Las reglas sobre los datos de una entidad viven en la entidad
+    situaciones:
+
+      - id: c2-gemelos-getter-setter-1
+        contexto: >
+          Cerrar un boletín revisa que no falten notas. Cerrar el trimestre de
+          todo el curso, que se programó un año después, no lo revisa: ayer
+          cerró 12 boletines con materias vacías.
+        codigo: |
+          // CerrarBoletinUseCase (de a uno)
+          if (b.getNotas().size()
+              < b.getMaterias().size()) {
+            throw new FaltanNotasException(b.getId());
+          }
+          b.setCerrado(true);
+          b.setFechaCierre(hoy);
+
+          // CerrarTrimestreUseCase (todo el curso)
+          for (Boletin b : boletines) {
+            b.setCerrado(true);
+            b.setFechaCierre(hoy);
+          }
+        codigoArreglado: |
+          // En Boletin: la única forma de cerrarlo
+          public void cerrar(LocalDate fecha) {
+            if (notas.size() < materias.size()) {
+              throw new FaltanNotasException(id);
+            }
+            this.cerrado = true;
+            this.fechaCierre = fecha;
+          }
+          // Ya no hay setCerrado ni setFechaCierre.
+
+          // Los dos casos de uso, igual:
+          b.cerrar(hoy);
+        hechizos:
+          - id: a
+            nombre: Copiar el chequeo de notas faltantes en CerrarTrimestreUseCase
+            efectividad: ERROR
+            explicacion: >
+              Tapa el agujero de ayer y deja la puerta abierta: setCerrado(true)
+              sigue a mano de cualquiera y la regla queda escrita en dos casos de
+              uso. El próximo cierre que alguien escriba va a nacer sin ella.
+          - id: b
+            nombre: Mover el chequeo a un método cerrar() del propio Boletin
+            efectividad: CRITICO
+            explicacion: >
+              Ya no hay forma de cerrar un boletín salteando la regla: quien tiene
+              uno en la mano solo puede pedirle que se cierre. Los casos de uso
+              siguen buscando y guardando; la regla viaja con los datos.
+          - id: c
+            nombre: Hacer que CerrarTrimestre llame a CerrarBoletinUseCase por alumno
+            efectividad: PARCIAL
+            explicacion: >
+              La regla queda en un solo lugar y el cierre del curso la respeta: lo
+              de ayer no se repite. Pero setCerrado(true) sigue público, y el
+              próximo que tenga un Boletin en la mano lo puede cerrar sin preguntar.
+          - id: d
+            nombre: Marcar setCerrado como @Deprecated para que nadie lo use
+            efectividad: ERROR
+            explicacion: >
+              Un warning con el que CerrarTrimestre hubiera compilado igual: el
+              setter sigue ahí y la regla, en un solo caso de uso. Nadie deja de
+              cerrar boletines por ver un método tachado.
+
+      - id: c2-gemelos-getter-setter-2
+        contexto: >
+          Boletin ya sabe cerrarse y no tiene setCerrado. Igual apareció una nota
+          nueva en un boletín cerrado: la importación de planillas entró por
+          getNotas().
+        codigo: |
+          // ImportarNotasUseCase
+          Boletin b = boletinRepository
+              .delAlumno(fila.alumnoId(), trimestre);
+          b.getNotas().put(fila.materia(), fila.nota());
+          boletinRepository.guardar(b);
+
+          // En Boletin, que ya sabe cerrarse:
+          public Map<String, BigDecimal> getNotas() {
+            return notas;
+          }
+        codigoArreglado: |
+          // En Boletin: las notas entran por acá...
+          public void registrarNota(String materia,
+                                    BigDecimal nota) {
+            if (cerrado) {
+              throw new BoletinCerradoException(id);
+            }
+            notas.put(materia, nota);
+          }
+
+          // ...y se leen sin poder tocarlas:
+          public Map<String, BigDecimal> getNotas() {
+            return Collections.unmodifiableMap(notas);
+          }
+
+          // La importación: b.registrarNota(...).
+        hechizos:
+          - id: a
+            nombre: Sumar Boletin.registrarNota() y pedir que la importación lo use
+            efectividad: PARCIAL
+            explicacion: >
+              La importación ya pasa por la regla: bien. Pero getNotas() sigue
+              entregando el Map de verdad, y el próximo que lo encuentre va a
+              hacer put() como si nada.
+          - id: b
+            nombre: Hacer que getNotas() devuelva una copia nueva del Map interno
+            efectividad: ERROR
+            explicacion: >
+              El put() de la importación sigue compilando y ahora escribe en una
+              copia que nadie guarda: se pierden también las notas de los
+              boletines abiertos, sin un solo error. Peor que antes, y en silencio.
+          - id: c
+            nombre: Insertar las notas con un JdbcTemplate desde la importación
+            efectividad: ERROR
+            explicacion: >
+              Ganancia: nadie toca getNotas(). Pero JdbcTemplate entra al caso de
+              uso y la nota va directo a la tabla, salteando al Boletin: el
+              boletín cerrado ni se entera de que le escribieron encima.
+          - id: d
+            nombre: Sumar Boletin.registrarNota() y un getNotas() de solo lectura
+            efectividad: CRITICO
+            explicacion: >
+              La única forma de agregar una nota pasa por la regla, y getNotas()
+              deja mirar sin tocar: un put() desde afuera falla en el acto, en vez
+              de corromper un boletín en silencio.
+
+      - id: c2-gemelos-getter-setter-3
+        contexto: >
+          Cada caso de uso arma la Inscripcion con new y setters, a su manera. La
+          importación se olvidó de setCurso, y el padrón del colegio explotó con
+          NullPointerException.
+        codigo: |
+          // InscribirAlumnoUseCase
+          Inscripcion i = new Inscripcion();
+          i.setAlumno(alumno);
+          i.setCurso(curso);
+          i.setFecha(hoy);
+          inscripcionRepository.guardar(i);
+
+          // ImportarPlanillaUseCase
+          Inscripcion i = new Inscripcion();
+          i.setAlumno(alumno);
+          i.setFecha(fila.fecha());
+          inscripcionRepository.guardar(i);
+        codigoArreglado: |
+          // En Inscripcion: nace completa o no nace
+          public Inscripcion(Alumno alumno, Curso curso,
+                             LocalDate fecha) {
+            this.alumno = requireNonNull(alumno);
+            this.curso = requireNonNull(curso);
+            this.fecha = requireNonNull(fecha);
+          }
+          // Sin setAlumno, setCurso ni setFecha. JPA
+          // usa un constructor vacío protegido; el
+          // resto del código, este.
+
+          // La importación no compila hasta que diga
+          // en qué curso inscribe.
+        hechizos:
+          - id: a
+            nombre: Pedir alumno, curso y fecha en el constructor de Inscripcion
+            efectividad: CRITICO
+            explicacion: >
+              Una inscripción a medio armar ya no puede existir: el compilador
+              frena a la importación hasta que diga en qué curso inscribe. El
+              error aparece al escribir el código, no en el padrón.
+          - id: b
+            nombre: Poner NOT NULL en la columna curso_id de la tabla inscripcion
+            efectividad: PARCIAL
+            explicacion: >
+              La base ya no acepta inscripciones sin curso y el padrón deja de
+              explotar. Pero el error llega recién al guardar, como excepción de
+              SQL, y el objeto incompleto circula libre hasta entonces.
+          - id: c
+            nombre: Saltear en el padrón las inscripciones que vengan sin curso
+            efectividad: ERROR
+            explicacion: >
+              El padrón deja de explotar y la inscripción sin curso desaparece de
+              la lista: un alumno inscripto que no figura en ningún curso, hasta
+              que pregunte la familia.
+          - id: d
+            nombre: Agregar Inscripcion.validar() y llamarlo antes de cada guardar
+            efectividad: PARCIAL
+            explicacion: >
+              La regla vive en la entidad, y eso suma. Pero es opcional: la
+              inscripción puede existir incompleta, y quien se olvidó de setCurso
+              también se puede olvidar de validar().
+
+      - id: c2-gemelos-getter-setter-4
+        contexto: >
+          La app de familias trae el alumno, le cambia el teléfono y lo manda
+          entero de vuelta. Un padre curioso agregó "porcentajeBeca": 100 al
+          JSON, y su hijo quedó becado.
+        codigo: |
+          @PutMapping("/alumnos/{id}")
+          public void actualizar(@PathVariable Long id,
+              @RequestBody Alumno alumno) {
+            alumno.setId(id);
+            actualizarAlumno.ejecutar(alumno);
+          }
+
+          // ActualizarAlumnoUseCase
+          public void ejecutar(Alumno alumno) {
+            alumnoRepository.guardar(alumno);
+          }
+
+          // Alumno: getters y setters para todo,
+          // porcentajeBeca incluido.
+        codigoArreglado: |
+          @PutMapping("/alumnos/{id}/contacto")
+          public void contacto(@PathVariable Long id,
+              @RequestBody ContactoForm form) {
+            cambiarContacto.ejecutar(id,
+                form.telefono(), form.mail());
+          }
+
+          // CambiarContactoUseCase
+          Alumno a = alumnoRepository.buscar(id);
+          a.cambiarContacto(telefono, mail);
+          alumnoRepository.guardar(a);
+
+          // La beca cambia por su propia puerta:
+          // a.otorgarBeca(...), con sus reglas.
+        hechizos:
+          - id: a
+            nombre: Agregar @JsonIgnore al campo porcentajeBeca de la entidad Alumno
+            efectividad: ERROR
+            explicacion: >
+              Una anotación de Jackson en el dominio, y una lista negra para
+              mantener a mano: el próximo campo delicado (la deuda, el legajo)
+              entra igual hasta que alguien se acuerde de taparlo.
+          - id: b
+            nombre: Copiar en el caso de uso solo teléfono y mail al Alumno guardado
+            efectividad: PARCIAL
+            explicacion: >
+              El padre ya no se beca solo: el caso de uso busca el alumno y copia
+              dos campos. Pero sigue recibiendo un Alumno entero armado desde el
+              JSON, y los setters siguen abiertos para el que venga.
+          - id: c
+            nombre: Recibir un form de contacto y darle a Alumno cambiarContacto()
+            efectividad: CRITICO
+            explicacion: >
+              La app ya no puede mandar nada que no sea contacto, y Alumno ofrece
+              cambiarContacto() en vez de veinte setters. La beca, si cambia,
+              cambia por su propia puerta y con sus reglas.
+          - id: d
+            nombre: Buscar el alumno en el controller y rechazar si cambió la beca
+            efectividad: ERROR
+            explicacion: >
+              Para comparar, el controller va a buscar el alumno guardado por su
+              cuenta: se saltea la capa de negocio. Y la lista negra sigue: mañana
+              el campo es "deuda": 0.
+
+  - id: c2-zombi-primitivo
+    nombre: Zombi Primitivo
+    tipo: MENOR
+    concepto: Un valor con reglas propias merece su propio tipo
+    situaciones:
+
+      - id: c2-zombi-primitivo-1
+        contexto: >
+          El form de notas tiene @Min(1) y @Max(10), pero la importación de
+          planillas no pasa por el form. Alguien escribió 75 en lugar de 7,5 y
+          un boletín salió con promedio 18.
+        codigo: |
+          // NotaForm, en la web
+          @Min(1) @Max(10)
+          private BigDecimal valor;
+
+          // ImportarNotasUseCase
+          for (FilaPlanilla f : planilla.filas()) {
+            boletin.registrarNota(f.materia(),
+                new BigDecimal(f.celda("nota")));
+          }
+
+          // En Boletin
+          private Map<String, BigDecimal> notas;
+        codigoArreglado: |
+          public record Nota(BigDecimal valor) {
+            public Nota {
+              if (valor.compareTo(BigDecimal.ONE) < 0
+                  || valor.compareTo(BigDecimal.TEN) > 0) {
+                throw new NotaInvalidaException(valor);
+              }
+            }
+          }
+
+          // En Boletin: Map<String, Nota> notas y
+          // registrarNota(String materia, Nota nota).
+          // La importación hace new Nota(...): el 75
+          // explota al leer la planilla.
+        hechizos:
+          - id: a
+            nombre: Agregar @Min(1) y @Max(10) a las notas dentro de Boletin
+            efectividad: ERROR
+            explicacion: >
+              Una anotación de framework en el dominio, que además corre recién
+              cuando Hibernate valida al guardar: en un test con new, o en
+              cualquier cálculo previo al guardado, el 75 pasa de largo.
+          - id: b
+            nombre: Validar el rango de 1 a 10 adentro de Boletin.registrarNota()
+            efectividad: PARCIAL
+            explicacion: >
+              Toda nota que entra al boletín pasa por la regla, y el 75 ya no
+              llega. Pero la nota sigue siendo un BigDecimal: el examen, el
+              recuperatorio y lo que venga van a necesitar su propio if, cada uno
+              a su manera.
+          - id: c
+            nombre: Crear un tipo Nota que no admita valores fuera de 1 a 10
+            efectividad: CRITICO
+            explicacion: >
+              Un BigDecimal acepta cualquier cosa; una Nota fuera de rango no
+              puede existir. Quien recibe una Nota ya sabe que es válida, venga
+              del form, de la planilla o de lo que se invente después.
+          - id: d
+            nombre: Corregir el 75 a mano en la base y avisarle a Secretaría
+            efectividad: ERROR
+            explicacion: >
+              Arregla un boletín y deja la puerta como estaba: la próxima planilla
+              trae otro 75, y esta vez lo ve primero la familia.
+
+      - id: c2-zombi-primitivo-2
+        contexto: >
+          La escuela aprueba con 6 o más. Con un 6, el informe de riesgo dice que
+          no; con un 5,50, el resumen para familias redondea y dice que sí. Tres
+          lugares, tres criterios.
+        codigo: |
+          // Nota ya valida el rango. Pero ¿aprueba?
+
+          // CerrarBoletinUseCase
+          boolean aprobada = nota.valor()
+              .compareTo(new BigDecimal("6")) >= 0;
+
+          // AlumnosEnRiesgoUseCase
+          boolean enRiesgo =
+              nota.valor().doubleValue() <= 6;
+
+          // ResumenParaFamiliasUseCase
+          boolean aprobada = nota.valor()
+              .setScale(0, RoundingMode.HALF_UP)
+              .intValue() >= 6;
+        codigoArreglado: |
+          public record Nota(BigDecimal valor) {
+            private static final BigDecimal MINIMA =
+                new BigDecimal("6");
+
+            // (el constructor valida de 1 a 10)
+
+            public boolean aprueba() {
+              return valor.compareTo(MINIMA) >= 0;
+            }
+          }
+
+          // Los tres le preguntan a la nota:
+          boolean aprobada = nota.aprueba();
+        hechizos:
+          - id: a
+            nombre: Darle a Nota un método aprueba() que usen los tres lugares
+            efectividad: CRITICO
+            explicacion: >
+              Qué es aprobar se decide una vez, al lado del dato. Nadie vuelve a
+              comparar un BigDecimal a mano, y si mañana se aprueba con 7, se
+              cambia una línea.
+          - id: b
+            nombre: Definir una constante NOTA_MINIMA = 6 y usarla en los tres
+            efectividad: ERROR
+            explicacion: >
+              El 6 queda en un solo lugar, pero el >=, el <= y el redondeo siguen
+              siendo tres: la constante unifica el número, no la regla. El 5,50
+              sigue aprobando en el resumen.
+          - id: c
+            nombre: Crear una clase CriterioDeAprobacion que reciba la nota
+            efectividad: PARCIAL
+            explicacion: >
+              Una sola regla y Java puro: las tres respuestas pasan a ser una.
+              Pero vive lejos del dato, y quien tenga una Nota en la mano no sabe
+              que esa clase existe y vuelve a comparar con 6.
+
+      - id: c2-zombi-primitivo-3
+        contexto: >
+          El mismo alumno figura dos veces: en el alta su DNI se cargó como
+          "48.123.456" y en el pase desde otra escuela, como "48123456". Para la
+          búsqueda son dos textos distintos.
+        codigo: |
+          // En Alumno
+          private String dni;
+
+          // PaseDesdeOtraEscuelaUseCase
+          Alumno alumno = alumnoRepository
+              .buscarPorDni(pase.dni())
+              .orElseGet(() -> new Alumno(
+                  pase.nombre(), pase.dni()));
+          alumnoRepository.guardar(alumno);
+        codigoArreglado: |
+          public record Dni(String numero) {
+            public Dni {
+              numero = numero.replace(".", "").strip();
+              if (!numero.matches("\\d{7,8}")) {
+                throw new DniInvalidoException(numero);
+              }
+            }
+          }
+
+          // En Alumno: private Dni dni;
+          // new Dni("48.123.456") es igual a
+          // new Dni("48123456"): el record compara por
+          // valor, y la base guarda solo los dígitos.
+        hechizos:
+          - id: a
+            nombre: Comparar sin puntos en la consulta del repository, con REPLACE
+            efectividad: PARCIAL
+            explicacion: >
+              El pase ya encuentra al alumno del alta: el duplicado no se repite.
+              Pero en la base conviven los dos formatos, y cada consulta nueva (el
+              padrón, el seguro escolar) tiene que acordarse del REPLACE.
+          - id: b
+            nombre: Agregar un índice único sobre la columna dni de alumno
+            efectividad: ERROR
+            explicacion: >
+              El índice compara texto: para la base, "48.123.456" y "48123456" son
+              dos DNI distintos, y el duplicado entra igual. No faltaba una
+              restricción: sobraba un formato.
+          - id: c
+            nombre: Crear un value object Dni que guarde el texto tal como llega
+            efectividad: ERROR
+            explicacion: >
+              Un tipo que compara el texto tal cual es el mismo String con otro
+              nombre: "48.123.456" y "48123456" siguen siendo distintos. Lo que
+              vale de un value object son sus reglas, no el envoltorio.
+          - id: d
+            nombre: Crear un tipo Dni que se quede solo con los dígitos
+            efectividad: CRITICO
+            explicacion: >
+              El DNI se normaliza una vez, al nacer, y después se compara por
+              valor: con o sin puntos es el mismo Dni. De paso, un DNI de tres
+              dígitos ya no entra por ningún lado.
+
+      - id: c2-zombi-primitivo-4
+        contexto: >
+          Después de Nota y Dni llegó el PR de las observaciones del docente, con
+          un record por cada String y ni una regla adentro. "Mejor que sobre",
+          explica el autor.
+        codigo: |
+          // Ya en el dominio, con reglas propias:
+          // Nota (de 1 a 10) y Dni (solo dígitos).
+
+          // En el PR nuevo:
+          public record Observacion(String texto) {}
+          public record Apellido(String valor) {}
+          public record NombreDeMateria(String valor) {}
+
+          // En Boletin
+          public void agregarObservacion(
+              Observacion observacion) {
+            observaciones.add(observacion);
+          }
+        codigoArreglado: |
+          // En Boletin
+          public void agregarObservacion(String texto) {
+            observaciones.add(texto);
+          }
+          // Apellido y materia también quedan String.
+
+          // Un tipo propio se gana con una regla: el
+          // día que el PDF corte en 300 caracteres,
+          // nace Observacion y valida el largo.
+          // Nota y Dni se quedan: tienen reglas.
+        hechizos:
+          - id: a
+            nombre: Volver Nota y Dni a BigDecimal y String, para que todo sea parejo
+            efectividad: ERROR
+            explicacion: >
+              Parejo, sí: vuelven el 75 de la planilla y el alumno duplicado. Que
+              algunos datos no tengan reglas no les quita las suyas a los que sí
+              las tienen.
+          - id: b
+            nombre: Dejar esos tres como String hasta que aparezca una regla
+            efectividad: CRITICO
+            explicacion: >
+              Un tipo propio se gana con algo que cuidar; sin regla es ceremonia.
+              El día que el PDF corte en 300 caracteres, Observacion nace con su
+              validación y nadie lo discute.
+          - id: c
+            nombre: Aceptar los tres records, mejor que sobre a que falte
+            efectividad: PARCIAL
+            explicacion: >
+              No rompe nada, y el compilador ya no deja confundir un apellido con
+              una materia. El costo: tres tipos que no cuidan ninguna regla, y un
+              mapeo más por cada uno en la persistencia.
+          - id: d
+            nombre: Ponerle @Size(max = 300) a Observacion para darle una regla
+            efectividad: ERROR
+            explicacion: >
+              Inventar una regla para justificar el tipo, y encima con una
+              anotación de framework en el dominio. Si el límite existe, lo valida
+              el constructor; si no existe, no hay nada que validar.
+
+  - id: c2-espectro-anemico
+    nombre: El Espectro Anémico
+    tipo: BOSS
+    concepto: La entidad protege sus reglas; el caso de uso coordina
+    situaciones:
+
+      - id: c2-espectro-anemico-1
+        contexto: >
+          Una alumna dada de baja en abril apareció confirmada en junio:
+          confirmar no mira el estado y la Inscripcion acepta cualquier String.
+          Y cada test de InscripcionService arranca con cuatro mocks.
+        codigo: |
+          // InscripcionService
+          public void confirmar(Long id) {
+            Inscripcion i = repo.buscar(id);
+            i.setEstado("CONFIRMADA");
+            repo.guardar(i);
+          }
+
+          public void darDeBaja(Long id, String motivo) {
+            Inscripcion i = repo.buscar(id);
+            i.setEstado("BAJA");
+            i.setMotivoBaja(motivo);
+            repo.guardar(i);
+          }
+        codigoArreglado: |
+          // En Inscripcion: cada cambio, con su regla
+          public void confirmar() {
+            if (estado != Estado.PENDIENTE) {
+              throw new TransicionInvalidaException(
+                  estado, Estado.CONFIRMADA);
+            }
+            estado = Estado.CONFIRMADA;
+          }
+          // darDeBaja(motivo), igual: rechaza si ya
+          // está de baja. Y no hay setEstado().
+
+          // El service: buscar, i.confirmar(), guardar.
+          // El test: new Inscripcion(...), sin mocks.
+        hechizos:
+          - id: a
+            nombre: Darle a Inscripcion confirmar() y darDeBaja() con su regla
+            efectividad: CRITICO
+            explicacion: >
+              El estado solo cambia por las transiciones que la escuela permite:
+              confirmar una baja deja de ser posible, venga de donde venga. Y la
+              regla se prueba con un new, sin un solo mock.
+          - id: b
+            nombre: Buscar la inscripción en el controller y frenar si está de baja
+            efectividad: ERROR
+            explicacion: >
+              Para saber el estado, el controller va a buscar la inscripción por
+              su cuenta: se saltea la capa de negocio. Y la regla queda atada a
+              esa pantalla.
+          - id: c
+            nombre: Agregar el chequeo del estado en InscripcionService.confirmar()
+            efectividad: PARCIAL
+            explicacion: >
+              La baja de abril ya no se confirma: eso resuelve. Pero setEstado()
+              sigue público para cualquier otro camino, y probar la regla todavía
+              pide armar el service con sus cuatro mocks.
+          - id: d
+            nombre: Cambiar el String por un enum y dejar setEstado() como está
+            efectividad: ERROR
+            explicacion: >
+              El enum evita un "CONFRIMADA", pero setEstado(CONFIRMADA) sobre una
+              baja compila y corre igual: la alumna de abril vuelve a aparecer en
+              junio.
+
+      - id: c2-espectro-anemico-2
+        contexto: >
+          Alguien se tomó en serio lo de la entidad rica: confirmar() ahora
+          revisa también la deuda, con un getBean estático. Los tests de
+          Inscripcion levantan Spring entero para probar un if.
+        codigo: |
+          // En Inscripcion
+          public void confirmar() {
+            CuotaRepository cuotas = SpringContext
+                .getBean(CuotaRepository.class);
+            if (cuotas.tieneDeuda(alumnoId)) {
+              throw new AlumnoConDeudaException(alumnoId);
+            }
+            if (estado != Estado.PENDIENTE) {
+              throw new TransicionInvalidaException(
+                  estado, Estado.CONFIRMADA);
+            }
+            estado = Estado.CONFIRMADA;
+          }
+        codigoArreglado: |
+          // ConfirmarInscripcionUseCase coordina:
+          Inscripcion i = inscripcionRepository
+              .buscar(id);
+          if (cuotaRepository.tieneDeuda(i.alumnoId())) {
+            throw new AlumnoConDeudaException(
+                i.alumnoId());
+          }
+          i.confirmar();
+          inscripcionRepository.guardar(i);
+
+          // Inscripcion.confirmar() vuelve a cuidar
+          // solo su estado, y se prueba con un new.
+        hechizos:
+          - id: a
+            nombre: Cambiar el getBean por un @Autowired dentro de la entidad
+            efectividad: ERROR
+            explicacion: >
+              Sigue siendo Spring adentro del dominio, y encima no anda: Hibernate
+              crea las entidades por su cuenta, nadie las inyecta y el repository
+              queda en null.
+          - id: b
+            nombre: Llevar todo confirmar() al caso de uso, el estado incluido
+            efectividad: PARCIAL
+            explicacion: >
+              Spring sale del dominio y los tests vuelven a ser rápidos: eso
+              resuelve. Pero la regla del estado vuelve a vivir afuera, donde el
+              próximo caso de uso que toque una Inscripcion la puede saltear.
+          - id: c
+            nombre: Revisar la deuda en el caso de uso y el estado en Inscripcion
+            efectividad: CRITICO
+            explicacion: >
+              Cada uno con lo suyo: la deuda vive en otro lado y la trae el caso de
+              uso, que para eso coordina; el estado es de la inscripción. La
+              entidad vuelve a probarse con un new, sin Spring ni base.
+          - id: d
+            nombre: Mockear el SpringContext estático en los tests de Inscripcion
+            efectividad: ERROR
+            explicacion: >
+              Los tests andan, y la entidad sigue pidiéndole beans a Spring: en
+              producción, cada confirmar() consulta la base a escondidas. Se tapó
+              el síntoma, no la dependencia.
+
+      - id: c2-espectro-anemico-3
+        contexto: >
+          Un alumno queda libre si falta a más del 25 % de las clases, y cada
+          llegada tarde cuenta media falta. La ficha y el cierre del boletín hacen
+          la cuenta por su lado con el RegistroDeAsistencia, y una alumna figura
+          libre en una y regular en el otro.
+        codigo: |
+          // En los dos: dias = registro.getDiasDeClase()
+
+          // VerFichaUseCase
+          double faltas = registro.getAsistencias()
+              .stream()
+              .mapToDouble(a -> a.isTarde() ? 0.5
+                  : a.isAusente() ? 1 : 0)
+              .sum();
+          boolean libre = faltas / dias > 0.25;
+
+          // CerrarBoletinUseCase
+          long faltas = registro.getAsistencias()
+              .stream()
+              .filter(Asistencia::isAusente).count();
+          boolean libre = faltas * 100 / dias > 25;
+        codigoArreglado: |
+          // En Asistencia: cuánto pesa cada registro
+          public double enFaltas() {
+            return tarde ? 0.5 : ausente ? 1 : 0;
+          }
+
+          // En RegistroDeAsistencia (alumno y año):
+          public boolean quedaLibre() {
+            double faltas = asistencias.stream()
+                .mapToDouble(Asistencia::enFaltas).sum();
+            return faltas / diasDeClase > 0.25;
+          }
+
+          // La ficha y el boletín le preguntan:
+          registro.quedaLibre();
+        hechizos:
+          - id: a
+            nombre: Llevar a la entidad el cálculo de la ficha y dejar el del boletín
+            efectividad: ERROR
+            explicacion: >
+              Ahora una regla vive en la entidad y la otra sigue en el caso de uso:
+              la alumna sigue libre en la ficha y regular en el boletín. Mudar una
+              de las copias no unifica nada.
+          - id: b
+            nombre: Darle a RegistroDeAsistencia un quedaLibre() que usen los dos
+            efectividad: CRITICO
+            explicacion: >
+              Cuánto pesa una llegada tarde lo sabe cada Asistencia, y cuándo se
+              queda libre, el registro del alumno. La ficha y el boletín reciben la
+              misma respuesta, y de paso se va la división entera del boletín.
+          - id: c
+            nombre: Unificar el cálculo en un AsistenciaService que usen los dos
+            efectividad: PARCIAL
+            explicacion: >
+              Una sola regla, y la alumna deja de ser libre y regular a la vez.
+              Pero queda en un service lejos de los datos, y el próximo que tenga
+              las asistencias en la mano puede volver a contar a su manera.
+
+      - id: c2-espectro-anemico-4
+        contexto: >
+          Piden avisar a la familia cada vez que se cierra un boletín, desde la
+          pantalla o desde el job de la noche. El PR propone que avise el propio
+          Boletin, "que para eso es una entidad rica".
+        codigo: |
+          // En Boletin, según el PR
+          public void cerrar(LocalDate fecha,
+              NotificadorDeBoletines notificador) {
+            if (notas.size() < materias.size()) {
+              throw new FaltanNotasException(id);
+            }
+            this.cerrado = true;
+            this.fechaCierre = fecha;
+            notificador.boletinCerrado(this);
+          }
+
+          // CerrarBoletinUseCase; guardar hace el commit
+          boletin.cerrar(hoy, notificador);
+          boletinRepository.guardar(boletin);
+        codigoArreglado: |
+          // CerrarBoletinUseCase
+          boletin.cerrar(hoy);
+          boletinRepository.guardar(boletin); // commit
+          // Recién con el cierre confirmado se avisa:
+          notificador.boletinCerrado(boletin);
+
+          // En Boletin, solo sus reglas:
+          public void cerrar(LocalDate fecha) {
+            if (notas.size() < materias.size()) {
+              throw new FaltanNotasException(id);
+            }
+            this.cerrado = true;
+            this.fechaCierre = fecha;
+          }
+        hechizos:
+          - id: a
+            nombre: Pasarle el notificador a cerrar() para que el Boletin avise solo
+            efectividad: ERROR
+            explicacion: >
+              El mail sale antes del commit: si guardar falla, la familia recibe un
+              boletín que oficialmente no existe, como en la cripta de arriba. Y
+              para probar cerrar() ahora hace falta un notificador.
+          - id: b
+            nombre: Avisar desde el controller, después de llamar al caso de uso
+            efectividad: PARCIAL
+            explicacion: >
+              El mail sale después del commit y Boletin queda limpio: bien. Pero el
+              aviso queda atado a esa pantalla, y el job de la noche, que no pasa
+              por el controller, cierra boletines sin avisar.
+          - id: c
+            nombre: Hacer que cerrar() devuelva el HTML del mail para mandarlo afuera
+            efectividad: ERROR
+            explicacion: >
+              La entidad aprende de plantillas y HTML: cambiar el texto del mail
+              vuelve a tocar la regla del cierre, justo lo que el notificador había
+              separado.
+          - id: d
+            nombre: Avisar desde el caso de uso, después de guardar el boletín
+            efectividad: CRITICO
+            explicacion: >
+              El Boletin decide si se puede cerrar; el caso de uso coordina el
+              resto: guarda y, con el cierre confirmado, avisa. La entidad no sabe
+              que existen los mails, y su test tampoco.
+
+      - id: c2-espectro-anemico-5
+        contexto: >
+          CargarNota recalcula el promedio del boletín cada vez. La importación de
+          planillas no, y 3.º A quedó con los promedios de la semana pasada.
+        codigo: |
+          // CargarNotaUseCase
+          boletin.registrarNota(materia, nota);
+          boletin.setPromedio(Promedio.de(
+              boletin.getNotas().values()));
+          boletinRepository.guardar(boletin);
+
+          // ImportarNotasUseCase
+          for (FilaPlanilla f : planilla.filas()) {
+            boletin.registrarNota(f.materia(), f.nota());
+          }
+          boletinRepository.guardar(boletin);
+        codigoArreglado: |
+          // En Boletin: el promedio sale de las notas
+          // que tiene ahora, siempre.
+          public BigDecimal promedio() {
+            return Promedio.de(notas.values());
+          }
+          // Sin campo promedio ni setPromedio(): no
+          // queda ninguna copia que se ponga vieja.
+
+          // Los casos de uso solo registran y guardan:
+          boletin.registrarNota(materia, nota);
+          boletinRepository.guardar(boletin);
+        hechizos:
+          - id: a
+            nombre: Llamar a setPromedio() desde adentro de registrarNota()
+            efectividad: PARCIAL
+            explicacion: >
+              Toda nota que entra recalcula, y la importación queda bien. Pero
+              setPromedio() sigue público, y cualquiera puede escribir un 9 que no
+              sale de ninguna nota.
+          - id: b
+            nombre: Agregar el setPromedio() también al final de la importación
+            efectividad: ERROR
+            explicacion: >
+              Ahora son dos los que se acuerdan de recalcular, y el próximo que
+              registre notas tiene que adivinar que hace falta. Copiar el
+              recordatorio no lo vuelve regla.
+          - id: c
+            nombre: Calcular el promedio en Boletin desde sus notas, sin setter
+            efectividad: CRITICO
+            explicacion: >
+              El promedio deja de ser un dato que alguien tiene que mantener: sale
+              de las notas cada vez que se pide. No hay copia que se ponga vieja ni
+              nadie que se tenga que acordar.
+          - id: d
+            nombre: Hacer que setPromedio() ignore lo que recibe y recalcule
+            efectividad: ERROR
+            explicacion: >
+              La importación no llama a setPromedio(), así que su promedio sigue
+              viejo. Y ahora hay un setter que miente: setPromedio(9) guarda otra
+              cosa.
+
+      - id: c2-espectro-anemico-6
+        contexto: >
+          La escala es de 1 a 10. Examen y Boletin la validan cada uno a su
+          manera, y un 0,50 que aceptó el examen explotó al pasar al boletín, que
+          también recibe las notas de las planillas.
+        codigo: |
+          // En Examen
+          public void calificar(BigDecimal nota) {
+            if (nota.signum() <= 0
+                || nota.compareTo(TEN) > 0) {
+              throw new NotaInvalidaException(nota);
+            }
+            this.nota = nota;
+          }
+
+          // En Boletin, la misma idea con otro if
+          if (nota.compareTo(ONE) < 0
+              || nota.compareTo(TEN) > 0) {
+            throw new NotaInvalidaException(nota);
+          }
+          notas.put(materia, nota);
+        codigoArreglado: |
+          public record Nota(BigDecimal valor) {
+            public Nota {
+              if (valor.compareTo(ONE) < 0
+                  || valor.compareTo(TEN) > 0) {
+                throw new NotaInvalidaException(valor);
+              }
+            }
+          }
+
+          // Examen y Boletin reciben una Nota y ya no
+          // validan nada: la escala vive en un lugar.
+          examen.calificar(new Nota(valor));
+          boletin.registrarNota(materia, examen.nota());
+          // El 0,50 no llega a nacer.
+        hechizos:
+          - id: a
+            nombre: Crear un tipo Nota con la escala y pasarlo a Examen y Boletin
+            efectividad: CRITICO
+            explicacion: >
+              La escala se escribe una vez y una nota fuera de ella no puede
+              existir: Examen y Boletin ya no validan, reciben algo válido. Si la
+              escala cambia, cambia en un solo lugar.
+          - id: b
+            nombre: Sacar la validación de Boletin y confiar en la de Examen
+            efectividad: ERROR
+            explicacion: >
+              Las notas de las planillas llegan al boletín sin pasar por ningún
+              examen: vuelve el 75, y esta vez no hay nadie que lo frene.
+          - id: c
+            nombre: Unificar los dos if en un validador estático que llamen ambas
+            efectividad: PARCIAL
+            explicacion: >
+              Una sola escala y Java puro: el 0,50 ya no pasa en uno y explota en
+              el otro. Pero la nota sigue viajando como BigDecimal, y cada método
+              nuevo que reciba una tiene que acordarse del validador.
+
+      - id: c2-espectro-anemico-7
+        contexto: >
+          El PR que saca los setters de Boletin quedó frenado en la revisión:
+          "Sin setters, Hibernate no puede cargar la entidad. Se rompe todo".
+        codigo: |
+          @Entity
+          public class Boletin {
+            @Id @GeneratedValue
+            private Long id;
+            private boolean cerrado;
+            private LocalDate fechaCierre;
+
+            protected Boletin() {} // lo usa JPA
+
+            // El revisor: "sin esto Hibernate no carga"
+            public void setCerrado(boolean cerrado) {
+              this.cerrado = cerrado;
+            }
+            // ...y cerrar(fecha), con sus reglas
+          }
+        codigoArreglado: |
+          @Entity
+          public class Boletin {
+            @Id @GeneratedValue
+            private Long id;
+            private boolean cerrado;
+            private LocalDate fechaCierre;
+
+            protected Boletin() {} // lo usa JPA
+
+            // @Id está en un campo: Hibernate lee y
+            // escribe los campos directo, sin setters.
+            // ...y cerrar(fecha), con sus reglas
+          }
+          // ¿Y @Entity en el dominio? Otra pelea,
+          // más abajo.
+        hechizos:
+          - id: a
+            nombre: Dejar el setter, que Hibernate lo necesita para cargar
+            efectividad: ERROR
+            explicacion: >
+              Con @Id sobre un campo, Hibernate usa acceso por campo: carga y
+              guarda los atributos sin llamar a ningún setter. El setter queda como
+              atajo para saltear cerrar(), justo lo que el PR quería sacar.
+          - id: b
+            nombre: Borrar el setter, que con @Id en el campo Hibernate no lo usa
+            efectividad: CRITICO
+            explicacion: >
+              Hibernate llena los campos por reflexión; de constructores, solo pide
+              uno sin argumentos, que puede ser protegido. Sin el setter, cerrar()
+              vuelve a ser la única forma de cerrar un boletín.
+          - id: c
+            nombre: Dejar el setter pero protected, para que solo lo vea Hibernate
+            efectividad: PARCIAL
+            explicacion: >
+              Ya no lo llama cualquier service: avance. Pero Hibernate ni lo usa, y
+              protected igual lo ven las clases del mismo paquete: un setter que no
+              necesita nadie, esperando que alguien lo vuelva público.
+          - id: d
+            nombre: Mover el @Id al getter para que Hibernate use los métodos
+            efectividad: ERROR
+            explicacion: >
+              Ahora sí: con acceso por propiedad, Hibernate necesita un getter y un
+              setter por cada atributo. El mito se vuelve requisito, y el atajo
+              para saltear cerrar() queda abierto por diseño.

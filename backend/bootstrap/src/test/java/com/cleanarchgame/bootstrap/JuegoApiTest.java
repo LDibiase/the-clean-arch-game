@@ -43,8 +43,9 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * La API de punta a punta: HTTP real contra un puerto aleatorio, Postgres real (Testcontainers) y el contenido real
- * del calabozo 1. El test sabe cuál es el hechizo crítico leyendo el YAML directamente, nunca desde la API.
+ * La API de punta a punta: HTTP real contra un puerto aleatorio, Postgres real (Testcontainers) y el contenido real:
+ * se pelea el calabozo 1 y se baja al 2. El test sabe cuál es el hechizo crítico leyendo el YAML directamente, nunca
+ * desde la API.
  */
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
 @Testcontainers
@@ -117,10 +118,20 @@ class JuegoApiTest {
         Resp final_ = get("/api/partida", jugador.toString());
         assertThat(final_.json.get("calabozo").get("enemigos").valueStream()
                 .allMatch(e -> e.get("vencido").asBoolean())).isTrue();
-        // Hoy solo existe el calabozo 1: con el boss vencido no hay a dónde bajar.
-        soloExisteElCalabozo1();
-        assertThat(final_.json.get("puedeBajar").asBoolean()).isFalse();
-        assertError(request("POST", "/api/partida/bajar", jugador.toString(), null), 409, "regla_violada");
+        assertThat(final_.json.get("puedeBajar").asBoolean()).isTrue();
+
+        Resp bajada = bajar(jugador);
+        assertThat(bajada.status).isEqualTo(200);
+        assertThat(bajada.json.get("calabozo").get("numero").asInt()).isEqualTo(2);
+        assertThat(bajada.json.has("combate")).isTrue();
+        assertThat(bajada.json.get("combate").isNull()).isTrue();
+        assertThat(bajada.json.get("puedeBajar").asBoolean()).isFalse();
+        // Los enemigos del calabozo 2, en el orden del contenido y ninguno vencido todavía.
+        JsonNode enemigos = bajada.json.get("calabozo").get("enemigos");
+        assertThat(enemigos.valueStream().map(e -> e.get("id").asText()).toList())
+                .containsExactlyElementsOf(new CalabozoYamlRepository().buscar(2).enemigos().stream()
+                        .map(Enemigo::id).toList());
+        assertThat(enemigos.valueStream().noneMatch(e -> e.get("vencido").asBoolean())).isTrue();
     }
 
     @Test
@@ -299,13 +310,19 @@ class JuegoApiTest {
     void bajar_sin_vencer_al_boss_409() throws Exception {
         UUID jugador = UUID.randomUUID();
         registrar(jugador, "Ana");
-        soloExisteElCalabozo1();
-        assertError(request("POST", "/api/partida/bajar", jugador.toString(), null), 409, "regla_violada");
+        assertError(bajar(jugador), 409, "regla_violada");
 
         // Vencer a los menores no alcanza: hay que vencer al boss.
         ganar(jugador, SLIME);
         ganar(jugador, DUENDE);
-        assertError(request("POST", "/api/partida/bajar", jugador.toString(), null), 409, "regla_violada");
+        assertError(bajar(jugador), 409, "regla_violada");
+
+        // Control positivo: vencido el boss, la misma partida sí baja. Los 409 de arriba venían de esa regla y no
+        // de que faltara un calabozo más abajo.
+        ganar(jugador, BOSS);
+        Resp bajada = bajar(jugador);
+        assertThat(bajada.status).isEqualTo(200);
+        assertThat(bajada.json.get("calabozo").get("numero").asInt()).isEqualTo(2);
     }
 
     @Test
@@ -506,13 +523,6 @@ class JuegoApiTest {
                 && e.getThrowableProxy().getMessage().contains(fragmento));
     }
 
-    /** Si se agrega el calabozo 2, hay que completar el flujo de bajar en los tests que llaman a esto. */
-    private static void soloExisteElCalabozo1() {
-        assertThat(new CalabozoYamlRepository().cantidad())
-                .as("actualizar flujo_feliz y bajar_* al agregar el calabozo 2")
-                .isEqualTo(1);
-    }
-
     private record Resp(int status, String body, JsonNode json) {}
 
     private String url(String ruta) {
@@ -565,6 +575,10 @@ class JuegoApiTest {
     private Resp lanzar(UUID jugador, String hechizoId) throws IOException, InterruptedException {
         return request("POST", "/api/combates/actual/hechizos", jugador.toString(),
                 "{\"hechizoId\":\"" + hechizoId + "\"}");
+    }
+
+    private Resp bajar(UUID jugador) throws IOException, InterruptedException {
+        return request("POST", "/api/partida/bajar", jugador.toString(), null);
     }
 
     private record Apodo(String apodo) {}
