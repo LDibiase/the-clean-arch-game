@@ -67,6 +67,7 @@ export function fabricaCombate(parcial: Partial<VistaCombate> = {}): VistaCombat
     corazones: 5,
     corazonesMaximos: 5,
     estado: 'EN_CURSO',
+    // El primer combate de la partida; uno posterior empieza donde iba la cuenta de rondas, no en 0.
     ronda: 0,
     situacion: fabricaSituacion(),
     ...parcial,

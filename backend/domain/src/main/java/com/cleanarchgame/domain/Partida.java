@@ -6,8 +6,8 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Progreso de un jugador por los calabozos. Decide qué enemigo toca, cuándo se puede bajar y cuándo termina
- * el juego; las reglas de cada pelea las resuelve {@link Combate}.
+ * Progreso de un jugador por los calabozos. Decide qué enemigo toca, en qué ronda empieza cada combate, cuándo se
+ * puede bajar y cuándo termina el juego; las reglas de cada pelea las resuelve {@link Combate}.
  */
 public class Partida {
 
@@ -18,16 +18,23 @@ public class Partida {
     private int calabozoActual;
     /** Ids de los enemigos vencidos en el calabozo actual. */
     private final Set<String> enemigosVencidos;
+    /**
+     * Hechizos lanzados en toda la partida, en todos sus combates: es la ronda con la que empieza el próximo combate.
+     * Solo crece, y sobrevive a los combates (también cuando bajar los descarta), así que un número de ronda nunca
+     * vale en dos combates distintos.
+     */
+    private int rondasJugadas;
     private Combate combate;
     private Camino caminoElegido;
     private boolean terminada;
 
     private Partida(UUID jugadorId, String apodo, int calabozoActual, Set<String> enemigosVencidos,
-            Combate combate, Camino caminoElegido, boolean terminada) {
+            int rondasJugadas, Combate combate, Camino caminoElegido, boolean terminada) {
         this.jugadorId = jugadorId;
         this.apodo = apodo;
         this.calabozoActual = calabozoActual;
         this.enemigosVencidos = new HashSet<>(enemigosVencidos);
+        this.rondasJugadas = rondasJugadas;
         this.combate = combate;
         this.caminoElegido = caminoElegido;
         this.terminada = terminada;
@@ -40,13 +47,21 @@ public class Partida {
         if (recortado.isEmpty() || recortado.length() > MAX_APODO) {
             throw new DatoInvalidoException("El apodo debe tener entre 1 y " + MAX_APODO + " caracteres");
         }
-        return new Partida(jugadorId, recortado, 1, Set.of(), null, null, false);
+        return new Partida(jugadorId, recortado, 1, Set.of(), 0, null, null, false);
     }
 
-    /** Reconstruye una partida guardada, sin revalidar su historia (para el adapter de persistencia). */
+    /**
+     * Reconstruye una partida guardada, sin revalidar su historia (para el adapter de persistencia). Lo único que
+     * ajusta es la cuenta de rondas: si quedó por detrás de la ronda del combate guardado, aunque sea uno huérfano, se
+     * pone a la par. Puede pasar con una fila que una versión anterior siguió jugando sin conocer la cuenta; así, el
+     * próximo combate no repite rondas que ese ya mostró.
+     */
     public static Partida rehidratar(UUID jugadorId, String apodo, int calabozoActual,
-            Set<String> enemigosVencidos, Combate combate, Camino caminoElegido, boolean terminada) {
-        return new Partida(jugadorId, apodo, calabozoActual, enemigosVencidos, combate, caminoElegido, terminada);
+            Set<String> enemigosVencidos, int rondasJugadas, Combate combate, Camino caminoElegido,
+            boolean terminada) {
+        int cuenta = combate == null ? rondasJugadas : Math.max(rondasJugadas, combate.ronda());
+        return new Partida(jugadorId, apodo, calabozoActual, enemigosVencidos, cuenta, combate, caminoElegido,
+                terminada);
     }
 
     public void iniciarCombate(Calabozo calabozo, String enemigoId, Barajador barajador) {
@@ -58,7 +73,7 @@ public class Partida {
         if (!puedeEnfrentar(calabozo, enemigo)) {
             throw new ReglaVioladaException("El enemigo " + enemigo.id() + " no es el que toca enfrentar");
         }
-        combate = Combate.iniciar(enemigo, barajador);
+        combate = Combate.iniciar(enemigo, rondasJugadas, barajador);
     }
 
     /**
@@ -77,6 +92,7 @@ public class Partida {
         Combate actual = combateObligatorio(calabozo);
         Enemigo enemigo = calabozo.enemigo(actual.enemigoId());
         ResultadoRonda resultado = actual.lanzar(ronda, hechizoId, enemigo, barajador);
+        rondasJugadas++;
         if (actual.estado() == EstadoCombate.GANADO) {
             enemigosVencidos.add(enemigo.id());
             if (enemigo.tipo() == TipoEnemigo.BOSS_FINAL) {
@@ -156,6 +172,11 @@ public class Partida {
 
     public Set<String> enemigosVencidos() {
         return Set.copyOf(enemigosVencidos);
+    }
+
+    /** Hechizos lanzados en toda la partida: la ronda con la que empieza el próximo combate. */
+    public int rondasJugadas() {
+        return rondasJugadas;
     }
 
     /**

@@ -31,6 +31,7 @@ final class PartidaMapper {
                 entity.apodo,
                 entity.calabozoActual,
                 new HashSet<>(aLista(entity.enemigosVencidos)),
+                entity.rondasJugadas,
                 combate,
                 entity.caminoElegido == null ? null : Camino.valueOf(entity.caminoElegido),
                 entity.terminada);
@@ -43,6 +44,7 @@ final class PartidaMapper {
         entity.enemigosVencidos = String.join(SEPARADOR, partida.enemigosVencidos());
         entity.caminoElegido = partida.caminoElegido().map(Enum::name).orElse(null);
         entity.terminada = partida.terminada();
+        entity.rondasJugadas = partida.rondasJugadas();
         Combate combate = partida.combate().orElse(null);
         if (combate == null) {
             entity.combateEnemigoId = null;

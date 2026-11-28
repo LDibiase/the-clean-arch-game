@@ -31,14 +31,14 @@ class CombateBossFinalTest {
     }
 
     private Combate combateEsperandoCamino() {
-        Combate combate = Combate.iniciar(jefe, INVERSO);
+        Combate combate = Combate.iniciar(jefe, 0, INVERSO);
         criticos(combate, 4);
         return combate;
     }
 
     @Test
     void fase_comun_solo_usa_situaciones_sin_camino() {
-        Combate combate = Combate.iniciar(jefe, INVERSO);
+        Combate combate = Combate.iniciar(jefe, 0, INVERSO);
 
         assertThat(combate.vidaEnemigo()).isEqualTo(14);
         for (int i = 0; i < 3; i++) {
@@ -52,7 +52,7 @@ class CombateBossFinalTest {
 
     @Test
     void la_fase_comun_recicla_sus_situaciones_sin_pasar_a_las_de_camino() {
-        Combate combate = Combate.iniciar(jefe, INVERSO);
+        Combate combate = Combate.iniciar(jefe, 0, INVERSO);
 
         for (int i = 1; i <= 4; i++) {
             lanzar(combate, "f-s" + i + "-b", jefe, INVERSO);
@@ -76,7 +76,7 @@ class CombateBossFinalTest {
 
     @Test
     void un_critico_que_pasaria_de_6_se_recorta_a_6() {
-        Combate combate = Combate.iniciar(jefe, INVERSO);
+        Combate combate = Combate.iniciar(jefe, 0, INVERSO);
         criticos(combate, 3); // vida 8
         lanzar(combate, "f-s4-b", jefe, INVERSO); // parcial: vida 7
         assertThat(combate.vidaEnemigo()).isEqualTo(7);
@@ -142,7 +142,7 @@ class CombateBossFinalTest {
 
     @Test
     void elegir_camino_fuera_de_la_espera() {
-        Combate enCurso = Combate.iniciar(jefe, INVERSO);
+        Combate enCurso = Combate.iniciar(jefe, 0, INVERSO);
 
         assertThatThrownBy(() -> enCurso.elegirCamino(Camino.ESTRANGULAR, jefe, INVERSO))
                 .isInstanceOf(ReglaVioladaException.class);
@@ -186,7 +186,7 @@ class CombateBossFinalTest {
 
     @Test
     void los_corazones_no_se_recuperan_entre_fases() {
-        Combate combate = Combate.iniciar(jefe, INVERSO);
+        Combate combate = Combate.iniciar(jefe, 0, INVERSO);
         lanzar(combate, "f-s1-c", jefe, INVERSO);
         lanzar(combate, "f-s1-c", jefe, INVERSO);
         criticos(combate, 4);
@@ -211,7 +211,7 @@ class CombateBossFinalTest {
 
     @Test
     void perder_todos_los_corazones_en_la_fase_comun_pierde() {
-        Combate combate = Combate.iniciar(jefe, INVERSO);
+        Combate combate = Combate.iniciar(jefe, 0, INVERSO);
 
         for (int i = 0; i < 5; i++) {
             lanzar(combate, "f-s1-c", jefe, INVERSO);
@@ -223,7 +223,7 @@ class CombateBossFinalTest {
     @Test
     void un_boss_no_final_nunca_espera_camino() {
         Enemigo boss = Fixtures.boss("b");
-        Combate combate = Combate.iniciar(boss, INVERSO);
+        Combate combate = Combate.iniciar(boss, 0, INVERSO);
 
         for (int i = 0; i < 4; i++) {
             lanzar(combate, "a", boss, INVERSO);
@@ -237,7 +237,7 @@ class CombateBossFinalTest {
     @Test
     void un_menor_nunca_espera_camino() {
         Enemigo menor = Fixtures.menor("m");
-        Combate combate = Combate.iniciar(menor, INVERSO);
+        Combate combate = Combate.iniciar(menor, 0, INVERSO);
 
         lanzar(combate, "a", menor, INVERSO);
         assertThat(combate.estado()).isEqualTo(EstadoCombate.EN_CURSO);

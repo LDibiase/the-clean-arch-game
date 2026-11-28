@@ -17,7 +17,10 @@ public class Combate {
     private int vidaEnemigo;
     private int corazones;
     private int cursor;
-    /** Cuántos hechizos se lanzaron en este combate, con aciertos y errores; {@code cursor} cuenta situaciones. */
+    /**
+     * La ronda de la partida por la que va el combate: empieza donde iba la cuenta de la partida y avanza con cada
+     * hechizo lanzado, acierto o error; {@code cursor} cuenta situaciones.
+     */
     private int ronda;
     private List<String> ordenHechizos;
     private Camino camino;
@@ -35,11 +38,15 @@ public class Combate {
         this.estado = estado;
     }
 
-    static Combate iniciar(Enemigo enemigo, Barajador barajador) {
+    /**
+     * Empieza el combate en la ronda {@code ronda}, la que sigue en la partida: un combate nuevo no vuelve a 0, así que
+     * una ronda que se mostró en otro combate nunca vale en este.
+     */
+    static Combate iniciar(Enemigo enemigo, int ronda, Barajador barajador) {
         Validacion.requerido(enemigo, "El enemigo");
         Validacion.requerido(barajador, "El barajador");
         List<String> orden = barajador.barajar(idsDe(enemigo.situacionesDe(null).get(0).hechizos()));
-        return new Combate(enemigo.id(), enemigo.tipo().vida(), CORAZONES_INICIALES, 0, 0, orden, null,
+        return new Combate(enemigo.id(), enemigo.tipo().vida(), CORAZONES_INICIALES, 0, ronda, orden, null,
                 EstadoCombate.EN_CURSO);
     }
 
@@ -52,7 +59,8 @@ public class Combate {
     /**
      * Lanza un hechizo contra la situación actual. {@code ronda} es la ronda que el jugador tenía a la vista al
      * elegirlo: todas las situaciones usan las mismas letras, así que un pedido repetido (un reintento, otra pestaña)
-     * sería un lanzamiento válido contra la situación siguiente. Solo vale el de la ronda actual.
+     * sería un lanzamiento válido contra la situación siguiente, y el de una pestaña que se quedó en un combate
+     * anterior, uno contra este. Solo vale el de la ronda actual.
      */
     ResultadoRonda lanzar(int ronda, String hechizoId, Enemigo enemigo, Barajador barajador) {
         if (estado != EstadoCombate.EN_CURSO) {

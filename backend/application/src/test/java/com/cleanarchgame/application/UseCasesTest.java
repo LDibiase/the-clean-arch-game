@@ -301,6 +301,45 @@ class UseCasesTest {
         assertThat(ver.ejecutar(jugador)).isEqualTo(trasElPrimero);
     }
 
+    @Test
+    void un_lanzamiento_con_una_ronda_del_combate_anterior_no_se_juega_contra_el_siguiente() {
+        registrar.ejecutar(jugador, "Ana");
+        // Una pestaña se queda con esta pantalla: la primera ronda contra m1.
+        int rondaVieja = iniciar.ejecutar(jugador, "m1").combate().ronda();
+        lanzar.ejecutar(jugador, rondaVieja, "a");
+        assertThat(lanzar.ejecutar(jugador, rondaVieja + 1, "a").partida().combate().estado()).isEqualTo("GANADO");
+        VistaPartida contraM2 = iniciar.ejecutar(jugador, "m2");
+        assertThat(contraM2.combate().ronda()).isEqualTo(2);
+        int guardadosAntes = partidas.guardados();
+
+        // m2 también tiene un "c": si la ronda vieja valiera, el jugador perdería un corazón por algo que no vio.
+        assertThatThrownBy(() -> lanzar.ejecutar(jugador, rondaVieja, "c")).isInstanceOf(ReglaVioladaException.class);
+
+        assertThat(partidas.guardados()).isEqualTo(guardadosAntes);
+        assertThat(ver.ejecutar(jugador)).isEqualTo(contraM2);
+    }
+
+    @Test
+    void la_vista_muestra_la_ronda_que_sigue_en_la_partida_tambien_despues_de_bajar() {
+        registrar.ejecutar(jugador, "Ana");
+        assertThat(iniciar.ejecutar(jugador, "m1").combate().ronda()).isZero();
+        lanzar.ejecutar(jugador, 0, "c");
+        lanzar.ejecutar(jugador, 1, "a");
+        lanzar.ejecutar(jugador, 2, "a");
+
+        assertThat(iniciar.ejecutar(jugador, "m2").combate().ronda()).isEqualTo(3);
+        lanzar.ejecutar(jugador, 3, "a");
+        lanzar.ejecutar(jugador, 4, "a");
+        assertThat(vencer("boss").combate().ronda()).isEqualTo(10);
+        bajar.ejecutar(jugador);
+
+        VistaPartida enElCalabozo2 = iniciar.ejecutar(jugador, "m1");
+
+        assertThat(enElCalabozo2.calabozo().numero()).isEqualTo(2);
+        assertThat(enElCalabozo2.combate().ronda()).isEqualTo(10);
+        assertThat(lanzar.ejecutar(jugador, 10, "a").partida().combate().ronda()).isEqualTo(11);
+    }
+
     // --- Reglas violadas
 
     @Test
@@ -334,7 +373,7 @@ class UseCasesTest {
     void un_orden_de_hechizos_que_el_contenido_ya_no_reconoce_no_traba_la_partida() {
         // Se guardó con una letra que una edición del contenido renombró ("x" pasó a ser "c").
         Combate guardado = Combate.rehidratar("m1", 4, 5, 0, 0, List.of("b", "x", "a"), null, EstadoCombate.EN_CURSO);
-        partidas.precargar(Partida.rehidratar(jugador, "Ana", 1, Set.of(), guardado, null, false));
+        partidas.precargar(Partida.rehidratar(jugador, "Ana", 1, Set.of(), 0, guardado, null, false));
 
         VistaPartida vista = ver.ejecutar(jugador);
 
@@ -346,7 +385,7 @@ class UseCasesTest {
     void un_combate_contra_un_enemigo_que_ya_no_existe_se_ve_como_sin_combate_y_se_reemplaza() {
         Combate huerfano = Combate.rehidratar("c1-renombrado", 3, 4, 1, 2, List.of("a", "b", "c"), null,
                 EstadoCombate.EN_CURSO);
-        partidas.precargar(Partida.rehidratar(jugador, "Ana", 1, Set.of(), huerfano, null, false));
+        partidas.precargar(Partida.rehidratar(jugador, "Ana", 1, Set.of(), 2, huerfano, null, false));
 
         VistaPartida vista = ver.ejecutar(jugador);
 
@@ -355,6 +394,8 @@ class UseCasesTest {
         VistaPartida nuevo = iniciar.ejecutar(jugador, "m1");
         assertThat(nuevo.combate().enemigoId()).isEqualTo("m1");
         assertThat(nuevo.combate().vidaEnemigo()).isEqualTo(4);
+        // El combate descartado ya había mostrado las rondas 0 y 1: el nuevo sigue la cuenta.
+        assertThat(nuevo.combate().ronda()).isEqualTo(2);
     }
 
     // --- Disponible

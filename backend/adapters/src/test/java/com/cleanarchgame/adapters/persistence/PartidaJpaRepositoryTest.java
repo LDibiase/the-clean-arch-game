@@ -94,7 +94,7 @@ class PartidaJpaRepositoryTest {
     void guarda_y_recupera_combate_en_curso() {
         Combate combate = Combate.rehidratar("jefe-final", 6, 3, 2, 5, List.of("c", "a", "b"),
                 Camino.ESTRANGULAR, EstadoCombate.EN_CURSO);
-        repository.guardar(Partida.rehidratar(jugadorId, "Ada", 2, Set.of("m1", "m2"), combate, null, false));
+        repository.guardar(Partida.rehidratar(jugadorId, "Ada", 2, Set.of("m1", "m2"), 5, combate, null, false));
 
         recargar();
         Partida recuperada = repository.buscar(jugadorId).orElseThrow();
@@ -115,7 +115,7 @@ class PartidaJpaRepositoryTest {
     @Test
     void la_ronda_del_combate_se_guarda_en_su_columna_y_se_recupera() {
         Combate combate = Combate.rehidratar("m1", 2, 4, 1, 7, List.of("b", "a", "c"), null, EstadoCombate.EN_CURSO);
-        repository.guardar(Partida.rehidratar(jugadorId, "Ada", 1, Set.of(), combate, null, false));
+        repository.guardar(Partida.rehidratar(jugadorId, "Ada", 1, Set.of(), 7, combate, null, false));
 
         recargar();
 
@@ -128,8 +128,8 @@ class PartidaJpaRepositoryTest {
     @Test
     void sin_combate_la_ronda_queda_vacia() {
         Combate combate = Combate.rehidratar("m1", 2, 4, 1, 7, List.of("b", "a", "c"), null, EstadoCombate.EN_CURSO);
-        repository.guardar(Partida.rehidratar(jugadorId, "Ada", 1, Set.of(), combate, null, false));
-        repository.guardar(Partida.rehidratar(jugadorId, "Ada", 2, Set.of(), null, null, false));
+        repository.guardar(Partida.rehidratar(jugadorId, "Ada", 1, Set.of(), 7, combate, null, false));
+        repository.guardar(Partida.rehidratar(jugadorId, "Ada", 2, Set.of(), 7, null, null, false));
 
         recargar();
 
@@ -139,10 +139,25 @@ class PartidaJpaRepositoryTest {
     }
 
     @Test
+    void la_cuenta_de_rondas_de_la_partida_se_guarda_y_se_recupera_sin_combate() {
+        // Recién bajada de calabozo: no queda combate, pero la partida ya jugó 9 rondas.
+        repository.guardar(Partida.rehidratar(jugadorId, "Ada", 2, Set.of(), 9, null, null, false));
+
+        recargar();
+
+        Integer enLaBase = jdbc.queryForObject(
+                "select rondas_jugadas from partida where jugador_id = ?", Integer.class, jugadorId);
+        assertThat(enLaBase).isEqualTo(9);
+        Partida recuperada = repository.buscar(jugadorId).orElseThrow();
+        assertThat(recuperada.combate()).isEmpty();
+        assertThat(recuperada.rondasJugadas()).isEqualTo(9);
+    }
+
+    @Test
     void combate_esperando_camino_conserva_orden_vacio_y_sin_camino() {
         Combate combate = Combate.rehidratar("jefe-final", 6, 4, 3, 4, List.of(), null,
                 EstadoCombate.ESPERANDO_CAMINO);
-        repository.guardar(Partida.rehidratar(jugadorId, "Ada", 3, Set.of(), combate, null, false));
+        repository.guardar(Partida.rehidratar(jugadorId, "Ada", 3, Set.of(), 4, combate, null, false));
 
         recargar();
         Combate recuperado = repository.buscar(jugadorId).orElseThrow().combate().orElseThrow();
@@ -156,7 +171,7 @@ class PartidaJpaRepositoryTest {
     void guarda_y_recupera_partida_terminada_con_camino_elegido() {
         Combate ganado = Combate.rehidratar("jefe-final", 0, 2, 1, 9, List.of("a", "b"),
                 Camino.REFACTOR_INTERNO, EstadoCombate.GANADO);
-        repository.guardar(Partida.rehidratar(jugadorId, "Ada", 3, Set.of("jefe-final"), ganado,
+        repository.guardar(Partida.rehidratar(jugadorId, "Ada", 3, Set.of("jefe-final"), 9, ganado,
                 Camino.REFACTOR_INTERNO, true));
 
         recargar();
@@ -175,7 +190,7 @@ class PartidaJpaRepositoryTest {
     @Test
     void guardar_dos_veces_actualiza_en_lugar_de_duplicar() {
         repository.guardar(Partida.nueva(jugadorId, "Ada"));
-        repository.guardar(Partida.rehidratar(jugadorId, "Ada", 2, Set.of(), null, null, false));
+        repository.guardar(Partida.rehidratar(jugadorId, "Ada", 2, Set.of(), 0, null, null, false));
         recargar();
 
         Integer filas = jdbc.queryForObject(
@@ -187,8 +202,8 @@ class PartidaJpaRepositoryTest {
     @Test
     void guardar_sin_combate_borra_el_combate_anterior() {
         Combate combate = Combate.rehidratar("m1", 4, 5, 0, 0, List.of("a", "b"), null, EstadoCombate.EN_CURSO);
-        repository.guardar(Partida.rehidratar(jugadorId, "Ada", 1, Set.of(), combate, null, false));
-        repository.guardar(Partida.rehidratar(jugadorId, "Ada", 2, Set.of(), null, null, false));
+        repository.guardar(Partida.rehidratar(jugadorId, "Ada", 1, Set.of(), 0, combate, null, false));
+        repository.guardar(Partida.rehidratar(jugadorId, "Ada", 2, Set.of(), 0, null, null, false));
 
         recargar();
         assertThat(repository.buscar(jugadorId).orElseThrow().combate()).isEmpty();
@@ -200,7 +215,7 @@ class PartidaJpaRepositoryTest {
         entityManager.flush();
         jdbc.update("update partida set actualizada_en = '2000-01-01T00:00:00Z' where jugador_id = ?", jugadorId);
         entityManager.clear();
-        repository.guardar(Partida.rehidratar(jugadorId, "Ada", 2, Set.of(), null, null, false));
+        repository.guardar(Partida.rehidratar(jugadorId, "Ada", 2, Set.of(), 0, null, null, false));
         entityManager.flush();
 
         Integer vieja = jdbc.queryForObject(
@@ -232,9 +247,9 @@ class PartidaJpaRepositoryTest {
             repository.buscar(jugadorId).orElseThrow();
             segunda.executeWithoutResult(s2 -> {
                 repository.buscar(jugadorId).orElseThrow();
-                repository.guardar(Partida.rehidratar(jugadorId, "Ada", 2, Set.of(), null, null, false));
+                repository.guardar(Partida.rehidratar(jugadorId, "Ada", 2, Set.of(), 0, null, null, false));
             });
-            repository.guardar(Partida.rehidratar(jugadorId, "Ada", 3, Set.of(), null, null, false));
+            repository.guardar(Partida.rehidratar(jugadorId, "Ada", 3, Set.of(), 0, null, null, false));
         })).isInstanceOf(ObjectOptimisticLockingFailureException.class);
 
         int calabozo = new TransactionTemplate(transactionManager)

@@ -147,7 +147,7 @@ en `domain` ya no compila, y sumar la dependencia para que compile rompe el buil
 ### Un hechizo de punta a punta
 
 Esto es lo que pasa cuando el navegador manda `POST /api/combates/actual/hechizos` con el cuerpo
-`{"ronda": 0, "hechizoId": "a"}` y el header `X-Jugador-Id`:
+`{"ronda": 7, "hechizoId": "a"}` y el header `X-Jugador-Id`:
 
 1. [`CombateController.lanzar`](backend/adapters/src/main/java/com/cleanarchgame/adapters/web/CombateController.java)
    recibe el pedido. Es lo único que sabe de HTTP: no tiene reglas.
@@ -173,8 +173,10 @@ Esto es lo que pasa cuando el navegador manda `POST /api/combates/actual/hechizo
    que se implementa leyendo los YAML de contenido.
 8. [`Partida.lanzarHechizo`](backend/domain/src/main/java/com/cleanarchgame/domain/Partida.java) delega en
    [`Combate.lanzar`](backend/domain/src/main/java/com/cleanarchgame/domain/Combate.java), donde viven las reglas: un
-   hechizo de otra ronda (un pedido repetido) se rechaza, un error resta un corazón y, si quedan corazones, baraja los
-   hechizos, un golpe aplica el daño, y al vencer al enemigo la partida lo anota.
+   hechizo de otra ronda (un pedido repetido, o el de una pestaña que quedó en un combate anterior) se rechaza, un error
+   resta un corazón y, si quedan corazones, baraja los hechizos, un golpe aplica el daño, y al vencer al enemigo la
+   partida lo anota. La partida también suma el lanzamiento a su cuenta de rondas, con la que empieza el combate
+   siguiente: un combate nuevo no vuelve a 0, así que una ronda vale en un solo combate.
 9. El caso de uso guarda con `PartidaRepository.guardar`; `PartidaJpaRepository.guardar` copia el estado de la partida a
    la entity con `PartidaMapper.copiarA`, y el repository de Spring Data la persiste.
 10. Con el resultado arma una `VistaRonda`, que se devuelve al controller.

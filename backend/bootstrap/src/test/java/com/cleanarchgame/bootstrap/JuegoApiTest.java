@@ -99,6 +99,7 @@ class JuegoApiTest {
         assertThat(registro.json.get("calabozo").get("enemigos")).hasSize(3);
         assertThat(registro.json.get("puedeBajar").asBoolean()).isFalse();
 
+        int lanzados = 0;
         for (String enemigoId : ENEMIGOS_EN_ORDEN) {
             Resp inicio = iniciar(jugador, enemigoId);
             assertThat(inicio.status).isEqualTo(200);
@@ -106,12 +107,14 @@ class JuegoApiTest {
             assertThat(combate.get("enemigoId").asText()).isEqualTo(enemigoId);
             assertThat(combate.get("estado").asText()).isEqualTo("EN_CURSO");
             assertThat(combate.get("corazones").asInt()).isEqualTo(5);
-            assertThat(combate.get("ronda").asInt()).isZero();
+            // La ronda cuenta los hechizos de toda la partida: cada combate empieza donde terminó el anterior.
+            assertThat(combate.get("ronda").asInt()).isEqualTo(lanzados);
 
             JsonNode partida = inicio.json;
             while ("EN_CURSO".equals(partida.get("combate").get("estado").asText())) {
                 int vidaAntes = partida.get("combate").get("vidaEnemigo").asInt();
                 Resp ronda = lanzar(jugador, partida, hechizoCritico(partida));
+                lanzados++;
                 assertThat(ronda.status).isEqualTo(200);
                 assertThat(ronda.json.get("efectividad").asText()).isEqualTo("CRITICO");
                 assertThat(ronda.json.get("danio").asInt()).isEqualTo(2);
@@ -474,6 +477,30 @@ class JuegoApiTest {
 
         assertError(reenvio, 409, "regla_violada");
         assertThat(get("/api/partida", jugador.toString()).json).isEqualTo(despuesDelPrimero);
+    }
+
+    @Test
+    void una_ronda_del_combate_anterior_es_409_contra_el_siguiente_enemigo_y_no_cambia_nada() throws Exception {
+        UUID jugador = UUID.randomUUID();
+        registrar(jugador, "Ana");
+        // Una pestaña vieja se queda con esta pantalla: la primera ronda contra el slime.
+        Resp contraElSlime = iniciar(jugador, SLIME);
+        int rondaVieja = contraElSlime.json.get("combate").get("ronda").asInt();
+        JsonNode slimeVencido = lanzarCriticosMientrasSigaEnCurso(jugador, contraElSlime.json);
+        assertThat(slimeVencido.get("combate").get("estado").asText()).isEqualTo("GANADO");
+
+        Resp contraElDuende = iniciar(jugador, DUENDE);
+        assertThat(contraElDuende.status).as(contraElDuende.body).isEqualTo(200);
+        assertThat(contraElDuende.json.get("combate").get("ronda").asInt())
+                .isEqualTo(slimeVencido.get("combate").get("ronda").asInt());
+
+        // La pestaña vieja lanza con su ronda una letra que el duende también tiene: si valiera, sería un error contra
+        // una situación que el jugador no vio, y le costaría un corazón.
+        String malo = hechizoConEfectividad(contraElDuende.json, Efectividad.ERROR).id();
+        Resp vieja = lanzarEnLaRonda(jugador, rondaVieja, malo);
+
+        assertError(vieja, 409, "regla_violada");
+        assertThat(get("/api/partida", jugador.toString()).json).isEqualTo(contraElDuende.json);
     }
 
     @Test

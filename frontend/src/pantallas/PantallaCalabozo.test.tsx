@@ -62,7 +62,7 @@ describe('PantallaCalabozo', () => {
     expect(within(elemento('Slime de SQL')).queryByRole('button')).not.toBeInTheDocument()
     expect(within(elemento('Controller Obeso')).queryByRole('button')).not.toBeInTheDocument()
 
-    fetchMock.mockResolvedValueOnce(respuestaJson(200, partidaEnCombate({ enemigoId: 'c1-duende-validaciones' })))
+    fetchMock.mockResolvedValueOnce(respuestaJson(200, partidaEnCombate({ enemigoId: 'c1-duende-validaciones', ronda: 2 })))
     await usuario.click(botones[0])
 
     expect(llamadas(fetchMock)).toEqual(['GET /api/partida', 'POST /api/combates'])

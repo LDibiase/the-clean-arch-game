@@ -403,10 +403,11 @@ describe('PantallaCombate', () => {
 
   it('perdido_ofrece_reintentar', async () => {
     const usuario = userEvent.setup()
-    montarApp(fetchMock, partidaEnCombate({ estado: 'PERDIDO', corazones: 0, situacion: null }))
+    montarApp(fetchMock, partidaEnCombate({ estado: 'PERDIDO', corazones: 0, situacion: null, ronda: 5 }))
     await waitFor(async () => expect(await screen.findByRole('heading', { name: 'Te quedaste sin corazones' })).toHaveFocus())
     expect(screen.queryByRole('button', { name: 'Volver a la sala' })).not.toBeInTheDocument()
-    fetchMock.mockResolvedValueOnce(respuestaJson(200, partidaEnCombate()))
+    // El reintento sigue la cuenta de rondas del combate perdido.
+    fetchMock.mockResolvedValueOnce(respuestaJson(200, partidaEnCombate({ ronda: 5 })))
 
     await usuario.click(screen.getByRole('button', { name: 'Reintentar' }))
 

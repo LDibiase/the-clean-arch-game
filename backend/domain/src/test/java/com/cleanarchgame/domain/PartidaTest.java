@@ -23,9 +23,15 @@ class PartidaTest {
         return Partida.nueva(jugador, "Ada");
     }
 
+    /** Partida guardada cuya cuenta de rondas va por la del combate (o en 0 sin combate), como la deja el juego. */
     private Partida enElCalabozo(int numero, Set<String> vencidos, Combate combate, Camino camino,
             boolean terminada) {
-        return Partida.rehidratar(jugador, "Ada", numero, vencidos, combate, camino, terminada);
+        return enElCalabozo(numero, vencidos, combate == null ? 0 : combate.ronda(), combate, camino, terminada);
+    }
+
+    private Partida enElCalabozo(int numero, Set<String> vencidos, int rondasJugadas, Combate combate,
+            Camino camino, boolean terminada) {
+        return Partida.rehidratar(jugador, "Ada", numero, vencidos, rondasJugadas, combate, camino, terminada);
     }
 
     /** Partida en el último calabozo con los dos menores ya vencidos. */
@@ -39,9 +45,9 @@ class PartidaTest {
         }
     }
 
-    /** Lanza en la ronda en la que está el combate (o en la 0 si no hay combate), como el jugador al día. */
+    /** Lanza en la ronda del combate (o en la de la partida si no hay combate), como el jugador que está al día. */
     private static ResultadoRonda lanzarHechizo(Partida partida, String hechizo, Calabozo calabozo) {
-        int ronda = partida.combate().map(Combate::ronda).orElse(0);
+        int ronda = partida.combate().map(Combate::ronda).orElse(partida.rondasJugadas());
         return partida.lanzarHechizo(ronda, hechizo, calabozo, IDENTIDAD);
     }
 
@@ -69,7 +75,7 @@ class PartidaTest {
                 .map(c -> List.of(c.enemigoId(), c.vidaEnemigo(), c.corazones(), c.cursor(), c.ronda(),
                         c.ordenHechizos(), String.valueOf(c.camino()), c.estado()).toString())
                 .orElse("sin combate");
-        return List.of(p.calabozoActual(), new java.util.TreeSet<>(p.enemigosVencidos()), combate,
+        return List.of(p.calabozoActual(), new java.util.TreeSet<>(p.enemigosVencidos()), p.rondasJugadas(), combate,
                 p.caminoElegido().map(Enum::name).orElse("sin camino"), p.terminada()).toString();
     }
 
@@ -82,6 +88,7 @@ class PartidaTest {
         assertThat(partida.jugadorId()).isEqualTo(jugador);
         assertThat(partida.calabozoActual()).isEqualTo(1);
         assertThat(partida.enemigosVencidos()).isEmpty();
+        assertThat(partida.rondasJugadas()).isZero();
         assertThat(partida.combate()).isEmpty();
         assertThat(partida.caminoElegido()).isEmpty();
         assertThat(partida.terminada()).isFalse();
@@ -324,7 +331,7 @@ class PartidaTest {
 
     @Test
     void no_se_puede_bajar_con_un_combate_abierto() {
-        Combate enCurso = Combate.iniciar(uno.boss(), IDENTIDAD);
+        Combate enCurso = Combate.iniciar(uno.boss(), 0, IDENTIDAD);
         Partida partida = enElCalabozo(1, Set.of("m1", "m2", "boss"), enCurso, null, false);
         String antes = estadoDe(partida);
 
@@ -420,6 +427,173 @@ class PartidaTest {
         assertThatThrownBy(() -> partida.iniciarCombate(Fixtures.calabozo(6), "boss", IDENTIDAD))
                 .isInstanceOf(ReglaVioladaException.class);
         assertThat(estadoDe(partida)).isEqualTo(antes);
+    }
+
+    // ---- rondas: la cuenta es de toda la partida, así que una ronda vale en un solo combate ----
+
+    private static int rondaDelCombate(Partida partida) {
+        return partida.combate().orElseThrow().ronda();
+    }
+
+    /**
+     * Ninguna ronda entre {@code desde} y {@code hasta} (sin incluirla) vale ahora: cada lanzamiento se rechaza y la
+     * partida queda como estaba. Se lanza el hechizo erróneo, el que le costaría un corazón al jugador si se jugara.
+     */
+    private static void rechazaLasRondas(Partida partida, Calabozo calabozo, int desde, int hasta) {
+        String antes = estadoDe(partida);
+        for (int ronda = desde; ronda < hasta; ronda++) {
+            int vieja = ronda;
+            assertThatThrownBy(() -> partida.lanzarHechizo(vieja, "c", calabozo, IDENTIDAD))
+                    .as("ronda %d", vieja)
+                    .isInstanceOf(ReglaVioladaException.class);
+        }
+        assertThat(estadoDe(partida)).isEqualTo(antes);
+    }
+
+    @Test
+    void contra_el_siguiente_enemigo_una_ronda_del_combate_anterior_se_rechaza() {
+        Partida partida = nueva();
+        partida.iniciarCombate(uno, "m1", IDENTIDAD);
+        lanzarHechizo(partida, "c", uno);
+        lanzar(partida, uno, "a", 2);
+        assertThat(partida.rondasJugadas()).isEqualTo(3);
+
+        partida.iniciarCombate(uno, "m2", IDENTIDAD);
+
+        // Una pestaña vieja que sigue mostrando a m1 manda una de sus rondas, con una letra que m2 también tiene.
+        assertThat(rondaDelCombate(partida)).isEqualTo(3);
+        assertThat(partida.rondasJugadas()).isEqualTo(3);
+        rechazaLasRondas(partida, uno, 0, 3);
+    }
+
+    @Test
+    void al_reintentar_tras_perder_una_ronda_del_combate_perdido_se_rechaza() {
+        Partida partida = nueva();
+        partida.iniciarCombate(uno, "m1", IDENTIDAD);
+        lanzar(partida, uno, "c", Combate.CORAZONES_INICIALES);
+        assertThat(partida.combate().orElseThrow().estado()).isEqualTo(EstadoCombate.PERDIDO);
+
+        partida.iniciarCombate(uno, "m1", IDENTIDAD);
+
+        assertThat(rondaDelCombate(partida)).isEqualTo(Combate.CORAZONES_INICIALES);
+        assertThat(partida.rondasJugadas()).isEqualTo(Combate.CORAZONES_INICIALES);
+        rechazaLasRondas(partida, uno, 0, Combate.CORAZONES_INICIALES);
+    }
+
+    @Test
+    void al_repetir_al_boss_final_una_ronda_de_la_pelea_anterior_se_rechaza() {
+        Partida partida = frenteAlBossFinal();
+        vencerAlBossFinal(partida, Camino.ESTRANGULAR); // 4 lanzamientos en la fase común y 3 en la de camino
+
+        partida.iniciarCombate(seis, "boss-final", IDENTIDAD);
+
+        assertThat(rondaDelCombate(partida)).isEqualTo(7);
+        assertThat(partida.rondasJugadas()).isEqualTo(7);
+        rechazaLasRondas(partida, seis, 0, 7);
+    }
+
+    @Test
+    void tras_bajar_una_ronda_del_calabozo_anterior_se_rechaza_en_el_primer_combate() {
+        Partida partida = nueva();
+        vencerHastaElBoss(partida, uno);
+        vencer(partida, uno, "boss", 5); // 2 + 2 + 5 lanzamientos
+
+        partida.bajar(uno, TOTAL);
+
+        // Bajar descarta el combate, pero no la cuenta.
+        assertThat(partida.combate()).isEmpty();
+        assertThat(partida.rondasJugadas()).isEqualTo(9);
+        partida.iniciarCombate(dos, "m1", IDENTIDAD);
+        assertThat(rondaDelCombate(partida)).isEqualTo(9);
+        rechazaLasRondas(partida, dos, 0, 9);
+    }
+
+    @Test
+    void elegir_el_camino_no_reinicia_la_ronda_y_las_de_la_fase_comun_se_rechazan() {
+        // La partida ya lleva 20 rondas en los calabozos anteriores.
+        Partida partida = enElCalabozo(6, Set.of("m1", "m2"), 20, null, null, false);
+        partida.iniciarCombate(seis, "boss-final", IDENTIDAD);
+        lanzar(partida, seis, "a", 4);
+
+        partida.elegirCamino(Camino.REFACTOR_INTERNO, seis, IDENTIDAD);
+
+        assertThat(rondaDelCombate(partida)).isEqualTo(24);
+        assertThat(partida.rondasJugadas()).isEqualTo(24);
+        rechazaLasRondas(partida, seis, 0, 24);
+        partida.lanzarHechizo(24, "a", seis, IDENTIDAD);
+        assertThat(partida.rondasJugadas()).isEqualTo(25);
+    }
+
+    @Test
+    void un_combate_huerfano_no_hace_retroceder_la_cuenta() {
+        // Una edición del contenido renombró al enemigo de un combate que iba por la ronda 6, y la cuenta guardada
+        // quedó atrás (una versión anterior siguió jugando ese combate sin conocerla).
+        Combate huerfano = Combate.rehidratar("m1-viejo", 3, 4, 1, 6, List.of("a", "b", "c"), null,
+                EstadoCombate.EN_CURSO);
+        Partida partida = enElCalabozo(1, Set.of(), 2, huerfano, null, false);
+        assertThat(partida.combateEn(uno)).isEmpty();
+
+        partida.iniciarCombate(uno, "m1", IDENTIDAD);
+
+        assertThat(rondaDelCombate(partida)).isEqualTo(6);
+        assertThat(partida.rondasJugadas()).isEqualTo(6);
+        rechazaLasRondas(partida, uno, 0, 6);
+    }
+
+    /** Lanzamientos aceptados en lo que va del test, contados aparte de la partida. */
+    private int lanzados;
+
+    /** Inicia el combate y lanza {@code veces} veces, comprobando antes de cada lanzamiento que va por la que sigue. */
+    private void pelear(Partida partida, Calabozo calabozo, String enemigoId, String hechizo, int veces) {
+        partida.iniciarCombate(calabozo, enemigoId, IDENTIDAD);
+        lanzarContando(partida, calabozo, hechizo, veces);
+    }
+
+    private void lanzarContando(Partida partida, Calabozo calabozo, String hechizo, int veces) {
+        for (int i = 0; i < veces; i++) {
+            assertThat(rondaDelCombate(partida)).isEqualTo(lanzados);
+            lanzarHechizo(partida, hechizo, calabozo);
+            lanzados++;
+        }
+    }
+
+    @Test
+    void en_toda_la_partida_cada_lanzamiento_va_en_la_ronda_siguiente_y_ninguna_se_repite() {
+        int total = 3;
+        Calabozo tres = Fixtures.calabozoFinal(3);
+        Partida partida = nueva();
+
+        // Calabozo 1: pierde contra m1, lo reintenta y vence a todos.
+        pelear(partida, uno, "m1", "c", Combate.CORAZONES_INICIALES);
+        pelear(partida, uno, "m1", "a", 2);
+        pelear(partida, uno, "m2", "a", 2);
+        pelear(partida, uno, "boss", "a", 5);
+        partida.bajar(uno, total);
+        assertThat(partida.rondasJugadas()).isEqualTo(lanzados);
+
+        pelear(partida, dos, "m1", "a", 2);
+        pelear(partida, dos, "m2", "a", 2);
+        pelear(partida, dos, "boss", "a", 5);
+        partida.bajar(dos, total);
+        assertThat(partida.rondasJugadas()).isEqualTo(lanzados);
+
+        // Calabozo final: el boss final por un camino, una revancha perdida en la fase de camino y otra ganada.
+        pelear(partida, tres, "m1", "a", 2);
+        pelear(partida, tres, "m2", "a", 2);
+        pelear(partida, tres, "boss-final", "a", 4);
+        partida.elegirCamino(Camino.ESTRANGULAR, tres, IDENTIDAD);
+        lanzarContando(partida, tres, "a", 3);
+        assertThat(partida.terminada()).isTrue();
+        pelear(partida, tres, "boss-final", "a", 4);
+        partida.elegirCamino(Camino.REFACTOR_INTERNO, tres, IDENTIDAD);
+        lanzarContando(partida, tres, "c", Combate.CORAZONES_INICIALES);
+        assertThat(partida.combate().orElseThrow().estado()).isEqualTo(EstadoCombate.PERDIDO);
+        pelear(partida, tres, "boss-final", "a", 4);
+        partida.elegirCamino(Camino.REFACTOR_INTERNO, tres, IDENTIDAD);
+        lanzarContando(partida, tres, "a", 3);
+
+        assertThat(partida.caminoElegido()).contains(Camino.REFACTOR_INTERNO);
+        assertThat(partida.rondasJugadas()).isEqualTo(lanzados);
     }
 
     // ---- calabozo incorrecto ----
@@ -548,15 +722,30 @@ class PartidaTest {
         Combate combate = Combate.rehidratar("boss-final", 0, 3, 1, 8, List.of("a"), Camino.ESTRANGULAR,
                 EstadoCombate.GANADO);
 
-        Partida partida = enElCalabozo(6, Set.of("m1", "m2", "boss-final"), combate, Camino.ESTRANGULAR, true);
+        Partida partida = enElCalabozo(6, Set.of("m1", "m2", "boss-final"), 11, combate, Camino.ESTRANGULAR, true);
 
         assertThat(partida.calabozoActual()).isEqualTo(6);
+        assertThat(partida.rondasJugadas()).isEqualTo(11);
         assertThat(partida.combate()).containsSame(combate);
         assertThat(partida.apodo()).isEqualTo("Ada");
         assertThat(partida.jugadorId()).isEqualTo(jugador);
         assertThat(partida.enemigosVencidos()).containsExactlyInAnyOrder("m1", "m2", "boss-final");
         assertThat(partida.caminoElegido()).contains(Camino.ESTRANGULAR);
         assertThat(partida.terminada()).isTrue();
+    }
+
+    @Test
+    void rehidratar_no_deja_la_cuenta_por_detras_del_combate_guardado() {
+        // Una versión anterior pudo seguir jugando el combate sin conocer la cuenta: la cuenta se pone a la par.
+        Combate ganado = Combate.rehidratar("m1", 0, 5, 1, 6, List.of("a", "b", "c"), null, EstadoCombate.GANADO);
+
+        Partida atrasada = enElCalabozo(1, Set.of("m1"), 2, ganado, null, false);
+        Partida adelantada = enElCalabozo(1, Set.of("m1"), 9, ganado, null, false);
+
+        assertThat(atrasada.rondasJugadas()).isEqualTo(6);
+        assertThat(adelantada.rondasJugadas()).isEqualTo(9);
+        atrasada.iniciarCombate(uno, "m2", IDENTIDAD);
+        assertThat(rondaDelCombate(atrasada)).isEqualTo(6);
     }
 
     @Test

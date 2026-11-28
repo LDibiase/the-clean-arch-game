@@ -156,7 +156,7 @@ describe('PantallaFinal', () => {
   it('rejugar_inicia_combate_con_el_boss_final', async () => {
     const usuario = await conFinal(partidaTerminada('ESTRANGULAR', { calabozo: fabricaCalabozoFinal({ id: 'jefe-del-estado' }) }))
     fetchMock.mockResolvedValueOnce(
-      respuestaJson(200, partidaTerminada('ESTRANGULAR', { combate: fabricaCombate({ enemigoId: 'jefe-del-estado' }) })),
+      respuestaJson(200, partidaTerminada('ESTRANGULAR', { combate: fabricaCombate({ enemigoId: 'jefe-del-estado', ronda: 56 }) })),
     )
 
     await usuario.click(screen.getByRole('button', { name: 'Enfrentar a El Monolito por el otro camino' }))

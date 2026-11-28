@@ -36,6 +36,10 @@ class PartidaEntity {
     @Column(name = "terminada", nullable = false)
     boolean terminada;
 
+    /** La cuenta de rondas de toda la partida; se guarda aunque no haya combate, como recién bajada de calabozo. */
+    @Column(name = "rondas_jugadas", nullable = false)
+    int rondasJugadas;
+
     /** Hay combate si y solo si este campo no es nulo; el resto de las columnas del combate van con él. */
     @Column(name = "combate_enemigo_id")
     String combateEnemigoId;
