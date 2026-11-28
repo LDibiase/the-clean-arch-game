@@ -1,0 +1,895 @@
+# Calabozo 4: la regla de dependencia, puertos e inversión.
+# Reglas de escritura en docs/contenido/guia-de-contenido.md.
+numero: 4
+nombre: La Guarida del Esquema
+introduccion: >
+  Arriba cada caso de uso encontró su intención; acá abajo aparece lo que
+  escondía "el repository": la clase de JPA, y con ella la base metida en
+  el negocio. La regla de dependencia: el código apunta hacia adentro, y ni
+  el dominio ni los casos de uso conocen la base, el mail o el framework.
+  El caso de uso declara a su lado la interfaz que necesita (un puerto), en
+  palabras de la escuela, errores incluidos; afuera un adapter la
+  implementa, y la configuración hace el new. Cuenta la flecha, no la
+  interfaz: una que vive en persistencia o habla de Pageable no invierte
+  nada, y lo de adentro, como un cálculo, no necesita ninguna. @Entity en el
+  dominio es framework donde no va, pero cuánto y qué tan rápido separar un
+  modelo de persistencia, con su mapeo, es criterio. El premio: el caso de
+  uso se prueba con un puerto en memoria, sin base.
+enemigos:
+
+  - id: c4-murcielago-jpa
+    nombre: Murciélago JPA
+    tipo: MENOR
+    concepto: El dominio no se dobla a la medida de la base
+    situaciones:
+
+      - id: c4-murcielago-jpa-1
+        contexto: >
+          Las bajas no ocupan cupo, así que alguien le puso un @Where a las
+          inscripciones de Curso. Anduvo, hasta que el informe de bajas del
+          año, que recorre curso.getInscripciones(), salió vacío.
+        codigo: |
+          @Entity
+          public class Curso {
+            // Las bajas no ocupan cupo:
+            @OneToMany(mappedBy = "curso")
+            @Where(clause = "fecha_baja IS NULL")
+            private List<Inscripcion> inscripciones;
+            private int cupoMaximo;
+            public int cupoDisponible() {
+              return cupoMaximo - inscripciones.size();
+            }
+          }
+
+          // InformeDeBajasUseCase
+          curso.getInscripciones().stream()
+              .filter(i -> !i.vigente()) // nunca hay
+        codigoArreglado: |
+          // En Curso: la regla, en Java y a la vista
+          public List<Inscripcion> vigentes() {
+            return inscripciones.stream()
+                .filter(Inscripcion::vigente).toList();
+          }
+          public int cupoDisponible() {
+            return cupoMaximo - vigentes().size();
+          }
+          // Sin @Where la colección trae todas; quien
+          // la leía por los vigentes pasa a vigentes().
+          // (@Entity y @OneToMany siguen, por ahora.)
+          // InformeDeBajasUseCase ya las encuentra:
+          curso.getInscripciones().stream()
+              .filter(i -> !i.vigente())
+        hechizos:
+          - id: a
+            nombre: Sumar a Curso una segunda colección con @Where para las bajas
+            efectividad: ERROR
+            explicacion: >
+              Otra anotación de Hibernate en el dominio, y dos colecciones que
+              leen la misma tabla con filtros escritos en SQL. El informe sale,
+              pero cada regla nueva sobre inscripciones va a pedir su @Where.
+          - id: b
+            nombre: Contar solo las vigentes en cupoDisponible() y borrar el @Where
+            efectividad: CRITICO
+            explicacion: >
+              La regla queda en Java, a la vista, y se prueba con un new: un Curso
+              armado a mano y uno que trajo Hibernate cuentan igual. La colección
+              vuelve a traer todo, y el informe encuentra sus bajas.
+          - id: c
+            nombre: Pedirle las bajas al repository desde el caso de uso del informe
+            efectividad: PARCIAL
+            explicacion: >
+              El informe sale, y por la capa de negocio. Pero el @Where sigue: la
+              regla del cupo vive en un string de SQL adentro del dominio, y el
+              próximo que recorra getInscripciones() se lleva la misma sorpresa.
+          - id: d
+            nombre: Traer las bajas con un JdbcTemplate en el caso de uso del informe
+            efectividad: ERROR
+            explicacion: >
+              El informe sale, eso es real. Pero JdbcTemplate y SQL entran al
+              caso de uso, y el @Where sigue escondiendo las bajas para todos los
+              demás: la base subió un piso en vez de bajar uno.
+
+      - id: c4-murcielago-jpa-2
+        contexto: >
+          Para guardarlo con JPA, Dni dejó de ser record: ahora es @Embeddable,
+          con constructor vacío y setNumero(). La importación corrige DNI con
+          ese setter, que no limpia, y ya entraron 35 con puntos que el buscador
+          no encuentra. Alumno, con 40 columnas y seis relaciones, sigue con
+          @Entity.
+        codigo: |
+          // Antes un record; ahora, para JPA:
+          @Embeddable
+          public class Dni {
+            @Column(name = "dni")
+            private String numero;
+
+            protected Dni() {}
+            public Dni(String n) { setNumero(limpio(n)); }
+            public void setNumero(String n) {
+              this.numero = n;
+            }
+          }
+
+          // ImportarPlanillaUseCase
+          alumno.getDni().setNumero(fila.dni());
+        codigoArreglado: |
+          // Dominio: Dni vuelve a ser el record que limpia
+          public record Dni(String numero) { ... }
+          // Persistencia (Alumno sigue con @Entity):
+          @Converter(autoApply = true)
+          class DniConverter
+              implements AttributeConverter<Dni, String> {
+            public String convertToDatabaseColumn(Dni d) {
+              return d.numero();
+            }
+            public Dni convertToEntityAttribute(String s) {
+              return new Dni(s);
+            }
+          }
+          // La importación hace corregirDni(new Dni(..)).
+          // Una migración limpia los 35 con puntos.
+        hechizos:
+          - id: a
+            nombre: Separar Alumno en un AlumnoJpaEntity con su mapper y Dni como record
+            efectividad: PARCIAL
+            explicacion: >
+              Resuelve, y de paso deja a Alumno sin JPA: el mapper arma cada Dni
+              con su constructor. El costo es mapear 40 columnas y seis relaciones
+              para arreglar un valor; separar Alumno puede esperar a que haya que
+              tocarlo.
+          - id: b
+            nombre: Limpiar el número en un @PrePersist de Alumno y dejar el setter
+            efectividad: ERROR
+            explicacion: >
+              Una anotación de JPA más en el dominio, y ni siquiera alcanza:
+              @PrePersist corre al insertar, y la corrección de la importación es
+              un update. Los DNI con puntos siguen entrando.
+          - id: c
+            nombre: Devolver Dni a record y convertirlo con un AttributeConverter
+            efectividad: CRITICO
+            explicacion: >
+              Dni vuelve a cuidarse solo: sin setter, nadie lo carga sucio. JPA lo
+              traduce a una columna desde persistencia; Alumno conserva su @Entity
+              por ahora, pero el value object queda libre de JPA.
+          - id: d
+            nombre: Guardar el dni de Alumno como String, como lo quiere la columna
+            efectividad: ERROR
+            explicacion: >
+              Parejo con la tabla, y de vuelta al osario: sin Dni nadie limpia los
+              puntos, y "48.123.456" y "48123456" vuelven a ser dos DNI en todo el
+              sistema, no solo en la importación.
+
+      - id: c4-murcielago-jpa-3
+        contexto: >
+          Para que el compilador cuide la regla de dependencia, el equipo armó un
+          módulo Maven de dominio sin JPA en el classpath. Boletin, el primero en
+          mudarse, no compila: tiene @Entity, @Id y @ElementCollection.
+        codigo: |
+          // Módulo dominio: JPA no está en el classpath
+          @Entity                         // no compila
+          public class Boletin {
+            @Id @GeneratedValue           // no compila
+            private Long id;
+            @ElementCollection            // no compila
+            private Map<String, Nota> notas;
+            private boolean cerrado;
+            private LocalDate fechaCierre;
+
+            protected Boletin() {} // lo usa JPA
+
+            public void cerrar(LocalDate fecha) { ... }
+            public BigDecimal promedio() { ... }
+          }
+        codigoArreglado: |
+          // Dominio: las reglas, sin una anotación
+          public class Boletin {
+            // lo usa el mapper al leer de la base:
+            public static Boletin rehidratar(Long id,
+                Map<String, Nota> notas, boolean cerrado,
+                LocalDate fechaCierre) { ... }
+            public void cerrar(LocalDate fecha) { ... }
+          }
+          // Persistencia: la fila, sin reglas
+          @Entity @Table(name = "boletin")
+          class BoletinJpaEntity { /* id, notas... */ }
+
+          // BoletinMapper traduce en los dos sentidos.
+          // Es el costo: cada campo nuevo se escribe en
+          // el dominio, la entity y el mapper.
+        hechizos:
+          - id: a
+            nombre: Sumar jakarta.persistence-api al módulo de dominio, que es solo una API
+            efectividad: ERROR
+            explicacion: >
+              Compila, y el módulo nuevo pierde su razón de ser: el dominio vuelve
+              a depender de JPA y el compilador ya no frena a nadie. "Solo la API"
+              sigue siendo el framework decidiendo la forma del Boletin.
+          - id: b
+            nombre: Copiar Boletin con sus reglas a persistencia y anotar la copia
+            efectividad: ERROR
+            explicacion: >
+              Compila, con dos Boletin que saben cerrarse. Cuando cerrar() acepte
+              materias aprobadas por equivalencia, una de las copias se va a quedar
+              atrás, y el mismo boletín se va a cerrar o no según quién lo toque.
+          - id: c
+            nombre: Mapear el mismo Boletin con un orm.xml en persistencia
+            efectividad: PARCIAL
+            explicacion: >
+              Compila y el dominio queda sin anotaciones: un paso real. Pero
+              Hibernate sigue armando el Boletin del dominio, que tiene que
+              respetar su molde (constructor vacío, campos que no son final), y un
+              error de mapeo salta al arrancar, no al compilar.
+          - id: d
+            nombre: Pasar las anotaciones a un BoletinJpaEntity con su mapper
+            efectividad: CRITICO
+            explicacion: >
+              El dominio queda en Java puro y la tabla puede cambiar sin tocar las
+              reglas del cierre; rehidratar() rearma un boletín guardado sin pasar
+              otra vez por cerrar(). A cambio, un mapper que mantener.
+
+  - id: c4-arana-new
+    nombre: Araña del new
+    tipo: MENOR
+    concepto: El caso de uso no crea lo que vive afuera; lo recibe ya armado
+    situaciones:
+
+      - id: c4-arana-new-1
+        contexto: >
+          El test de "no se confirma con deuda" corre contra la base de staging,
+          con un alumno que debía marzo. Alguien le registró el pago en staging,
+          y el test falló toda la semana.
+        codigo: |
+          public class ConfirmarInscripcionUseCase {
+            private final InscripcionJpaRepository insc =
+                new InscripcionJpaRepository(Jpa.em());
+            private final CuotaJdbcRepository cuotas =
+                new CuotaJdbcRepository(Jpa.datos());
+            public void ejecutar(Long id) {
+              Inscripcion i = insc.buscar(id);
+              if (cuotas.tieneDeuda(i.alumnoId())) {
+                throw new AlumnoConDeudaException(
+                    i.alumnoId());
+              }
+              i.confirmar();
+              insc.guardar(i);
+            }
+          }
+        codigoArreglado: |
+          // En aplicación, al lado del caso de uso:
+          public interface CuotaRepository {
+            boolean tieneDeuda(Long alumnoId);
+          }
+          public ConfirmarInscripcionUseCase(
+              InscripcionRepository insc,
+              CuotaRepository cuotas) { ... }
+          // La configuración le pasa los de JPA y JDBC.
+
+          // En el test, sin base ni staging:
+          var insc = new InscripcionesEnMemoria(ID);
+          var cuotas = new CuotasEnMemoria()
+              .conDeuda(ALUMNO);
+          new ConfirmarInscripcionUseCase(insc, cuotas)
+              .ejecutar(ID); // AlumnoConDeudaException
+        hechizos:
+          - id: a
+            nombre: Inyectar los dos repositories concretos con @Autowired en el caso de uso
+            efectividad: ERROR
+            explicacion: >
+              Spring entra al caso de uso, que sigue atado a las clases de JPA y
+              JDBC: para probarlo hay que levantar Spring, y con Spring, la base
+              de staging. El alumno que pagó sigue rompiendo el test.
+          - id: b
+            nombre: Recibir las clases de JPA y JDBC por constructor y mockearlas en el test
+            efectividad: PARCIAL
+            explicacion: >
+              El test deja de depender de staging: eso resuelve. Pero el caso de
+              uso sigue importando las clases de JDBC y JPA: la flecha apunta
+              hacia afuera, y la regla de la deuda sabe con qué se guardan las
+              cuotas.
+          - id: c
+            nombre: Recibir por constructor puertos declarados junto al caso de uso
+            efectividad: CRITICO
+            explicacion: >
+              El caso de uso dice qué necesita saber (si hay deuda), no cómo se
+              averigua. La configuración le pasa la versión de JDBC; el test, una
+              en memoria con el deudor que haga falta, sin staging ni pagos
+              sorpresa.
+          - id: d
+            nombre: Extraer un puerto CuotaRepository y seguir haciendo el new adentro
+            efectividad: ERROR
+            explicacion: >
+              Hay interfaz, pero quien elige la implementación sigue siendo el caso
+              de uso: el new trae la clase de JDBC, y con ella la base de staging.
+              El próximo pago vuelve a romper el test.
+
+      - id: c4-arana-new-2
+        contexto: >
+          BoletinJdbcRepository.guardarTodos() tiene @Transactional, pero un error
+          en el alumno 17 dejó 16 boletines cerrados y el resto del curso
+          abierto. "Si el campo es la interfaz, está desacoplado", dice el autor.
+        codigo: |
+          public class CerrarTrimestreUseCase {
+            // "Es la interfaz: está desacoplado"
+            private final BoletinRepository boletines =
+                new BoletinJdbcRepository(Datos.fuente());
+            // ...cierra todos y llama a guardarTodos()
+          }
+
+          public class BoletinJdbcRepository
+              implements BoletinRepository {
+            @Transactional
+            public void guardarTodos(List<Boletin> bs) {
+              bs.forEach(this::actualizar);
+            }
+          }
+        codigoArreglado: |
+          // CerrarTrimestreUseCase: recibe, no crea
+          public CerrarTrimestreUseCase(
+              BoletinRepository boletines,
+              NotificadorDeBoletines aviso) { ... }
+
+          // La configuración, fuera del negocio:
+          @Bean
+          BoletinRepository boletines(DataSource datos) {
+            return new BoletinJdbcRepository(datos);
+          }
+          // ...y arma el caso de uso con un new igual.
+          // Es un bean: Spring envuelve el repository y
+          // el @Transactional de guardarTodos() vale.
+          // Todo o nada.
+        hechizos:
+          - id: a
+            nombre: Pasarle el repository por constructor, armado con new en el controller
+            efectividad: ERROR
+            explicacion: >
+              El new se mudó de piso, pero sigue siendo un new: Spring no conoce
+              ese objeto y el @Transactional sigue sin aplicarse. El próximo error
+              en el alumno 17 deja el curso igual de partido.
+          - id: b
+            nombre: Que la configuración arme el repository y lo pase por constructor
+            efectividad: CRITICO
+            explicacion: >
+              Las piezas las arma la configuración, una vez y fuera del negocio: el
+              repository es un bean, Spring lo envuelve y guardarTodos() es todo o
+              nada. El caso de uso solo conoce la interfaz: ahora sí está
+              desacoplado.
+          - id: c
+            nombre: Abrir la transacción con la Connection adentro del caso de uso
+            efectividad: ERROR
+            explicacion: >
+              JDBC entra al caso de uso, con commits y rollbacks a mano al lado de
+              las reglas. Y ni alcanza: el repository le pide sus propias
+              conexiones al DataSource, que no son la del caso de uso.
+          - id: d
+            nombre: Armar BoletinJdbcRepository en la configuración y pedir la clase concreta
+            efectividad: PARCIAL
+            explicacion: >
+              Spring ahora envuelve el repository y el @Transactional vale: lo del
+              alumno 17 no se repite. Pero el caso de uso pide la clase de JDBC: la
+              interfaz que defendía el autor quedó de adorno, y la flecha apunta
+              hacia afuera.
+
+      - id: c4-arana-new-3
+        contexto: >
+          "Así nadie se olvida de guardar": Boletin.cerrar() ahora se guarda
+          solo. Los tests de Boletin, que eran un new y un assert, piden una
+          base, y el cierre del trimestre dejó de ser todo o nada.
+        codigo: |
+          // En Boletin, "así nadie se olvida":
+          public void cerrar(LocalDate fecha) {
+            if (notas.size() < materias.size()) {
+              throw new FaltanNotasException(id);
+            }
+            this.cerrado = true;
+            this.fechaCierre = fecha;
+            new BoletinJdbcRepository(Datos.fuente())
+                .guardar(this);
+          }
+
+          // CerrarTrimestreUseCase
+          boletines.forEach(b -> b.cerrar(hoy));
+        codigoArreglado: |
+          // En Boletin: la regla y el estado, nada más
+          public void cerrar(LocalDate fecha) {
+            if (notas.size() < materias.size()) {
+              throw new FaltanNotasException(id);
+            }
+            this.cerrado = true;
+            this.fechaCierre = fecha;
+          }
+
+          // CerrarTrimestreUseCase, con su puerto:
+          bs.forEach(b -> b.cerrar(hoy));
+          boletines.guardarTodos(bs); // todo o nada
+          // Los tests de Boletin vuelven a ser un new.
+        hechizos:
+          - id: a
+            nombre: Pasarle a cerrar() el puerto BoletinRepository, en vez del new
+            efectividad: ERROR
+            explicacion: >
+              Sin new, pero el Boletin se sigue guardando solo: cada cerrar()
+              confirma por su cuenta y el trimestre sigue sin ser todo o nada. Y
+              el dominio pasa a depender de un puerto de la capa de aplicación,
+              que está afuera de él.
+          - id: b
+            nombre: Sacar el guardado de cerrar() y llamar a guardar() por cada boletín
+            efectividad: PARCIAL
+            explicacion: >
+              Boletin vuelve a no saber nada de la base, y su test vuelve a ser un
+              new: bien. Pero guardar de a uno confirma de a uno, y un error a
+              mitad de curso todavía deja el trimestre partido.
+          - id: c
+            nombre: Inyectar el repository en Boletin con @Configurable de Spring
+            efectividad: ERROR
+            explicacion: >
+              Spring adentro de la entidad, con un truco de AspectJ para inyectar
+              en objetos que crea cualquiera. El Boletin se sigue guardando solo,
+              de a uno, y su test ahora necesita Spring además de la base.
+          - id: d
+            nombre: Dejar en cerrar() solo el estado y guardar todos juntos por el puerto
+            efectividad: CRITICO
+            explicacion: >
+              Boletin vuelve a cuidar su regla sin saber que existe una base, y se
+              prueba con un new. Guardar es coordinar, y eso es del caso de uso:
+              cierra todos y los guarda juntos por el puerto, todo o nada.
+
+  - id: c4-dragon-base-datos
+    nombre: El Dragón de la Base de Datos
+    tipo: BOSS
+    concepto: El puerto es del caso de uso, vive a su lado y habla su idioma
+    situaciones:
+
+      - id: c4-dragon-base-datos-1
+        contexto: >
+          La interfaz BoletinRepository vive en el módulo de persistencia, junto
+          a su implementación JPA. Para verla, aplicación depende de
+          persistencia, Hibernate quedó a mano, y el último PR usa el
+          EntityManager en un caso de uso "porque estaba ahí".
+        codigo: |
+          // módulo persistencia
+          package escuela.persistencia;
+          public interface BoletinRepository {
+            Boletin buscar(Long id);
+            void guardarTodos(List<Boletin> bs);
+          }
+          public class BoletinJpaRepository
+              implements BoletinRepository { ... }
+
+          // módulo aplicación (depende de persistencia)
+          package escuela.aplicacion;
+          import escuela.persistencia.BoletinRepository;
+          public class CerrarBoletinUseCase { ... }
+        codigoArreglado: |
+          // módulo aplicación: el caso de uso y su puerto
+          package escuela.aplicacion;
+          public interface BoletinRepository {
+            Boletin buscar(Long id);
+            void guardarTodos(List<Boletin> bs);
+          }
+
+          // módulo persistencia (depende de aplicación)
+          package escuela.persistencia;
+          import escuela.aplicacion.BoletinRepository;
+          public class BoletinJpaRepository
+              implements BoletinRepository { ... }
+          // Hibernate ya no está en el classpath de
+          // aplicación: el EntityManager no compila ahí.
+        hechizos:
+          - id: a
+            nombre: Renombrar la interfaz a BoletinPort y dejarla en persistencia
+            efectividad: ERROR
+            explicacion: >
+              Cambia el nombre y no la flecha: aplicación sigue dependiendo de
+              persistencia, Hibernate sigue a mano y el próximo EntityManager
+              compila igual. Un puerto lo define quien lo declara, no cómo se llama.
+          - id: b
+            nombre: Llevar la interfaz a aplicación y que persistencia dependa de ella
+            efectividad: CRITICO
+            explicacion: >
+              La flecha se da vuelta: el caso de uso declara lo que necesita y
+              persistencia lo implementa, como PartidaRepository en este juego.
+              Aplicación ya no ve Hibernate, y un EntityManager ahí no compila: lo
+              frena el compilador, no la revisión.
+          - id: c
+            nombre: Mover también BoletinJpaRepository al módulo de aplicación
+            efectividad: ERROR
+            explicacion: >
+              Aplicación deja de depender de persistencia porque se la tragó: JPA y
+              Hibernate pasan a ser parte de la capa de negocio. La flecha no se
+              invirtió; se borró el límite.
+          - id: d
+            nombre: Sacar la interfaz a un módulo de contratos del que dependan los dos
+            efectividad: PARCIAL
+            explicacion: >
+              Aplicación ya no ve Hibernate y el EntityManager deja de estar a mano:
+              resuelve. Pero el puerto queda lejos de quien lo usa, en un tercer
+              módulo sin dueño, que tiende a crecer con lo que le queda cómodo a la
+              base.
+
+      - id: c4-dragon-base-datos-2
+        contexto: >
+          El puerto de inscripciones ya vive en aplicación, pero extiende
+          JpaRepository. Para probar ArmarPadronUseCase en memoria hubo que
+          implementar más de treinta métodos, de findAll(Pageable) a flush(), y
+          el test usa uno.
+        codigo: |
+          // En aplicación, "el puerto":
+          public interface InscripcionRepository
+              extends JpaRepository<Inscripcion, Long>,
+                  JpaSpecificationExecutor<Inscripcion> {
+            List<Inscripcion>
+                findByFechaBajaIsNullAndCursoId(Long id);
+          }
+
+          // ArmarPadronUseCase, lo único que usa:
+          inscripciones
+              .findByFechaBajaIsNullAndCursoId(cursoId);
+        codigoArreglado: |
+          // Aplicación: lo que el padrón necesita
+          public interface InscripcionRepository {
+            List<Inscripcion> vigentesDelCurso(Long id);
+          }
+          // Persistencia: el adapter usa Spring Data
+          class InscripcionJpaRepository
+              implements InscripcionRepository {
+            private final InscripcionSpringData datos;
+            public List<Inscripcion> vigentesDelCurso(
+                Long id) {
+              return datos
+                  .findByFechaBajaIsNullAndCursoId(id);
+            }
+          }
+          // El fake implementa un método, no treinta.
+        hechizos:
+          - id: a
+            nombre: Declarar el puerto en persistencia, que es donde vive Spring Data
+            efectividad: ERROR
+            explicacion: >
+              Aplicación vuelve a depender de persistencia para ver su propio
+              puerto: la flecha apunta hacia afuera otra vez. Y el fake sigue
+              teniendo que implementar los treinta métodos.
+          - id: b
+            nombre: Armar en el caso de uso un Specification de JPA y pasárselo al adapter
+            efectividad: ERROR
+            explicacion: >
+              La consulta entra al caso de uso: un Specification arma la consulta
+              con la Criteria API de JPA. Y el fake no mejora: para responder
+              tendría que interpretar una consulta de JPA.
+          - id: c
+            nombre: Copiar findByFechaBajaIsNullAndCursoId a una interfaz sin herencia
+            efectividad: PARCIAL
+            explicacion: >
+              Sin Spring Data en aplicación, y el fake implementa un método:
+              resuelve. Pero el puerto habla como la tabla (FechaBajaIsNull,
+              CursoId): si la tabla deja de marcar la baja con una fecha, cambia el
+              caso de uso, aunque la escuela no cambió nada.
+          - id: d
+            nombre: Declarar un puerto con vigentesDelCurso() y Spring Data en el adapter
+            efectividad: CRITICO
+            explicacion: >
+              El puerto dice lo que pide el padrón, en palabras de la escuela, y
+              Spring Data queda afuera, detrás del adapter. El fake implementa un
+              método, y si cambia la columna, cambia el adapter y nadie más.
+
+      - id: c4-dragon-base-datos-3
+        contexto: >
+          La app de familias quiere el aviso de boletín cerrado también por push.
+          NotificadorDeBoletines es una clase con JavaMailSender, en el paquete
+          de infraestructura, y el cierre la importa tal cual.
+        codigo: |
+          // Infraestructura
+          public class NotificadorDeBoletines {
+            private final JavaMailSender mailSender;
+            public void boletinCerrado(Boletin b) {
+              mailSender.send(mailPara(b));
+            }
+          }
+
+          // CerrarTrimestreUseCase, en aplicación
+          import escuela.infra.NotificadorDeBoletines;
+          // ...
+          boletines.guardarTodos(bs); // commit
+          bs.forEach(notificador::boletinCerrado);
+        codigoArreglado: |
+          // Aplicación: el cierre dice qué necesita
+          public interface AvisoDeBoletines {
+            void boletinCerrado(Boletin b);
+          }
+
+          // Infraestructura: cada canal, una clase
+          class AvisoPorMail
+              implements AvisoDeBoletines { ... }
+          class AvisoPorPush
+              implements AvisoDeBoletines { ... }
+          // La configuración le pasa al cierre uno que
+          // avisa por los dos.
+          // CerrarTrimestreUseCase, sin imports de afuera:
+          boletines.guardarTodos(bs); // commit
+          bs.forEach(aviso::boletinCerrado);
+        hechizos:
+          - id: a
+            nombre: Inyectar el cliente de push en el caso de uso, al lado del notificador
+            efectividad: ERROR
+            explicacion: >
+              El SDK de push entra a la capa de negocio, y el cierre pasa a conocer
+              dos tecnologías de aviso en vez de una. Cada canal nuevo va a tocar
+              el caso de uso, y su test va a tener que esquivar los dos.
+          - id: b
+            nombre: Extraer una interfaz del notificador y declararla en infraestructura
+            efectividad: PARCIAL
+            explicacion: >
+              El push entra como otra implementación y el cierre no cambia:
+              resuelve. Pero el caso de uso sigue importando de infraestructura, y
+              la flecha apunta hacia afuera: la interfaz está, del lado equivocado.
+          - id: c
+            nombre: Declarar en aplicación una interfaz de aviso para mail y push
+            efectividad: CRITICO
+            explicacion: >
+              El cierre ya ni sabe que existen el mail o el push: pide avisar, y la
+              configuración decide por dónde. Un canal nuevo es una clase nueva
+              afuera, y el test del cierre usa un aviso en memoria.
+          - id: d
+            nombre: Mandar el push desde Boletin.cerrar(), que es quien sabe que cerró
+            efectividad: ERROR
+            explicacion: >
+              Un SDK de push adentro de la entidad, y el aviso sale antes del
+              commit, como el mail del osario: si guardar falla, la familia recibe
+              un boletín que oficialmente no existe.
+
+      - id: c4-dragon-base-datos-4
+        contexto: >
+          CerrarTrimestreUseCase ya recibe sus puertos, boletines y avisos, pero su
+          test sigue con @SpringBootTest y Postgres en Testcontainers: 40 segundos
+          por corrida, y probar "no se cierra dos veces" pide un curso entero en
+          SQL.
+        codigo: |
+          @SpringBootTest
+          @Testcontainers
+          class CerrarTrimestreUseCaseTest {
+            @Autowired CerrarTrimestreUseCase cerrar;
+            @Autowired JdbcTemplate jdbc;
+
+            @Test void no_cierra_dos_veces() {
+              jdbc.execute(Fixtures.CURSO_4B_CERRADO_SQL);
+              assertThatThrownBy(() ->
+                  cerrar.ejecutar(CURSO_4B, "preceptora"))
+                  .isInstanceOf(
+                      TrimestreCerradoException.class);
+            }
+          }
+        codigoArreglado: |
+          // Test del caso de uso: Java, sin Spring
+          var boletines =
+              new BoletinesEnMemoria(cursoYaCerrado());
+          var cerrar = new CerrarTrimestreUseCase(
+              boletines, new AvisosEnMemoria());
+
+          assertThatThrownBy(() ->
+              cerrar.ejecutar(CURSO_4B, "preceptora"))
+              .isInstanceOf(
+                  TrimestreCerradoException.class);
+
+          // Postgres queda para el test del adapter:
+          // BoletinJpaRepositoryTest guarda y vuelve a
+          // leer con Testcontainers. Cada uno prueba lo
+          // suyo.
+        hechizos:
+          - id: a
+            nombre: Probar el caso de uso con puertos en memoria y Postgres solo en el adapter
+            efectividad: CRITICO
+            explicacion: >
+              El cierre se prueba en milisegundos, con el curso que haga falta
+              armado en Java. La base no desaparece de los tests: se queda en el del
+              adapter, que es lo único que habla con ella.
+          - id: b
+            nombre: Cambiar Postgres por H2 en memoria para que el test del cierre vuele
+            efectividad: ERROR
+            explicacion: >
+              Spring sigue levantando y el curso se sigue armando con SQL; solo
+              cambió la base por una que habla otro dialecto. Ahora el test puede
+              pasar en H2 y el cierre fallar en Postgres.
+          - id: c
+            nombre: Mockear los puertos con Mockito en cada test del caso de uso
+            efectividad: PARCIAL
+            explicacion: >
+              Sin base y en milisegundos: resuelve. El costo: cada test programa qué
+              devuelve cada llamada y queda atado a cómo el caso de uso usa el
+              puerto. Un fake en memoria se escribe una vez y se porta como la base.
+          - id: d
+            nombre: Correr los tests del caso de uso y del adapter contra la base de staging
+            efectividad: ERROR
+            explicacion: >
+              Se ahorra el SQL y gana una dependencia peor: datos que cualquiera
+              toca. El día que alguien reabra 4.º B en staging, el test falla sin
+              que nadie haya tocado el cierre. Y tarda lo mismo.
+
+      - id: c4-dragon-base-datos-5
+        contexto: >
+          Si el alumno ya estaba inscripto en el curso, la restricción única de la
+          base frena el INSERT y la pantalla muestra un error 500. Para mostrar
+          "ya estaba inscripto", el PR atrapa la excepción de Spring en el caso de
+          uso.
+        codigo: |
+          // InscribirAlumnoUseCase, según el PR
+          Inscripcion i = new Inscripcion(
+              alumnos.buscar(alumnoId),
+              cursos.buscar(cursoId), hoy);
+          try {
+            inscripciones.guardar(i);
+          } catch (DataIntegrityViolationException e) {
+            throw new YaInscriptoException(alumnoId);
+          }
+          // La transacción la abre el controller: el
+          // INSERT puede salir recién en el commit.
+        codigoArreglado: |
+          // Aplicación: el puerto dice cómo falla
+          /** @throws YaInscriptoException */
+          void guardar(Inscripcion i);
+
+          // Persistencia: el adapter fuerza y traduce
+          public void guardar(Inscripcion i) {
+            try {
+              datos.saveAndFlush(i);
+            } catch (DataIntegrityViolationException e) {
+              if (!esAlumnoCursoUnico(e)) throw e;
+              throw new YaInscriptoException(i.alumnoId());
+            }
+          }
+          // saveAndFlush hace el INSERT ahí, dentro de la
+          // transacción del controller.
+        hechizos:
+          - id: a
+            nombre: Atrapar en el caso de uso la SQLException del adapter, que es del JDK
+            efectividad: ERROR
+            explicacion: >
+              JDBC entra al negocio, y ni compila: guardar() no lanza SQLException,
+              porque Spring la envuelve en la suya. Y el INSERT puede salir recién
+              en el commit, cuando el caso de uso ya terminó.
+          - id: b
+            nombre: Preguntarle al puerto si ya está inscripto antes de guardar
+            efectividad: PARCIAL
+            explicacion: >
+              El alumno ya inscripto recibe su mensaje, en palabras de la escuela y
+              sin Spring. Pero entre la pregunta y el INSERT queda una ventana: si
+              dos preceptores lo inscriben a la vez, chocan con la restricción y
+              vuelve el 500.
+          - id: c
+            nombre: Atrapar Exception a secas en el caso de uso para no depender de Spring
+            efectividad: ERROR
+            explicacion: >
+              Cualquier falla pasa a ser "ya estaba inscripto", una base caída
+              incluida. Y tampoco ataja el choque: el INSERT puede salir recién en
+              el commit, cuando el caso de uso ya devolvió.
+          - id: d
+            nombre: Traducir la excepción en el adapter a una YaInscriptoException
+            efectividad: CRITICO
+            explicacion: >
+              Cómo puede fallar el puerto es parte de su contrato, y se dice en
+              palabras de la escuela. El adapter fuerza el INSERT y traduce; el caso
+              de uso no ve Spring, y el fake en memoria puede lanzar lo mismo.
+
+      - id: c4-dragon-base-datos-6
+        contexto: >
+          Boletin ya no tiene anotaciones: lo guarda un BoletinJpaEntity, con un
+          BoletinMapper en el medio. Al sumar las observaciones del docente nadie
+          las agregó al mapper: se cargan, se guardan sin error y vuelven vacías.
+        codigo: |
+          // BoletinMapper, en persistencia
+          static Boletin aDominio(BoletinJpaEntity e) {
+            return Boletin.rehidratar(e.id, e.notas,
+                e.cerrado, e.fechaCierre);
+          }
+          static void copiarA(Boletin b,
+              BoletinJpaEntity e) {
+            e.notas = b.notas();
+            e.cerrado = b.cerrado();
+            e.fechaCierre = b.fechaCierre();
+            // las observaciones: ni acá ni allá
+          }
+        codigoArreglado: |
+          // El mapper, completo, ida y vuelta:
+          e.observaciones = b.observaciones();
+          // ...y rehidratar() las recibe al volver.
+
+          // Test del adapter, contra Postgres:
+          @Test void ida_y_vuelta_conserva_todo() {
+            Boletin b = boletinConTodosLosCampos();
+            repo.guardar(b);
+            em.flush();
+            em.clear(); // lo que sigue sale de la base
+            assertThat(repo.delAlumno(ALUMNO, TRIMESTRE))
+                .usingRecursiveComparison()
+                .ignoringFields("id").isEqualTo(b);
+          }
+          // Si pierde un campo cargado, falla acá.
+        hechizos:
+          - id: a
+            nombre: Volver a poner @Entity en Boletin y borrar la entity y el mapper
+            efectividad: ERROR
+            explicacion: >
+              Se acaba el mapper y vuelve JPA al dominio: es meter otra vez un
+              framework donde no va, y el próximo cambio en la tabla toca la clase
+              de las reglas. El costo del mapeo se cuida; no se paga con el dominio.
+          - id: b
+            nombre: Completar el mapper y cubrirlo con un test de ida y vuelta contra Postgres
+            efectividad: CRITICO
+            explicacion: >
+              Dos modelos cuestan un mapeo, y ese costo se vigila con un test que
+              guarda, limpia y vuelve a leer de la base. El dominio sigue sin JPA,
+              y con un ejemplo que cargue todo, un campo perdido aparece en el
+              build y no en un boletín.
+          - id: c
+            nombre: Agregar las observaciones al mapper y a rehidratar(), y seguir
+            efectividad: PARCIAL
+            explicacion: >
+              Las observaciones vuelven: el incidente se arregla. Pero nada cuida
+              al próximo campo, que se va a perder igual de callado: el costo de
+              tener dos modelos sigue sin nadie que lo vigile.
+          - id: d
+            nombre: Que el puerto devuelva el BoletinJpaEntity y el caso de uso lo use
+            efectividad: ERROR
+            explicacion: >
+              Sin mapper, sí: el caso de uso trabaja con la fila de la tabla y las
+              reglas del Boletin quedan sin usar. El negocio vuelve a depender de
+              JPA, ahora entrando por el puerto.
+
+      - id: c4-dragon-base-datos-7
+        contexto: >
+          Un cambio en el redondeo del promedio llegó a producción sin que fallara
+          un test. Desde el PR "por la regla de dependencia" todo tiene interfaz,
+          y cada test mockea el calculador para que devuelva 7,50.
+        codigo: |
+          // El PR "por la regla de dependencia":
+          public interface CalculadorDePromedio {
+            BigDecimal de(Collection<Nota> notas);
+          }
+          public class CalculadorDePromedioImpl
+              implements CalculadorDePromedio { ... }
+          // Lo reciben por constructor los nueve casos
+          // de uso que usaban Promedio.de().
+
+          // En cada test de esos casos de uso:
+          when(calculador.de(any()))
+              .thenReturn(new BigDecimal("7.50"));
+        codigoArreglado: |
+          // Dominio: un cálculo, sin interfaz
+          public final class Promedio {
+            public static BigDecimal de(
+                Collection<Nota> notas) { ... }
+          }
+
+          // Los casos de uso lo llaman directo, y sus
+          // tests calculan de verdad: un cambio en el
+          // redondeo se ve antes de producción.
+
+          // Interfaz, donde el código sale del proceso:
+          // la base, el mail, otro sistema.
+        hechizos:
+          - id: a
+            nombre: Volver a Promedio.de() del dominio y sacar la interfaz y los mocks
+            efectividad: CRITICO
+            explicacion: >
+              Depender de un cálculo del dominio es depender hacia adentro: no hay
+              nada que invertir. Los tests vuelven a calcular de verdad, y un
+              cambio de redondeo se ve antes de producción.
+          - id: b
+            nombre: Dejar la interfaz pero pasar la implementación real en todos los tests
+            efectividad: PARCIAL
+            explicacion: >
+              Los tests vuelven a calcular de verdad y el redondeo roto ya no pasa:
+              resuelve. Queda una interfaz con una sola implementación que nadie va
+              a cambiar, y un parámetro más en nueve constructores.
+          - id: c
+            nombre: Ponerle interfaz también a Nota, para que todo el dominio sea igual
+            efectividad: ERROR
+            explicacion: >
+              Una Nota como interfaz la puede implementar cualquiera, también una
+              que devuelva 75: la regla de 1 a 10 deja de estar garantizada. Y los
+              tests se llenan de mocks de notas.
+          - id: d
+            nombre: Inyectar el CalculadorDePromedio en Boletin con @Autowired de Spring
+            efectividad: ERROR
+            explicacion: >
+              Spring adentro de la entidad, y no anda: a los Boletin los arma el
+              mapper o un new, no Spring, así que el calculador queda en null. Y
+              los mocks siguen escondiendo el redondeo.
