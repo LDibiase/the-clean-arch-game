@@ -48,16 +48,19 @@ enemigos:
           }
           // Ya no hay setCerrado ni setFechaCierre.
 
-          // Los dos casos de uso, igual:
-          b.cerrar(hoy);
+          // CerrarTrimestreUseCase cierra todos y
+          // recién después los guarda, todo o nada:
+          boletines.forEach(b -> b.cerrar(hoy));
+          boletinRepository.guardarTodos(boletines);
         hechizos:
           - id: a
             nombre: Copiar el chequeo de notas faltantes en CerrarTrimestreUseCase
             efectividad: ERROR
             explicacion: >
-              Tapa el agujero de ayer y deja la puerta abierta: setCerrado(true)
-              sigue a mano de cualquiera y la regla queda escrita en dos casos de
-              uso. El próximo cierre que alguien escriba va a nacer sin ella.
+              Tapa el agujero de ayer con una segunda copia de la regla, y
+              setCerrado(true) sigue a mano de cualquiera. Cuando llegue "salvo las
+              materias aprobadas por equivalencia", una de las dos copias se va a
+              quedar atrás.
           - id: b
             nombre: Mover el chequeo a un método cerrar() del propio Boletin
             efectividad: CRITICO
@@ -69,9 +72,9 @@ enemigos:
             nombre: Hacer que CerrarTrimestre llame a CerrarBoletinUseCase por alumno
             efectividad: PARCIAL
             explicacion: >
-              La regla queda en un solo lugar y el cierre del curso la respeta: lo
-              de ayer no se repite. Pero setCerrado(true) sigue público, y el
-              próximo que tenga un Boletin en la mano lo puede cerrar sin preguntar.
+              La regla queda en un solo lugar y el cierre del curso la respeta. Pero
+              si cada CerrarBoletinUseCase guarda por su cuenta, un error a mitad de
+              camino deja el curso medio cerrado. Y setCerrado(true) sigue público.
           - id: d
             nombre: Marcar setCerrado como @Deprecated para que nadie lo use
             efectividad: ERROR
@@ -262,12 +265,12 @@ enemigos:
               cambiarContacto() en vez de veinte setters. La beca, si cambia,
               cambia por su propia puerta y con sus reglas.
           - id: d
-            nombre: Buscar el alumno en el controller y rechazar si cambió la beca
+            nombre: Consultar el repository desde el controller y frenar la beca
             efectividad: ERROR
             explicacion: >
-              Para comparar, el controller va a buscar el alumno guardado por su
-              cuenta: se saltea la capa de negocio. Y la lista negra sigue: mañana
-              el campo es "deuda": 0.
+              El controller va directo al repository a leer el alumno guardado: se
+              saltea la capa de negocio. Y la lista negra sigue: mañana el campo es
+              "deuda": 0.
 
   - id: c2-zombi-primitivo
     nombre: Zombi Primitivo
@@ -339,9 +342,9 @@ enemigos:
 
       - id: c2-zombi-primitivo-2
         contexto: >
-          La escuela aprueba con 6 o más. Con un 6, el informe de riesgo dice que
-          no; con un 5,50, el resumen para familias redondea y dice que sí. Tres
-          lugares, tres criterios.
+          La escuela aprueba con 6 o más. Con un 6, el informe de riesgo lo cuenta
+          como desaprobado; con un 5,50, el resumen para familias redondea y dice
+          que aprobó. Tres lugares, tres criterios.
         codigo: |
           // Nota ya valida el rango. Pero ¿aprueba?
 
@@ -350,7 +353,7 @@ enemigos:
               .compareTo(new BigDecimal("6")) >= 0;
 
           // AlumnosEnRiesgoUseCase
-          boolean enRiesgo =
+          boolean desaprobada =
               nota.valor().doubleValue() <= 6;
 
           // ResumenParaFamiliasUseCase
@@ -377,8 +380,8 @@ enemigos:
             efectividad: CRITICO
             explicacion: >
               Qué es aprobar se decide una vez, al lado del dato. Nadie vuelve a
-              comparar un BigDecimal a mano, y si mañana se aprueba con 7, se
-              cambia una línea.
+              comparar un BigDecimal a mano, y si la escuela cambia la mínima, se
+              cambia en un solo lugar.
           - id: b
             nombre: Definir una constante NOTA_MINIMA = 6 y usarla en los tres
             efectividad: ERROR
@@ -390,9 +393,10 @@ enemigos:
             nombre: Crear una clase CriterioDeAprobacion que reciba la nota
             efectividad: PARCIAL
             explicacion: >
-              Una sola regla y Java puro: las tres respuestas pasan a ser una.
-              Pero vive lejos del dato, y quien tenga una Nota en la mano no sabe
-              que esa clase existe y vuelve a comparar con 6.
+              Un solo criterio, Java puro y testeable, como el cálculo del promedio
+              en la cripta. Pero acá hay un lugar mejor, el dato: quien tenga una
+              Nota no sabe que esta clase existe. Valdría la pena si la mínima
+              cambiara por escuela o por nivel.
 
       - id: c2-zombi-primitivo-3
         contexto: >
@@ -422,7 +426,8 @@ enemigos:
           // En Alumno: private Dni dni;
           // new Dni("48.123.456") es igual a
           // new Dni("48123456"): el record compara por
-          // valor, y la base guarda solo los dígitos.
+          // valor. Se guarda solo con dígitos, y una
+          // migración limpia los DNI ya cargados.
         hechizos:
           - id: a
             nombre: Comparar sin puntos en la consulta del repository, con REPLACE
@@ -446,12 +451,12 @@ enemigos:
               nombre: "48.123.456" y "48123456" siguen siendo distintos. Lo que
               vale de un value object son sus reglas, no el envoltorio.
           - id: d
-            nombre: Crear un tipo Dni que se quede solo con los dígitos
+            nombre: Crear un tipo Dni de solo dígitos y migrar los ya cargados
             efectividad: CRITICO
             explicacion: >
-              El DNI se normaliza una vez, al nacer, y después se compara por
-              valor: con o sin puntos es el mismo Dni. De paso, un DNI de tres
-              dígitos ya no entra por ningún lado.
+              El DNI se normaliza al nacer y se compara por valor, y la migración
+              pasa a dígitos los que ya estaban: queda un solo formato, en el código
+              y en la base. De paso, un DNI de tres dígitos ya no entra.
 
       - id: c2-zombi-primitivo-4
         contexto: >
@@ -561,12 +566,11 @@ enemigos:
               confirmar una baja deja de ser posible, venga de donde venga. Y la
               regla se prueba con un new, sin un solo mock.
           - id: b
-            nombre: Buscar la inscripción en el controller y frenar si está de baja
+            nombre: Consultar el repository desde el controller y frenar las bajas
             efectividad: ERROR
             explicacion: >
-              Para saber el estado, el controller va a buscar la inscripción por
-              su cuenta: se saltea la capa de negocio. Y la regla queda atada a
-              esa pantalla.
+              El controller va directo al repository a leer el estado: se saltea la
+              capa de negocio. Y la regla queda atada a esa pantalla.
           - id: c
             nombre: Agregar el chequeo del estado en InscripcionService.confirmar()
             efectividad: PARCIAL
@@ -809,9 +813,10 @@ enemigos:
             nombre: Agregar el setPromedio() también al final de la importación
             efectividad: ERROR
             explicacion: >
-              Ahora son dos los que se acuerdan de recalcular, y el próximo que
-              registre notas tiene que adivinar que hace falta. Copiar el
-              recordatorio no lo vuelve regla.
+              Ahora son dos los que arman el promedio desde afuera. Cuando haya que
+              dejar afuera los talleres optativos, lo que se le pasa a Promedio.de
+              cambia en dos lugares, y el que se olvide deja promedios distintos
+              según por dónde entró la nota.
           - id: c
             nombre: Calcular el promedio en Boletin desde sus notas, sin setter
             efectividad: CRITICO
@@ -829,61 +834,68 @@ enemigos:
 
       - id: c2-espectro-anemico-6
         contexto: >
-          La escala es de 1 a 10. Examen y Boletin la validan cada uno a su
-          manera, y un 0,50 que aceptó el examen explotó al pasar al boletín, que
-          también recibe las notas de las planillas.
+          Boletin ya recibe una Nota, de 1 a 10. Examen sigue calificando con un
+          BigDecimal y su propio if, que acepta desde 0: un 0,50 que aceptó el
+          examen explotó semanas después, al pasarlo al boletín.
         codigo: |
-          // En Examen
-          public void calificar(BigDecimal nota) {
-            if (nota.signum() <= 0
-                || nota.compareTo(TEN) > 0) {
-              throw new NotaInvalidaException(nota);
+          // En Examen, todavía con BigDecimal
+          public void calificar(BigDecimal valor) {
+            if (valor.signum() <= 0
+                || valor.compareTo(TEN) > 0) {
+              throw new NotaInvalidaException(valor);
             }
+            this.valor = valor;
+          }
+
+          // PasarExamenesAlBoletinUseCase
+          for (Examen e : examenes) {
+            // Con el 0,50, new Nota explota acá:
+            boletin.registrarNota(e.materia(),
+                new Nota(e.valor()));
+          }
+        codigoArreglado: |
+          // En Examen: la misma Nota que el boletín
+          public void calificar(Nota nota) {
             this.nota = nota;
           }
 
-          // En Boletin, la misma idea con otro if
-          if (nota.compareTo(ONE) < 0
-              || nota.compareTo(TEN) > 0) {
-            throw new NotaInvalidaException(nota);
-          }
-          notas.put(materia, nota);
-        codigoArreglado: |
-          public record Nota(BigDecimal valor) {
-            public Nota {
-              if (valor.compareTo(ONE) < 0
-                  || valor.compareTo(TEN) > 0) {
-                throw new NotaInvalidaException(valor);
-              }
-            }
-          }
-
-          // Examen y Boletin reciben una Nota y ya no
-          // validan nada: la escala vive en un lugar.
+          // Quien califica arma la Nota, y el 0,50
+          // rebota en el momento de cargarlo:
           examen.calificar(new Nota(valor));
-          boletin.registrarNota(materia, examen.nota());
-          // El 0,50 no llega a nacer.
+
+          // El pase ya no convierte ni valida nada:
+          for (Examen e : examenes) {
+            boletin.registrarNota(e.materia(), e.nota());
+          }
         hechizos:
           - id: a
-            nombre: Crear un tipo Nota con la escala y pasarlo a Examen y Boletin
+            nombre: Hacer que Examen.calificar() reciba una Nota, no un BigDecimal
             efectividad: CRITICO
             explicacion: >
-              La escala se escribe una vez y una nota fuera de ella no puede
-              existir: Examen y Boletin ya no validan, reciben algo válido. Si la
-              escala cambia, cambia en un solo lugar.
+              La escala vive en un solo lugar y Examen deja de tener la suya: el
+              0,50 rebota cuando el docente lo carga, no semanas después en el
+              boletín. El pase copia notas que ya son válidas, sin convertir nada.
           - id: b
-            nombre: Sacar la validación de Boletin y confiar en la de Examen
+            nombre: Bajar a 0 el mínimo de Nota para que entre el 0,50 del examen
             efectividad: ERROR
             explicacion: >
-              Las notas de las planillas llegan al boletín sin pasar por ningún
-              examen: vuelve el 75, y esta vez no hay nadie que lo frene.
+              El error desaparece porque la regla se ablandó para todos: ahora el
+              boletín acepta un 0,50 venga de donde venga, planillas incluidas. La
+              escala es de 1 a 10; el que estaba mal era Examen.
           - id: c
-            nombre: Unificar los dos if en un validador estático que llamen ambas
+            nombre: Validar en Examen con new Nota(valor) y guardar el BigDecimal
             efectividad: PARCIAL
             explicacion: >
-              Una sola escala y Java puro: el 0,50 ya no pasa en uno y explota en
-              el otro. Pero la nota sigue viajando como BigDecimal, y cada método
-              nuevo que reciba una tiene que acordarse del validador.
+              Examen ya no acepta un 0,50 y el pase deja de explotar. Pero sigue
+              guardando y devolviendo un BigDecimal: cada uno que lo lea tiene que
+              volver a convertirlo y confiar en que alguien ya lo validó.
+          - id: d
+            nombre: Atrapar la excepción en el pase y seguir con el próximo examen
+            efectividad: ERROR
+            explicacion: >
+              El pase deja de explotar y el boletín se queda sin esa materia, en
+              silencio: el 0,50 sigue guardado en el examen y el problema reaparece
+              al cerrar, como una nota que falta sin explicación.
 
       - id: c2-espectro-anemico-7
         contexto: >
