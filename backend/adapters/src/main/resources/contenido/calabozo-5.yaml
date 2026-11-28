@@ -1,0 +1,919 @@
+# Calabozo 5: web, ORM y framework son detalles.
+# Reglas de escritura en docs/contenido/guia-de-contenido.md.
+numero: 5
+nombre: La Fragua del Framework
+introduccion: >
+  Arriba la base quedó detrás de un puerto. Acá abajo espera el Golem: el
+  framework, que se metió hasta en los casos de uso. Que sea un invitado
+  del borde: el controller, el job o el listener de una cola traducen lo
+  suyo (un request, un cron, un mensaje) a la entrada del caso de uso, en
+  sus palabras, y traducen lo que devuelve o lanza a un status, un log o un
+  reintento. Ni HttpServletRequest, ResponseEntity, MultipartFile, la sesión
+  ni el usuario de Spring Security entran al caso de uso, y tampoco @Service,
+  @Autowired, @Transactional, @Value o @Scheduled: la configuración lo arma
+  con @Bean y le pasa los valores como datos, y la transacción la abre quien
+  lo llama. Los adapters, en cambio, están llenos de framework, y está bien:
+  son la pieza que se cambia, y validar un request con @Valid es cosa de
+  ellos. El premio: el mismo caso de uso sirve a la web, a un job y a una
+  cola sin cambiar, se prueba sin levantar Spring, y un upgrade solo toca el
+  borde.
+enemigos:
+
+  - id: c5-fantasma-request
+    nombre: Fantasma del Request
+    tipo: MENOR
+    concepto: Lo de HTTP termina en el controller; el caso de uso habla su idioma
+    situaciones:
+
+      - id: c5-fantasma-request-1
+        contexto: >
+          El link para que una familia active su cuenta se arma con el request.
+          El reenvío nocturno de invitaciones vencidas no tiene request y le pasa
+          un MockHttpServletRequest: anoche 200 familias recibieron un link a
+          http://localhost.
+        codigo: |
+          // InvitarFamiliaUseCase
+          public void ejecutar(Long alumnoId,
+                               HttpServletRequest req) {
+            Alumno a = alumnos.buscar(alumnoId);
+            Invitacion inv = a.invitarFamilia(hoy);
+            invitaciones.guardar(inv);
+            String link = req.getScheme() + "://"
+                + req.getServerName() + "/activar/"
+                + inv.token();
+            avisos.invitacion(a.mailFamilia(), link);
+          }
+
+          // Reenvío nocturno, sin request de verdad:
+          var req = new MockHttpServletRequest();
+          invitar.ejecutar(inv.alumnoId(), req);
+        codigoArreglado: |
+          // InvitarFamiliaUseCase: la URL pública es un
+          // dato que recibe al nacer
+          public InvitarFamiliaUseCase(
+              AlumnoRepository alumnos, ...,
+              String urlPublica) { ... }
+
+          public void ejecutar(Long alumnoId) {
+            // ...buscar, invitarFamilia y guardar
+            String link = urlPublica + "/activar/"
+                + inv.token();
+            avisos.invitacion(a.mailFamilia(), link);
+          }
+          // La configuración la lee una vez, con
+          // @Value("${escuela.url-publica}"). El job y el
+          // controller llaman igual: ejecutar(id).
+        hechizos:
+          - id: a
+            nombre: Que la configuración le pase la URL pública una sola vez, al armarlo
+            efectividad: CRITICO
+            explicacion: >
+              La dirección pública de la escuela no depende de quién llama: es
+              configuración, y llega como un String, igual que la URL del repo en
+              este juego. El job ya no finge un request y el link sale igual de día
+              o de noche.
+          - id: b
+            nombre: Inyectar el HttpServletRequest con @Autowired, sin pasarlo
+            efectividad: ERROR
+            explicacion: >
+              Spring entra al caso de uso y le inyecta un proxy del request en
+              curso. De noche no hay ninguno: el reenvío explota con "No
+              thread-bound request found". El fantasma solo cambió de puerta.
+          - id: c
+            nombre: Que el job pase la URL de la configuración y el controller la del request
+            efectividad: PARCIAL
+            explicacion: >
+              El job pasa la URL configurada y lo de anoche no se repite. Pero el
+              mismo dato sale de dos lugares: el job lo lee de la configuración y la
+              web, del request, que detrás de un proxy puede traer el host interno.
+          - id: d
+            nombre: Armar el link afuera, en el adapter de mail, con ServletUriComponentsBuilder
+            efectividad: ERROR
+            explicacion: >
+              En un adapter el framework está bien, pero ese builder lee el request
+              en curso, y el reenvío nocturno no tiene ninguno: explota con "No
+              current ServletRequestAttributes". El link sigue necesitando un
+              request.
+
+      - id: c5-fantasma-request-2
+        contexto: >
+          Secretaría manda por mail las constancias que se piden desde la app. El
+          job llama a EmitirConstanciaUseCase y adjunta el body del ResponseEntity;
+          con los egresados el body es null, y 23 familias recibieron un mail con
+          el adjunto vacío.
+        codigo: |
+          // EmitirConstanciaUseCase
+          public ResponseEntity<byte[]> ejecutar(Long id) {
+            try {
+              Constancia c = alumnos.buscar(id)
+                  .constanciaDeRegular(hoy);
+              return ResponseEntity.ok()
+                  .contentType(MediaType.APPLICATION_PDF)
+                  .body(impresora.pdf(c));
+            } catch (AlumnoEgresadoException e) {
+              return ResponseEntity.status(GONE).build();
+            }
+          }
+
+          // Job, con r = emitirConstancia.ejecutar(id):
+          mail.adjuntar("constancia.pdf", r.getBody());
+        codigoArreglado: |
+          // EmitirConstanciaUseCase: qué emitió, sin HTTP
+          public ConstanciaEnPdf ejecutar(Long id) {
+            Constancia c = alumnos.buscar(id)
+                .constanciaDeRegular(hoy);
+            return new ConstanciaEnPdf(c.legajo(),
+                impresora.pdf(c));
+          }
+          // Con un egresado, constanciaDeRegular() lanza
+          // AlumnoEgresadoException, y sale tal cual.
+
+          // El controller elige el 410 y los headers; el
+          // job atrapa la excepción, le avisa a la
+          // familia y no adjunta nada.
+        hechizos:
+          - id: a
+            nombre: Dejar salir AlumnoEgresadoException y devolver igual el ResponseEntity
+            efectividad: PARCIAL
+            explicacion: >
+              El job atrapa la excepción y no manda más adjuntos vacíos: lo de ayer
+              no se repite. Pero el caso exitoso sigue siendo HTTP: el caso de uso
+              elige el Content-Type, y el job arrastra spring-web para sacar un PDF
+              de un body.
+          - id: b
+            nombre: Lanzar ResponseStatusException(GONE) desde el caso de uso
+            efectividad: ERROR
+            explicacion: >
+              Spring Web sigue adentro del caso de uso, ahora en la excepción, y el
+              job tendría que atrapar un status HTTP para enterarse de que el alumno
+              egresó. Mismo fantasma, otra sábana.
+          - id: c
+            nombre: Armar el ResponseEntity en una clase propia, ConstanciaResponses
+            efectividad: ERROR
+            explicacion: >
+              Cosmético: el ResponseEntity se arma en otro archivo, pero el caso de
+              uso lo sigue devolviendo y el job sigue adjuntando el body null de los
+              egresados.
+          - id: d
+            nombre: Devolver un ConstanciaEnPdf y dejar salir AlumnoEgresadoException
+            efectividad: CRITICO
+            explicacion: >
+              El caso de uso dice qué pasó: una constancia emitida, o un egresado que
+              no la puede pedir. Status y headers los decide la web, como el
+              GlobalExceptionHandler de este juego, y el job ya no lee HTTP para
+              mandar un mail.
+
+      - id: c5-fantasma-request-3
+        contexto: >
+          Dirección aprueba las rectificaciones en el acta, y un job las aplica a
+          la noche en nombre de quien firmó. El job corre sin nadie logueado:
+          getAuthentication() da null y la primera rectificación explotó con
+          NullPointerException.
+        codigo: |
+          // RectificarNotaUseCase
+          public void ejecutar(Long boletinId,
+              String materia, Nota nueva, String motivo) {
+            Authentication auth = SecurityContextHolder
+                .getContext().getAuthentication();
+            boolean esDireccion = auth.getAuthorities()
+                .stream().anyMatch(a -> a.getAuthority()
+                    .equals("ROLE_DIRECCION"));
+            if (!esDireccion) {
+              throw new SinPermisoException(auth.getName());
+            }
+            Boletin b = boletines.buscar(boletinId);
+            b.rectificarNota(materia, nueva, motivo);
+            boletines.guardar(b);
+          }
+        codigoArreglado: |
+          // Aplicación: quién pide, en sus palabras
+          public record Usuario(String id, Set<Rol> roles) {
+            boolean es(Rol r) { return roles.contains(r); }
+          }
+          // RectificarNotaUseCase
+          public void ejecutar(Usuario quien, Long id,
+              String materia, Nota nueva, String motivo) {
+            if (!quien.es(Rol.DIRECCION)) {
+              throw new SinPermisoException(quien.id());
+            }
+            // ...buscar, rectificarNota y guardar
+          }
+          // El controller arma el Usuario a partir del
+          // Authentication; el job, con quien firmó el
+          // acta. Spring Security queda en el borde.
+        hechizos:
+          - id: a
+            nombre: Cargar en el job un Authentication de Dirección en el SecurityContextHolder
+            efectividad: ERROR
+            explicacion: >
+              El job se inventa un login con permisos de Dirección y el caso de uso
+              sigue leyendo Spring Security. Y ese contexto vive en el hilo: si nadie
+              lo limpia, la próxima tarea que corra en ese hilo también es Dirección.
+          - id: b
+            nombre: Recibir un Usuario propio y que el caso de uso chequee el rol
+            efectividad: CRITICO
+            explicacion: >
+              Quién pide pasa a ser un dato de la entrada, y la regla de que solo
+              Dirección rectifica queda en el caso de uso, para la web y para el job.
+              Spring Security se queda en el borde, que es donde se sabe quién está
+              logueado.
+          - id: c
+            nombre: Chequear el rol con @PreAuthorize en el controller y sacarlo del caso de uso
+            efectividad: PARCIAL
+            explicacion: >
+              La anotación en el controller está bien y el job deja de explotar:
+              resuelve. Pero la regla queda solo en la entrada web: el job, y la
+              próxima entrada que aparezca, rectifican sin que nadie mire quién lo
+              pide.
+          - id: d
+            nombre: Recibir el Authentication de Spring Security como parámetro de ejecutar()
+            efectividad: ERROR
+            explicacion: >
+              Ya no lo busca en el hilo, pero Spring Security queda en la firma del
+              caso de uso: el job tiene que fabricar un Authentication para llamarlo,
+              y el test también.
+
+  - id: c5-gargola-anotaciones
+    nombre: Gárgola de Anotaciones
+    tipo: MENOR
+    concepto: Las anotaciones de Spring no van en el negocio; la configuración y quien llama dan lo que daban
+    situaciones:
+
+      - id: c5-gargola-anotaciones-1
+        contexto: >
+          Un PR sacó la transacción del controller y la puso en el caso de uso,
+          "que es el que sabe qué va junto". Desde entonces, si falla la
+          matrícula, la inscripción queda guardada igual: ya hay 12 reinscriptos
+          sin matrícula.
+        codigo: |
+          @Service
+          public class ReinscribirAlumnoUseCase {
+            public void ejecutar(Long alumnoId,
+                                 Long cursoId) {
+              Alumno a = alumnos.buscar(alumnoId);
+              inscribirYCobrar(a, cursos.buscar(cursoId));
+            }
+
+            @Transactional // "inscripción y matrícula"
+            void inscribirYCobrar(Alumno a, Curso c) {
+              Inscripcion i = new Inscripcion(a, c, hoy);
+              inscripciones.guardar(i);
+              cuotas.guardar(Cuota.matriculaDe(i));
+            }
+          }
+        codigoArreglado: |
+          // ReinscribirAlumnoUseCase, sin anotaciones
+          public void ejecutar(Long alumnoId,
+                               Long cursoId) {
+            Alumno a = alumnos.buscar(alumnoId);
+            Curso c = cursos.buscar(cursoId);
+            Inscripcion i = new Inscripcion(a, c, hoy);
+            inscripciones.guardar(i);
+            cuotas.guardar(Cuota.matriculaDe(i));
+          }
+          // El controller (o el job) abre la transacción
+          // alrededor de ejecutar(), con un
+          // TransactionTemplate: si falla la matrícula,
+          // se deshace también la inscripción.
+          tx.executeWithoutResult(s -> reinscribir
+              .ejecutar(alumnoId, cursoId));
+        hechizos:
+          - id: a
+            nombre: Hacer público inscribirYCobrar() para que el proxy abra la transacción
+            efectividad: ERROR
+            explicacion: >
+              Público o no, la llamada sale de this y no pasa por el proxy, que es
+              el que abre la transacción: cada guardar sigue confirmando por su
+              cuenta. Una regla del proxy se volvió un bug de matrículas.
+          - id: b
+            nombre: Pasar el @Transactional al ejecutar() que llama el controller
+            efectividad: ERROR
+            explicacion: >
+              Anda, y es una línea: el controller llama por el proxy. Pero el caso de
+              uso pasa a necesitar spring-tx para compilar (el enforcer de este juego
+              no lo deja), y si alguien lo arma con un new, corre sin transacción y
+              sin aviso.
+          - id: c
+            nombre: Abrir la transacción en el controller y borrar @Service y @Transactional
+            efectividad: CRITICO
+            explicacion: >
+              El caso de uso vuelve a ser Java puro, y quien lo llama lo envuelve
+              entero en una transacción, como el UseCaseTransaccional de este juego.
+              Sin proxy en el medio, no hay llamada interna que se saltee el todo o
+              nada.
+          - id: d
+            nombre: Guardar inscripción y matrícula con un solo método del repository
+            efectividad: PARCIAL
+            explicacion: >
+              Todo o nada sin Spring en el caso de uso, como el guardarTodos() de la
+              cripta: resuelve. Pero allá se guardaba un solo tipo; acá el repository
+              de inscripciones aprende a guardar cuotas solo porque hacía falta una
+              transacción.
+
+      - id: c5-gargola-anotaciones-2
+        contexto: >
+          JustificarInasistenciaUseCase recibe sus colaboradores por @Autowired en
+          campos, y sus tests los llenan con ReflectionTestUtils. Cuando sumó el
+          CalendarioEscolar, los 14 tests compilaron igual y explotaron con
+          NullPointerException.
+        codigo: |
+          @Service
+          public class JustificarInasistenciaUseCase {
+            @Autowired
+            private AsistenciaRepository asistencias;
+            @Autowired
+            private CalendarioEscolar calendario; // nuevo
+            public void ejecutar(Long alumnoId,
+                LocalDate fecha, String motivo) { ... }
+          }
+
+          // En cada test:
+          var uc = new JustificarInasistenciaUseCase();
+          ReflectionTestUtils.setField(uc,
+              "asistencias", new AsistenciasEnMemoria());
+          // calendario: null, y nadie se entera
+        codigoArreglado: |
+          // Aplicación: lo que necesita, a la vista
+          public class JustificarInasistenciaUseCase {
+            private final AsistenciaRepository asistencias;
+            private final CalendarioEscolar calendario;
+
+            public JustificarInasistenciaUseCase(
+                AsistenciaRepository asistencias,
+                CalendarioEscolar calendario) { ... }
+          }
+          // La configuración lo arma, fuera del negocio:
+          @Bean JustificarInasistenciaUseCase justificar(
+              AsistenciaRepository a, CalendarioEscolar c) {
+            return new JustificarInasistenciaUseCase(a, c);
+          }
+          // Un colaborador nuevo: el test no compila.
+        hechizos:
+          - id: a
+            nombre: Pedir los puertos en el constructor y dejar el @Service
+            efectividad: PARCIAL
+            explicacion: >
+              Un colaborador nuevo ya rompe la compilación del test y no la corrida:
+              resuelve. Pero @Service sigue en el caso de uso: aplicación necesita
+              Spring para compilar, y lo arma el component scan en vez de la
+              configuración.
+          - id: b
+            nombre: Declarar en la configuración un @Bean que haga new y dejar los @Autowired
+            efectividad: ERROR
+            explicacion: >
+              Spring igual llena los @Autowired de un objeto que devuelve un @Bean,
+              así que en producción no cambia nada. Y el test sigue como estaba: un
+              new con campos en null, sin que nadie avise.
+          - id: c
+            nombre: Armar el caso de uso en cada test con @InjectMocks de Mockito
+            efectividad: ERROR
+            explicacion: >
+              Mockito llena los campos sin Spring, pero si a un colaborador le falta
+              su @Mock lo deja en null sin avisar: el próximo que se sume rompe los
+              tests igual que hoy. Y el @Autowired sigue en el caso de uso.
+          - id: d
+            nombre: Pedir los puertos por constructor, sin @Service, y armarlo con @Bean
+            efectividad: CRITICO
+            explicacion: >
+              Lo que necesita queda a la vista en la firma, y sin un colaborador el
+              test no compila. Ni una anotación en aplicación: la configuración lo
+              arma con un new, como UseCaseConfig en este juego, y el test, con fakes
+              y sin Spring.
+
+      - id: c5-gargola-anotaciones-3
+        contexto: >
+          Cada mañana a las 8 se avisa a las familias cuya cuota vence ese día.
+          Ayer el mail estuvo caído a esa hora y Administración pidió mandar los
+          avisos de ayer, pero el caso de uso solo corre con su cron y con la fecha
+          de hoy.
+        codigo: |
+          @Service
+          public class AvisarVencimientosUseCase {
+            @Scheduled(cron = "0 0 8 * * *")
+            public void ejecutar() {
+              LocalDate hoy = LocalDate.now();
+              for (Cuota c : cuotas.queVencenEl(hoy)) {
+                avisos.vencimiento(c);
+              }
+            }
+          }
+          // Para mandar los de ayer: esperar no sirve,
+          // y cambiar el cron obliga a deployar.
+        codigoArreglado: |
+          // Aplicación: qué hacer, y para qué día
+          public class AvisarVencimientosUseCase {
+            public void ejecutar(LocalDate dia) {
+              for (Cuota c : cuotas.queVencenEl(dia)) {
+                avisos.vencimiento(c);
+              }
+            }
+          }
+
+          // Adapter: cuándo, todas las mañanas
+          @Scheduled(cron = "0 0 8 * * *")
+          void avisarLosDeHoy() {
+            avisarVencimientos.ejecutar(LocalDate.now());
+          }
+          // Administración reenvía con ejecutar(ayer).
+        hechizos:
+          - id: a
+            nombre: Agregar un controller que llame al ejecutar() del caso de uso
+            efectividad: ERROR
+            explicacion: >
+              El endpoint anda, pero ejecutar() usa la fecha de hoy: manda otra vez
+              los avisos de hoy y ninguno de los de ayer. Y el cron sigue escrito en la
+              clase del negocio.
+          - id: b
+            nombre: Mover el @Scheduled a un job que llame a ejecutar(dia)
+            efectividad: CRITICO
+            explicacion: >
+              El job traduce un cron a una llamada, como el controller traduce un
+              request: cuándo es cosa del borde, qué hacer es del caso de uso. Los de
+              ayer salen con ejecutar(ayer), y el horario cambia sin tocar el
+              negocio.
+          - id: c
+            nombre: Agregar un parámetro de fecha al mismo método del @Scheduled
+            efectividad: ERROR
+            explicacion: >
+              Spring no tiene de dónde sacar ese argumento: un método con @Scheduled
+              no puede recibir parámetros, y la aplicación ni arranca. El cron sigue
+              en el caso de uso, ahora sin poder correr.
+          - id: d
+            nombre: Sumar un ejecutar(dia) y dejar el job del @Scheduled en el caso de uso
+            efectividad: PARCIAL
+            explicacion: >
+              Administración ya puede pedir los de ayer y el test elige la fecha:
+              resuelve. Pero cuándo se avisa sigue escrito en el caso de uso, con
+              @Scheduled y @Service: cambiar el horario o el scheduler toca el
+              negocio.
+
+  - id: c5-golem-framework
+    nombre: El Golem del Framework
+    tipo: BOSS
+    concepto: El framework es un detalle del borde; cada adapter traduce y el caso de uso no cambia
+    situaciones:
+
+      - id: c5-golem-framework-1
+        contexto: >
+          Las planillas de notas se suben por la web. Ahora el campus virtual deja
+          un .xlsx por noche en una carpeta, y el job que la recorre no tiene un
+          MultipartFile para darle a ImportarNotasUseCase.
+        codigo: |
+          // ImportarNotasUseCase
+          public Resumen ejecutar(MultipartFile archivo)
+              throws IOException {
+            List<FilaDeNotas> filas =
+                planillas.leer(archivo.getInputStream());
+            Resumen resumen = new Resumen();
+            for (FilaDeNotas f : filas) {
+              // ...registra la nota o anota el rechazo
+            }
+            return resumen;
+          }
+          // planillas es un puerto (el adapter usa POI).
+          // El job de la carpeta tiene un Path, no un
+          // MultipartFile.
+        codigoArreglado: |
+          // ImportarNotasUseCase: bytes, sin HTTP
+          public Resumen ejecutar(InputStream planilla) {
+            List<FilaDeNotas> filas =
+                planillas.leer(planilla);
+            // ...igual que antes
+          }
+
+          // Controller: ejecutar(archivo.getInputStream())
+          // Job, por cada .xlsx de la carpeta:
+          try (InputStream in = Files.newInputStream(p)) {
+            importar.ejecutar(in);
+          }
+          // Quien abre el flujo lo cierra; el caso de uso
+          // solo lo lee.
+        hechizos:
+          - id: a
+            nombre: Recibir un Resource de Spring, que el job arma con FileSystemResource
+            efectividad: ERROR
+            explicacion: >
+              Anda con las dos entradas: el controller pasa archivo.getResource().
+              Pero Resource es de spring-core: es Spring en la firma del caso de uso,
+              aunque no sea web, y el enforcer de este juego frenaría el build.
+          - id: b
+            nombre: Recibir un InputStream del JDK y que cada adapter abra el suyo
+            efectividad: CRITICO
+            explicacion: >
+              El caso de uso necesita bytes, y un InputStream es del JDK. La web lo
+              saca del upload y el job, de un archivo; mañana puede venir de un
+              bucket o de una API, y el caso de uso no se entera.
+          - id: c
+            nombre: Implementar MultipartFile en el adapter del job con ArchivoDeCarpeta
+            efectividad: PARCIAL
+            explicacion: >
+              El job ya puede llamarlo: resuelve. Pero el caso de uso sigue atado a
+              spring-web, y el job implementa una interfaz de upload HTTP, con nombre
+              original, content type y transferTo(), para entregar un archivo que
+              tiene en disco.
+          - id: d
+            nombre: Guardar el upload en disco desde el controller y pasarle la ruta
+            efectividad: PARCIAL
+            explicacion: >
+              Sin Spring en el caso de uso, y el job pasa su ruta: resuelve. El
+              costo: la web escribe temporales que alguien tiene que borrar, y el
+              caso de uso abre archivos: si el campus pasa a mandarlos por una API,
+              cambia el negocio.
+
+      - id: c5-golem-framework-2
+        contexto: >
+          El salto a Spring Boot 3 cambió javax.* por jakarta.*, y el PR toca 140
+          archivos: 90 son casos de uso y entidades. El negocio no cambió, pero hay
+          que volver a probarlo entero. RegistrarAsistenciaUseCase es uno de ellos.
+        codigo: |
+          import javax.servlet.http.HttpSession;
+          import javax.transaction.Transactional;
+          import org.springframework.stereotype.Service;
+
+          @Service
+          @Transactional
+          public class RegistrarAsistenciaUseCase {
+            public void ejecutar(LocalDate fecha,
+                Set<Long> ausentes, HttpSession sesion) {
+              Long cursoId =
+                  (Long) sesion.getAttribute("cursoActual");
+              // ...registra la asistencia del curso
+            }
+          }
+          // Con Spring Boot 3, javax ya no está.
+        codigoArreglado: |
+          // Aplicación: ni javax, ni jakarta, ni Spring
+          public class RegistrarAsistenciaUseCase {
+            public void ejecutar(Long cursoId,
+                LocalDate fecha, Set<Long> ausentes) {
+              // ...registra la asistencia del curso
+            }
+          }
+
+          // El controller lee "cursoActual" de la sesión
+          // y abre la transacción; la configuración arma
+          // el caso de uso con un @Bean.
+          // Este upgrade y el próximo cambian el borde:
+          // el controller, la configuración, el pom.
+        hechizos:
+          - id: a
+            nombre: Sacar del caso de uso la sesión y las anotaciones en vez de migrarlas
+            efectividad: CRITICO
+            explicacion: >
+              El caso de uso recibe el curso como dato y no importa nada de afuera:
+              el upgrade no lo toca, y sus tests, sin Spring, prueban que el negocio
+              sigue igual mientras cambia el borde. En este juego lo vigila el
+              enforcer de Maven.
+          - id: b
+            nombre: Cambiar javax por jakarta en los casos de uso y terminar así el upgrade
+            efectividad: PARCIAL
+            explicacion: >
+              El upgrade sale, y es un buscar y reemplazar: resuelve. Pero el negocio
+              sigue atado al framework: la sesión y la anotación quedan en el caso de
+              uso, y cada upgrade que toque esas APIs vuelve a pasar por los 90.
+          - id: c
+            nombre: Agregar javax.servlet-api y javax.transaction-api al pom
+            efectividad: ERROR
+            explicacion: >
+              Compila, y es peor: Spring 6 ya no lee javax.transaction.Transactional,
+              así que el caso de uso corre sin transacción y nadie avisa. Y la sesión
+              que entrega el Tomcat nuevo es de jakarta: el controller no tiene cómo
+              pasársela.
+
+      - id: c5-golem-framework-3
+        contexto: >
+          InscribirAlumnoUseCase ya no tiene anotaciones: el controller, el job de
+          importación y el listener de la cola de la app abren cada uno su
+          transacción. El listener, el último en sumarse, se olvidó: falló una
+          matrícula y la inscripción quedó guardada.
+        codigo: |
+          // InscripcionController
+          tx.executeWithoutResult(s -> inscribir
+              .ejecutar(form.alumnoId(), form.cursoId()));
+          // ImportacionJob, por cada fila
+          tx.executeWithoutResult(s -> inscribir
+              .ejecutar(fila.alumnoId(), fila.cursoId()));
+          // InscripcionesAppListener, el último
+          @RabbitListener(queues = "inscripciones")
+          public void recibir(PedidoMsg m) {
+            inscribir.ejecutar(m.alumnoId(), m.cursoId());
+          }
+          // Sin transacción, cada guardar confirma solo.
+          // El PR: "@Transactional en el caso de uso, y
+          // nadie más se olvida".
+        codigoArreglado: |
+          // Persistencia: sin transacción abierta, falla
+          @Transactional(propagation = MANDATORY)
+          public void guardar(Inscripcion i) { ... }
+          // (lo mismo en el repository de cuotas)
+
+          // El listener, como los otros dos:
+          @RabbitListener(queues = "inscripciones")
+          public void recibir(PedidoMsg m) {
+            tx.executeWithoutResult(s -> inscribir
+                .ejecutar(m.alumnoId(), m.cursoId()));
+          }
+          // El próximo adapter que se olvide falla con
+          // IllegalTransactionStateException en su
+          // primera prueba, no con datos a medias.
+        hechizos:
+          - id: a
+            nombre: Poner @Transactional en InscribirAlumnoUseCase, así nadie se olvida
+            efectividad: ERROR
+            explicacion: >
+              Anda para los tres, que llaman por el proxy, y es una línea. Pero el
+              caso de uso vuelve a necesitar spring-tx para compilar, y el que lo
+              arme con un new corre sin transacción, igual de callado que el
+              listener.
+          - id: b
+            nombre: Que el caso de uso abra la transacción con un puerto propio
+            efectividad: PARCIAL
+            explicacion: >
+              Sin Spring en el caso de uso, y ningún adapter se puede olvidar:
+              resuelve. El costo: el límite de la transacción, un detalle de afuera,
+              queda escrito en cada caso de uso, y cada test necesita un fake de ese
+              puerto.
+          - id: c
+            nombre: Pasarle al caso de uso el TransactionTemplate de los adapters
+            efectividad: ERROR
+            explicacion: >
+              Spring entra al caso de uso, con commits y rollbacks escritos al lado
+              de las reglas. Para no repetir una línea en tres adapters, el negocio
+              pasa a depender del framework.
+          - id: d
+            nombre: Que los repositories exijan una transacción y cada adapter abra la suya
+            efectividad: CRITICO
+            explicacion: >
+              La transacción sigue en el borde, y olvidarla ya no pasa en silencio:
+              el repository la exige y el adapter distraído falla en su primera
+              prueba. Así trabaja este juego: PartidaJpaRepository la exige
+              (MANDATORY) y la web la abre.
+
+      - id: c5-golem-framework-4
+        contexto: >
+          Los justificativos de la app llegan por RabbitMQ, a una cola con su DLQ.
+          Uno es de un trimestre ya cerrado: el caso de uso lo rechaza, el listener
+          deja salir la excepción y Rabbit lo vuelve a encolar. Lleva dos días
+          reintentándose.
+        codigo: |
+          // JustificativosListener (adapter)
+          @RabbitListener(queues = "justificativos")
+          public void recibir(JustificativoMsg m) {
+            tx.executeWithoutResult(s -> justificar
+                .ejecutar(m.alumnoId(), m.fecha(),
+                    m.motivo()));
+          }
+
+          // JustificarInasistenciaUseCase, con una fecha
+          // de un trimestre cerrado:
+          throw new TrimestreCerradoException(fecha);
+          // La excepción sale del listener, Rabbit
+          // reencola el mensaje y vuelve a llegar, sin
+          // fin. Secretaría usa el mismo caso de uso
+          // desde la web: ahí se responde un 409.
+        codigoArreglado: |
+          @RabbitListener(queues = "justificativos")
+          public void recibir(JustificativoMsg m) {
+            try {
+              tx.executeWithoutResult(s -> justificar
+                  .ejecutar(m.alumnoId(), m.fecha(),
+                      m.motivo()));
+            } catch (TrimestreCerradoException e) {
+              // Reintentar no lo arregla: se rechaza sin
+              // reencolar y va a la DLQ.
+              throw new AmqpRejectAndDontRequeueException(
+                  e.getMessage(), e);
+            }
+            // Una base caída sale tal cual: Rabbit lo
+            // reencola y se reintenta.
+          }
+        hechizos:
+          - id: a
+            nombre: Atrapar cualquier Exception en el listener, loguearla y no relanzar nada
+            efectividad: ERROR
+            explicacion: >
+              Se corta el bucle, pero se tragan también las fallas de verdad: con la
+              base caída, el mensaje se confirma igual y el justificativo se pierde.
+              Un rechazo del negocio y una base caída piden respuestas distintas.
+          - id: b
+            nombre: Lanzar AmqpRejectAndDontRequeueException desde el caso de uso
+            efectividad: ERROR
+            explicacion: >
+              Spring AMQP entra al caso de uso, y Secretaría, que lo usa desde la
+              web, recibe una excepción de Rabbit en vez de su 409. Cómo se rechaza
+              un mensaje es asunto del listener.
+          - id: c
+            nombre: Que el listener rechace sin reencolar lo que el caso de uso rechaza
+            efectividad: CRITICO
+            explicacion: >
+              Cada adapter pasa a su idioma lo que dice el caso de uso: la web, a un
+              409; la cola, a un rechazo que no se reintenta. Una base caída sigue
+              saliendo tal cual y se reintenta, que es lo que tiene sentido.
+          - id: d
+            nombre: Poner default-requeue-rejected en false para toda la app
+            efectividad: PARCIAL
+            explicacion: >
+              Se acaba el bucle y el mensaje va a la DLQ: resuelve. Pero se apaga
+              también el reintento de las fallas pasajeras: una base caída cinco
+              minutos manda a la DLQ todo lo de esos cinco minutos, y nadie lo
+              reintenta solo.
+
+      - id: c5-golem-framework-5
+        contexto: >
+          El cierre avisa por el puerto AvisoDeBoletines, que implementa
+          AvisoPorMail. Un PR "por si un día dejamos Spring" mete adentro del adapter
+          una interfaz ServicioDeCorreo, su implementación y un fake; el autor
+          quiere lo mismo para RestClient y el scheduler.
+        codigo: |
+          // Aplicación: el puerto AvisoDeBoletines, que ya
+          // existía. Adapter que lo implementa:
+          class AvisoPorMail implements AvisoDeBoletines {
+            private final ServicioDeCorreo correo; // PR
+            public void boletinCerrado(Boletin b) {
+              correo.enviar(mailPara(b));
+            }
+          }
+          // El PR, adentro del adapter:
+          interface ServicioDeCorreo {
+            void enviar(Mail m);
+          }
+          class CorreoConSpring implements ServicioDeCorreo
+              { /* JavaMailSender */ }
+          class CorreoFalso implements ServicioDeCorreo {..}
+        codigoArreglado: |
+          // Adapter: el framework, sin intermediarios
+          class AvisoPorMail implements AvisoDeBoletines {
+            private final JavaMailSender mailSender;
+            public void boletinCerrado(Boletin b) {
+              mailSender.send(mailPara(b));
+            }
+          }
+          // La interfaz que protege al negocio ya existe:
+          // AvisoDeBoletines. Si mañana el mail sale por
+          // otro proveedor, se cambia AvisoPorMail
+          // entero; el caso de uso ni se entera, y sus
+          // tests usan un aviso en memoria.
+        hechizos:
+          - id: a
+            nombre: Borrar ServicioDeCorreo y usar JavaMailSender directo en AvisoPorMail
+            efectividad: CRITICO
+            explicacion: >
+              El adapter es la pieza que se cambia: envolver el framework adentro de
+              él no protege nada que el puerto no proteja ya. Menos clases, y Spring
+              trabaja donde le toca, como el TransactionTemplate en el adapter web de
+              este juego.
+          - id: b
+            nombre: Aprobar ServicioDeCorreo, pero frenar ahí y no envolver nada más
+            efectividad: PARCIAL
+            explicacion: >
+              No rompe nada, y cuánto envolver es criterio. El costo: tres clases más
+              para cuidar lo que el puerto ya cuidaba, y un camino más largo para
+              seguir un mail que no sale.
+          - id: c
+            nombre: Mover ServicioDeCorreo a aplicación y que los casos de uso lo usen
+            efectividad: ERROR
+            explicacion: >
+              Sin Spring, sí, pero el negocio vuelve a saber que avisa por mail: si
+              mañana también se avisa por push, el caso de uso va a pedir otra
+              interfaz. El puerto hablaba de boletines cerrados, no de correos.
+          - id: d
+            nombre: Llevar JavaMailSender al caso de uso y borrar las interfaces
+            efectividad: ERROR
+            explicacion: >
+              Menos clases, del lado equivocado: JavaMailSender entra al negocio y el
+              cierre vuelve a depender de Spring y de SMTP. La interfaz que sobraba
+              era la de adentro del adapter, no el puerto.
+
+      - id: c5-golem-framework-6
+        contexto: >
+          Ahora la transacción la abre quien llama, el controller o el job nocturno,
+          y guardarTodos() ya no confirma: el commit llega al terminar el caso de
+          uso. Los avisos volvieron a salir antes, y un cierre que falló al
+          confirmar mandó 30 boletines que no existen.
+        codigo: |
+          // CerrarTrimestreUseCase, dentro de la
+          // transacción que abre quien lo llama:
+          bs.forEach(b -> b.cerrar(hoy));
+          boletines.guardarTodos(bs); // ya no confirma
+          bs.forEach(aviso::boletinCerrado);
+
+          // AvisoPorMail, el adapter del aviso:
+          public void boletinCerrado(Boletin b) {
+            mailSender.send(mailPara(b)); // ya mismo
+          }
+          // El commit llega después, al salir del caso
+          // de uso. Si falla, los mails ya salieron.
+        codigoArreglado: |
+          // AvisoPorMail: manda cuando la transacción en
+          // curso confirma, no antes
+          public void boletinCerrado(Boletin b) {
+            if (!isSynchronizationActive()) {
+              enviar(b); // no hay transacción que esperar
+              return;
+            }
+            registerSynchronization(
+                new TransactionSynchronization() {
+                  public void afterCommit() { enviar(b); }
+                });
+          }
+          // Los dos métodos estáticos son de
+          // TransactionSynchronizationManager: Spring en
+          // el adapter. El caso de uso no cambia.
+        hechizos:
+          - id: a
+            nombre: Publicar BoletinCerrado con ApplicationEventPublisher en el caso de uso
+            efectividad: ERROR
+            explicacion: >
+              Con un @TransactionalEventListener el mail saldría después del commit:
+              es la forma idiomática de Spring. Pero el publisher es de Spring y entra
+              al caso de uso, y ese listener ignora los eventos publicados sin
+              transacción.
+          - id: b
+            nombre: Que el controller mande los avisos después de que confirma la transacción
+            efectividad: PARCIAL
+            explicacion: >
+              Los mails salen con el cierre confirmado: lo de ayer no se repite. Pero
+              el aviso queda atado al controller, y el job nocturno, como en el
+              osario, cierra sin avisar a nadie.
+          - id: c
+            nombre: Mandar los mails con @Async en AvisoPorMail para que salgan después
+            efectividad: ERROR
+            explicacion: >
+              @Async en un adapter está bien, pero no espera a nada: el hilo aparte
+              arranca enseguida, y el mail puede salir antes del commit o aunque el
+              commit falle. Los 30 boletines vuelven a salir.
+          - id: d
+            nombre: Que AvisoPorMail mande en el afterCommit de la transacción
+            efectividad: CRITICO
+            explicacion: >
+              Spring resuelve lo suyo en el borde: el adapter espera el commit con un
+              hook del framework y el caso de uso no cambia. Vale para el controller y
+              para el job; si un mail falla, el cierre ya está confirmado.
+
+      - id: c5-golem-framework-7
+        contexto: >
+          DatosDeAlumno, la entrada de AltaDeAlumnoUseCase, se llenó de anotaciones
+          de jakarta.validation que valida el caso de uso. La web pidió el teléfono
+          obligatorio, le sumaron @NotNull, y la importación de ingresantes, que no
+          lo trae, rechazó a los 300.
+        codigo: |
+          // Aplicación: la entrada del alta
+          public record DatosDeAlumno(
+              @NotBlank String nombre,
+              @NotBlank String dni,
+              @Past LocalDate nacimiento,
+              @NotNull String telefono) {} // lo pide la web
+
+          // AltaDeAlumnoUseCase
+          var errores = validator.validate(datos);
+          if (!errores.isEmpty()) {
+            throw new DatosInvalidosException(errores);
+          }
+          alumnos.guardar(new Alumno(datos.nombre(),
+              new Dni(datos.dni()), datos.nacimiento()));
+        codigoArreglado: |
+          // Web: la forma del pedido, con @Valid
+          record AlumnoRequest(@NotBlank String nombre,
+              @NotBlank String dni, @Past LocalDate nac,
+              @NotBlank String telefono) {} // la web
+
+          // Aplicación: sin anotaciones; el teléfono
+          // puede venir vacío
+          public record DatosDeAlumno(String nombre,
+              String dni, LocalDate nacimiento,
+              String telefono) {}
+
+          // Lo que vale para toda entrada, en el
+          // dominio: new Dni() rechaza un DNI inválido y
+          // new Alumno() exige nombre y una fecha pasada.
+        hechizos:
+          - id: a
+            nombre: Sacar el @NotNull del teléfono para que la importación vuelva a funcionar
+            efectividad: ERROR
+            explicacion: >
+              La importación anda y la web pierde lo que pidió. Las anotaciones
+              siguen en el caso de uso, compartidas por entradas que piden cosas
+              distintas: el próximo campo obligatorio de la web vuelve a frenar la
+              planilla.
+          - id: b
+            nombre: Usar grupos de validación distintos para la web y para la importación
+            efectividad: ERROR
+            explicacion: >
+              Más jakarta.validation adentro del caso de uso, que ahora valida
+              distinto según quién lo llama: un flag con otro nombre. Lo que pide una
+              pantalla no tiene por qué saberlo el negocio.
+          - id: c
+            nombre: Validar con @Valid en el request y que Dni y Alumno cuiden el resto
+            efectividad: CRITICO
+            explicacion: >
+              La web pide lo suyo, teléfono incluido, con @Valid en su request:
+              validar ahí está bien. Lo que vale para cualquier entrada lo cuida el
+              dominio al construirse, y la planilla entra sin teléfono pero no sin
+              nombre.
+          - id: d
+            nombre: Pasar las anotaciones a un request web y que el caso de uso confíe
+            efectividad: PARCIAL
+            explicacion: >
+              La importación vuelve a entrar y la web valida lo suyo: resuelve. Pero
+              lo que vale para cualquier entrada quedó solo en la web: la planilla
+              puede cargar un alumno sin nombre o nacido el año que viene.
