@@ -1,0 +1,72 @@
+// Espejo de los records de `backend/application/.../vista`. Los campos null
+// del backend se declaran con `| null`.
+
+export type Camino = 'ESTRANGULAR' | 'REFACTOR_INTERNO'
+
+export type Efectividad = 'CRITICO' | 'PARCIAL' | 'ERROR'
+
+export type TipoEnemigo = 'MENOR' | 'BOSS' | 'BOSS_FINAL'
+
+export type EstadoCombate = 'EN_CURSO' | 'ESPERANDO_CAMINO' | 'GANADO' | 'PERDIDO'
+
+export interface VistaEnemigo {
+  id: string
+  nombre: string
+  tipo: TipoEnemigo
+  concepto: string
+  vencido: boolean
+  disponible: boolean
+}
+
+export interface VistaCalabozo {
+  numero: number
+  total: number
+  nombre: string
+  introduccion: string
+  enemigos: VistaEnemigo[]
+}
+
+/** Un hechizo antes de lanzarlo: no revela su efectividad ni su explicación. */
+export interface VistaHechizo {
+  id: string
+  nombre: string
+}
+
+/** Los hechizos vienen en el orden en que se muestran al jugador. */
+export interface VistaSituacion {
+  contexto: string
+  codigo: string
+  hechizos: VistaHechizo[]
+}
+
+export interface VistaCombate {
+  enemigoId: string
+  vidaEnemigo: number
+  vidaMaxima: number
+  corazones: number
+  corazonesMaximos: number
+  estado: EstadoCombate
+  /** null salvo que el combate esté EN_CURSO. */
+  situacion: VistaSituacion | null
+}
+
+export interface VistaPartida {
+  apodo: string
+  calabozo: VistaCalabozo
+  /** null si no hay un combate abierto. */
+  combate: VistaCombate | null
+  puedeBajar: boolean
+  terminada: boolean
+  caminoElegido: Camino | null
+  /** Solo viene con la partida terminada (puede ser un string vacío). */
+  repoUrl: string | null
+}
+
+export interface VistaRonda {
+  efectividad: Efectividad
+  explicacion: string
+  /** null cuando la efectividad es ERROR. */
+  codigoArreglado: string | null
+  danio: number
+  partida: VistaPartida
+}

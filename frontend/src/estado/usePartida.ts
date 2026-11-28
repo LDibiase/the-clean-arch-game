@@ -1,0 +1,111 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import * as cliente from '../api/cliente'
+import { ErrorDeApi } from '../api/cliente'
+import type { Camino, VistaPartida, VistaRonda } from '../api/tipos'
+
+export interface Acciones {
+  registrar: (apodo: string) => Promise<void>
+  iniciarCombate: (enemigoId: string) => Promise<void>
+  lanzarHechizo: (hechizoId: string) => Promise<void>
+  elegirCamino: (camino: Camino) => Promise<void>
+  bajar: () => Promise<void>
+  cerrarRonda: () => void
+  /** Vuelve a pedir la partida al servidor. */
+  reintentar: () => Promise<void>
+}
+
+export interface EstadoPartida {
+  /** null mientras el jugador no se registró. */
+  partida: VistaPartida | null
+  /** El último resultado de lanzar un hechizo, hasta que se llame a `cerrarRonda`. */
+  ultimaRonda: VistaRonda | null
+  /** Hay un pedido en vuelo: las acciones se ignoran hasta que termine. */
+  cargando: boolean
+  /** false hasta que termina la carga inicial (o un reintento): evita mostrar el título de más. */
+  listo: boolean
+  error: ErrorDeApi | null
+  acciones: Acciones
+}
+
+function comoErrorDeApi(e: unknown): ErrorDeApi {
+  return e instanceof ErrorDeApi ? e : new ErrorDeApi(0, 'sin_conexion', 'Algo salió mal.')
+}
+
+export function usePartida(): EstadoPartida {
+  const [partida, setPartida] = useState<VistaPartida | null>(null)
+  const [ultimaRonda, setUltimaRonda] = useState<VistaRonda | null>(null)
+  const [cargando, setCargando] = useState(true)
+  const [listo, setListo] = useState(false)
+  const [error, setError] = useState<ErrorDeApi | null>(null)
+  const enVuelo = useRef(false)
+
+  // Ejecuta un pedido a la vez; si hay otro en vuelo, ignora este.
+  const ejecutar = useCallback(async (pedido: () => Promise<void>) => {
+    if (enVuelo.current) return
+    enVuelo.current = true
+    setCargando(true)
+    setError(null)
+    try {
+      await pedido()
+    } catch (e) {
+      const errorDeApi = comoErrorDeApi(e)
+      setError(errorDeApi)
+      if (errorDeApi.status === 409) {
+        // La partida cambió en el servidor: la mostramos como está ahora.
+        try {
+          setPartida(await cliente.verPartida())
+        } catch (eRecarga) {
+          setError(comoErrorDeApi(eRecarga))
+        }
+      }
+    } finally {
+      enVuelo.current = false
+      setCargando(false)
+    }
+  }, [])
+
+  const cargar = useCallback(async () => {
+    if (enVuelo.current) return
+    setListo(false)
+    await ejecutar(async () => {
+      try {
+        setPartida(await cliente.verPartida())
+      } catch (e) {
+        // Un jugador sin registrar no tiene partida: es el estado inicial normal.
+        if (e instanceof ErrorDeApi && e.status === 404) {
+          setPartida(null)
+        } else {
+          throw e
+        }
+      } finally {
+        setListo(true)
+      }
+    })
+  }, [ejecutar])
+
+  useEffect(() => {
+    void cargar()
+  }, [cargar])
+
+  const conPartida = (pedido: () => Promise<VistaPartida>) =>
+    ejecutar(async () => {
+      setPartida(await pedido())
+    })
+
+  const acciones: Acciones = {
+    registrar: (apodo) => conPartida(() => cliente.registrar(apodo)),
+    iniciarCombate: (enemigoId) => conPartida(() => cliente.iniciarCombate(enemigoId)),
+    elegirCamino: (camino) => conPartida(() => cliente.elegirCamino(camino)),
+    bajar: () => conPartida(() => cliente.bajar()),
+    lanzarHechizo: (hechizoId) =>
+      ejecutar(async () => {
+        const ronda = await cliente.lanzarHechizo(hechizoId)
+        setUltimaRonda(ronda)
+        setPartida(ronda.partida)
+      }),
+    cerrarRonda: () => setUltimaRonda(null),
+    reintentar: cargar,
+  }
+
+  return { partida, ultimaRonda, cargando, listo, error, acciones }
+}

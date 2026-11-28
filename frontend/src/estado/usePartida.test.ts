@@ -1,0 +1,122 @@
+import { act, renderHook, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { VistaRonda } from '../api/tipos'
+import { partidaDeEjemplo, respuestaError, respuestaJson, simularFetch } from '../test/ayudas'
+import { olvidarJugador } from './jugadorId'
+import { usePartida } from './usePartida'
+
+describe('usePartida', () => {
+  let fetchMock: ReturnType<typeof simularFetch>
+
+  beforeEach(() => {
+    olvidarJugador()
+    fetchMock = simularFetch()
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  function metodosYRutas() {
+    return fetchMock.mock.calls.map(([url, init]) => `${init?.method} ${new URL(String(url)).pathname}`)
+  }
+
+  it('carga la partida al montar', async () => {
+    fetchMock.mockResolvedValueOnce(respuestaJson(200, partidaDeEjemplo('Ana')))
+
+    const { result } = renderHook(() => usePartida())
+
+    expect(result.current.cargando).toBe(true)
+    expect(result.current.listo).toBe(false)
+    await waitFor(() => expect(result.current.listo).toBe(true))
+    expect(result.current.partida?.apodo).toBe('Ana')
+    expect(result.current.cargando).toBe(false)
+    expect(result.current.error).toBeNull()
+  })
+
+  it('un 404 al cargar deja partida en null y sin error', async () => {
+    fetchMock.mockResolvedValueOnce(respuestaError(404, 'no_encontrado', 'No existe el jugador'))
+
+    const { result } = renderHook(() => usePartida())
+
+    await waitFor(() => expect(result.current.listo).toBe(true))
+    expect(result.current.partida).toBeNull()
+    expect(result.current.error).toBeNull()
+  })
+
+  it('un fallo de red al cargar expone el error y reintentar vuelve a pedir la partida', async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    fetchMock.mockResolvedValueOnce(respuestaJson(200, partidaDeEjemplo('Ana')))
+    const { result } = renderHook(() => usePartida())
+    await waitFor(() => expect(result.current.error?.status).toBe(0))
+
+    await act(() => result.current.acciones.reintentar())
+
+    expect(result.current.error).toBeNull()
+    expect(result.current.partida?.apodo).toBe('Ana')
+    expect(metodosYRutas()).toEqual(['GET /api/partida', 'GET /api/partida'])
+  })
+
+  it('ignora una accion mientras hay un pedido en vuelo', async () => {
+    fetchMock.mockResolvedValueOnce(respuestaError(404, 'no_encontrado', 'No existe'))
+    const { result } = renderHook(() => usePartida())
+    await waitFor(() => expect(result.current.listo).toBe(true))
+    let terminar!: (r: Response) => void
+    fetchMock.mockReturnValueOnce(new Promise<Response>((resolver) => (terminar = resolver)))
+
+    let primera!: Promise<void>
+    await act(async () => {
+      primera = result.current.acciones.registrar('Ana')
+      void result.current.acciones.registrar('Ana')
+      void result.current.acciones.registrar('Ana')
+    })
+
+    expect(result.current.cargando).toBe(true)
+    expect(metodosYRutas()).toEqual(['GET /api/partida', 'POST /api/jugadores'])
+    await act(async () => {
+      terminar(respuestaJson(200, partidaDeEjemplo('Ana')))
+      await primera
+    })
+    expect(result.current.cargando).toBe(false)
+    expect(result.current.partida?.apodo).toBe('Ana')
+  })
+
+  it('un 409 en una accion conserva la partida, expone el mensaje y la recarga del servidor', async () => {
+    fetchMock.mockResolvedValueOnce(respuestaJson(200, partidaDeEjemplo('Ana')))
+    const { result } = renderHook(() => usePartida())
+    await waitFor(() => expect(result.current.listo).toBe(true))
+    const alAgregarCombate = { ...partidaDeEjemplo('Ana'), puedeBajar: true }
+    fetchMock.mockResolvedValueOnce(respuestaError(409, 'conflicto', 'La partida cambió, probá de nuevo'))
+    fetchMock.mockResolvedValueOnce(respuestaJson(200, alAgregarCombate))
+
+    await act(() => result.current.acciones.bajar())
+
+    expect(result.current.error).toMatchObject({ status: 409, mensaje: 'La partida cambió, probá de nuevo' })
+    expect(result.current.partida).toEqual(alAgregarCombate)
+    expect(metodosYRutas()).toEqual(['GET /api/partida', 'POST /api/partida/bajar', 'GET /api/partida'])
+  })
+
+  it('lanzarHechizo guarda ultimaRonda y la partida que vino con ella hasta cerrarRonda', async () => {
+    fetchMock.mockResolvedValueOnce(respuestaJson(200, partidaDeEjemplo('Ana')))
+    const { result } = renderHook(() => usePartida())
+    await waitFor(() => expect(result.current.listo).toBe(true))
+    const ronda: VistaRonda = {
+      efectividad: 'CRITICO',
+      explicacion: 'Bien hecho',
+      codigoArreglado: 'codigo',
+      danio: 2,
+      partida: { ...partidaDeEjemplo('Ana'), puedeBajar: true },
+    }
+    fetchMock.mockResolvedValueOnce(respuestaJson(200, ronda))
+
+    await act(() => result.current.acciones.lanzarHechizo('b'))
+
+    expect(result.current.ultimaRonda).toEqual(ronda)
+    expect(result.current.partida).toEqual(ronda.partida)
+
+    act(() => result.current.acciones.cerrarRonda())
+
+    expect(result.current.ultimaRonda).toBeNull()
+    expect(result.current.partida).toEqual(ronda.partida)
+  })
+})

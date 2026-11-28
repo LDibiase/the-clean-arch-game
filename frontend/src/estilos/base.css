@@ -1,0 +1,134 @@
+:root {
+  /* Paleta pixel art */
+  --color-fondo: #14121f;
+  --color-superficie: #221e36;
+  --color-borde: #4a4470;
+  --color-texto: #ece8ff;
+  --color-texto-suave: #b4aed6;
+  --color-acento: #ffd23f;
+  --color-acento-texto: #14121f;
+  --color-error: #ff6b6b;
+  --color-foco: #5ce1e6;
+
+  /* Escala de espaciado */
+  --espacio-1: 4px;
+  --espacio-2: 8px;
+  --espacio-3: 16px;
+  --espacio-4: 24px;
+  --espacio-5: 32px;
+
+  /* Tipografía */
+  --fuente-pixel: 'Press Start 2P', monospace;
+  --fuente-texto: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --fuente-codigo: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+
+  --ancho-maximo: 720px;
+  --alto-minimo-toque: 44px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--color-fondo);
+  color: var(--color-texto);
+  font-family: var(--fuente-texto);
+  font-size: 1rem;
+  line-height: 1.6;
+}
+
+.pantalla {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espacio-3);
+  max-width: var(--ancho-maximo);
+  margin: 0 auto;
+  padding: var(--espacio-4) var(--espacio-3);
+}
+
+h1 {
+  margin: 0;
+  font-family: var(--fuente-pixel);
+  font-weight: normal;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.titulo-juego {
+  color: var(--color-acento);
+  font-size: 1.5rem;
+}
+
+.titulo-pantalla {
+  font-size: 1rem;
+}
+
+p {
+  margin: 0;
+}
+
+code,
+pre {
+  font-family: var(--fuente-codigo);
+}
+
+.formulario {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espacio-2);
+}
+
+label {
+  color: var(--color-texto-suave);
+}
+
+input {
+  min-height: var(--alto-minimo-toque);
+  padding: var(--espacio-2) var(--espacio-3);
+  background: var(--color-superficie);
+  color: var(--color-texto);
+  border: 2px solid var(--color-borde);
+  border-radius: 0;
+  font: inherit;
+}
+
+.boton {
+  min-height: var(--alto-minimo-toque);
+  padding: var(--espacio-2) var(--espacio-4);
+  background: var(--color-acento);
+  color: var(--color-acento-texto);
+  border: 2px solid var(--color-acento);
+  border-radius: 0;
+  font-family: var(--fuente-pixel);
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.boton:disabled {
+  background: var(--color-superficie);
+  border-color: var(--color-borde);
+  color: var(--color-texto-suave);
+  cursor: not-allowed;
+}
+
+.mensaje-error {
+  color: var(--color-error);
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-foco);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
