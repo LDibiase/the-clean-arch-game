@@ -46,12 +46,12 @@ public class CalabozoYamlRepository implements CalabozoRepository {
 
     /** Carga los archivos que coinciden con {@code patron} (sintaxis de recursos de Spring). */
     CalabozoYamlRepository(String patron) {
-        List<Calabozo> cargados = leerTodos(patron).stream()
-                .sorted(Comparator.comparingInt(Calabozo::numero))
+        List<Archivo> archivos = leerTodos(patron).stream()
+                .sorted(Comparator.comparingInt(archivo -> archivo.calabozo().numero()))
                 .toList();
-        validarNumeracion(cargados, patron);
-        validarQueSoloElUltimoTieneBossFinal(cargados);
-        this.calabozos = cargados;
+        validarNumeracion(archivos, patron);
+        validarQueSoloElUltimoTieneBossFinal(archivos);
+        this.calabozos = archivos.stream().map(Archivo::calabozo).toList();
     }
 
     @Override
@@ -67,50 +67,55 @@ public class CalabozoYamlRepository implements CalabozoRepository {
         return calabozos.size();
     }
 
-    private static List<Calabozo> leerTodos(String patron) {
-        Resource[] archivos;
+    private static List<Archivo> leerTodos(String patron) {
+        Resource[] recursos;
         try {
-            archivos = new PathMatchingResourcePatternResolver().getResources(patron);
+            recursos = new PathMatchingResourcePatternResolver().getResources(patron);
         } catch (IOException e) {
             throw new UncheckedIOException("No se pudo buscar el contenido en " + patron, e);
         }
-        return Arrays.stream(archivos).map(CalabozoYamlRepository::leer).toList();
+        return Arrays.stream(recursos).map(CalabozoYamlRepository::leer).toList();
     }
 
-    private static Calabozo leer(Resource archivo) {
-        try (InputStream yaml = archivo.getInputStream()) {
-            return YAML.readValue(yaml, CalabozoYaml.class).aDominio();
+    private static Archivo leer(Resource recurso) {
+        try (InputStream yaml = recurso.getInputStream()) {
+            return new Archivo(recurso.getFilename(), YAML.readValue(yaml, CalabozoYaml.class).aDominio());
         } catch (IOException | RuntimeException e) {
             throw new IllegalStateException(
-                    "Contenido inválido en " + archivo.getFilename() + ": " + e.getMessage(), e);
+                    "Contenido inválido en " + recurso.getFilename() + ": " + e.getMessage(), e);
         }
     }
 
-    private static void validarNumeracion(List<Calabozo> calabozos, String patron) {
-        if (calabozos.isEmpty()) {
+    private static void validarNumeracion(List<Archivo> archivos, String patron) {
+        if (archivos.isEmpty()) {
             throw new IllegalStateException("No se encontró ningún calabozo en " + patron);
         }
-        for (int i = 0; i < calabozos.size(); i++) {
+        for (int i = 0; i < archivos.size(); i++) {
             int esperado = i + 1;
-            int encontrado = calabozos.get(i).numero();
-            if (encontrado != esperado) {
+            Archivo archivo = archivos.get(i);
+            if (archivo.calabozo().numero() != esperado) {
                 throw new IllegalStateException(
                         "Los calabozos tienen que ser consecutivos desde el 1, sin huecos ni repetidos: "
-                                + "se esperaba el " + esperado + " y apareció el " + encontrado);
+                                + "se esperaba el " + esperado + " y " + archivo.nombre()
+                                + " trae el " + archivo.calabozo().numero());
             }
         }
     }
 
     /** Vencer a un BOSS_FINAL termina el juego, así que solo puede estar al final del último calabozo. */
-    private static void validarQueSoloElUltimoTieneBossFinal(List<Calabozo> calabozos) {
-        for (Calabozo calabozo : calabozos.subList(0, calabozos.size() - 1)) {
-            if (calabozo.boss().tipo() == TipoEnemigo.BOSS_FINAL) {
+    private static void validarQueSoloElUltimoTieneBossFinal(List<Archivo> archivos) {
+        for (Archivo archivo : archivos.subList(0, archivos.size() - 1)) {
+            if (archivo.calabozo().boss().tipo() == TipoEnemigo.BOSS_FINAL) {
                 throw new IllegalStateException(
-                        "El calabozo " + calabozo.numero() + " tiene un BOSS_FINAL, pero vencerlo termina "
-                                + "el juego: solo el último calabozo puede tenerlo");
+                        "El calabozo " + archivo.calabozo().numero() + " (" + archivo.nombre()
+                                + ") tiene un BOSS_FINAL, pero vencerlo termina el juego: "
+                                + "solo el último calabozo puede tenerlo");
             }
         }
     }
+
+    /** Un calabozo junto con el archivo del que salió, para que los errores digan dónde mirar. */
+    private record Archivo(String nombre, Calabozo calabozo) {}
 
     private static <A, B> List<B> traducir(List<A> lista, Function<A, B> traduccion) {
         return lista == null ? List.of() : lista.stream().map(traduccion).toList();
@@ -123,8 +128,12 @@ public class CalabozoYamlRepository implements CalabozoRepository {
 
     // Forma de los archivos YAML. Son del adapter: el dominio no sabe que existe Jackson.
 
-    private record CalabozoYaml(int numero, String nombre, String introduccion, List<EnemigoYaml> enemigos) {
+    /** {@code numero} es {@code Integer} para distinguir "falta" de 0: un {@code int} ausente valdría 0. */
+    private record CalabozoYaml(Integer numero, String nombre, String introduccion, List<EnemigoYaml> enemigos) {
         Calabozo aDominio() {
+            if (numero == null) {
+                throw new IllegalArgumentException("Falta el campo numero");
+            }
             return new Calabozo(numero, texto(nombre), texto(introduccion),
                     traducir(enemigos, EnemigoYaml::aDominio));
         }

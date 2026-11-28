@@ -16,7 +16,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.CsvSource;
 
 class CalabozoYamlRepositoryTest {
 
@@ -65,9 +65,11 @@ class CalabozoYamlRepositoryTest {
                 .hasMessageContaining("ningún calabozo");
     }
 
+    /** Los archivos se llaman calabozo-1.yaml, calabozo-2.yaml...; cada uno trae el número indicado. */
     @ParameterizedTest(name = "números {0}")
-    @ValueSource(strings = {"1 3", "2", "1 1"})
-    void falla_si_los_numeros_no_son_consecutivos_desde_1(String numeros) throws IOException {
+    @CsvSource({"1 3, calabozo-2.yaml", "2, calabozo-1.yaml", "1 1, calabozo-2.yaml"})
+    void falla_si_los_numeros_no_son_consecutivos_desde_1_y_nombra_el_archivo(
+            String numeros, String archivoQueSobra) throws IOException {
         int archivo = 0;
         for (String numero : numeros.split(" ")) {
             archivo++;
@@ -76,7 +78,18 @@ class CalabozoYamlRepositoryTest {
 
         assertThatThrownBy(this::cargar)
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("consecutivos");
+                .hasMessageContaining("consecutivos")
+                .hasMessageContaining(archivoQueSobra);
+    }
+
+    @Test
+    void falla_si_falta_el_numero_en_vez_de_tomarlo_como_cero() throws IOException {
+        escribir("calabozo-1.yaml", calabozo(1, BOSS).replace("numero: 1\n", ""));
+
+        assertThatThrownBy(this::cargar)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("calabozo-1.yaml")
+                .hasMessageContaining("Falta el campo numero");
     }
 
     @Test
@@ -87,7 +100,8 @@ class CalabozoYamlRepositoryTest {
         assertThatThrownBy(this::cargar)
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("BOSS_FINAL")
-                .hasMessageContaining("calabozo 1");
+                .hasMessageContaining("calabozo 1")
+                .hasMessageContaining("calabozo-1.yaml");
     }
 
     @Test
