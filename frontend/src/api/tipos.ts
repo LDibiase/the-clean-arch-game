@@ -46,6 +46,8 @@ export interface VistaCombate {
   corazones: number
   corazonesMaximos: number
   estado: EstadoCombate
+  /** La ronda que se muestra: se devuelve al lanzar, y el servidor rechaza un pedido de otra ronda (repetido). */
+  ronda: number
   /** null salvo que el combate esté EN_CURSO. */
   situacion: VistaSituacion | null
 }

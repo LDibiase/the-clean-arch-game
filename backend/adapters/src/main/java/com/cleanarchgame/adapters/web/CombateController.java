@@ -19,8 +19,11 @@ public class CombateController {
     /** Cuerpo de {@code POST /api/combates}. */
     public record IniciarRequest(String enemigoId) {}
 
-    /** Cuerpo de {@code POST /api/combates/actual/hechizos}. */
-    public record HechizoRequest(String hechizoId) {}
+    /**
+     * Cuerpo de {@code POST /api/combates/actual/hechizos}. {@code ronda} es la del combate que el jugador tenía a la
+     * vista; es {@code Integer} para distinguir "falta" de 0.
+     */
+    public record HechizoRequest(Integer ronda, String hechizoId) {}
 
     /** Cuerpo de {@code POST /api/combates/actual/camino}. */
     public record CaminoRequest(String camino) {}
@@ -54,8 +57,9 @@ public class CombateController {
             @RequestHeader(value = JugadorIdResolver.HEADER, required = false) String header,
             @RequestBody HechizoRequest cuerpo) {
         UUID jugadorId = jugadorIdResolver.resolver(header);
+        int ronda = requerido(cuerpo.ronda(), "ronda");
         String hechizoId = requerido(cuerpo.hechizoId(), "hechizoId");
-        return transaccion.ejecutar(() -> lanzar.ejecutar(jugadorId, hechizoId));
+        return transaccion.ejecutar(() -> lanzar.ejecutar(jugadorId, ronda, hechizoId));
     }
 
     @PostMapping("/api/combates/actual/camino")
@@ -69,6 +73,13 @@ public class CombateController {
 
     private static String requerido(String valor, String campo) {
         if (valor == null || valor.isBlank()) {
+            throw new GlobalExceptionHandler.DatosInvalidosException("Falta el campo " + campo);
+        }
+        return valor;
+    }
+
+    private static int requerido(Integer valor, String campo) {
+        if (valor == null) {
             throw new GlobalExceptionHandler.DatosInvalidosException("Falta el campo " + campo);
         }
         return valor;

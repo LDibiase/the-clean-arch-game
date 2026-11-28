@@ -16,6 +16,11 @@ class CombateTest {
         return copia;
     };
 
+    /** Lanza en la ronda en la que está el combate, como el jugador que tiene la pantalla al día. */
+    private static ResultadoRonda lanzar(Combate combate, String hechizoId, Enemigo enemigo, Barajador barajador) {
+        return combate.lanzar(combate.ronda(), hechizoId, enemigo, barajador);
+    }
+
     @Test
     void inicia_con_5_corazones_y_vida_completa() {
         Enemigo menor = Fixtures.menor("m");
@@ -35,7 +40,7 @@ class CombateTest {
         Enemigo boss = Fixtures.boss("b");
         Combate combate = Combate.iniciar(boss, INVERSO);
 
-        ResultadoRonda r = combate.lanzar("a", boss, INVERSO);
+        ResultadoRonda r = lanzar(combate, "a", boss, INVERSO);
 
         assertThat(r.efectividad()).isEqualTo(Efectividad.CRITICO);
         assertThat(r.danio()).isEqualTo(2);
@@ -51,7 +56,7 @@ class CombateTest {
         Enemigo boss = Fixtures.boss("b");
         Combate combate = Combate.iniciar(boss, INVERSO);
 
-        ResultadoRonda r = combate.lanzar("b", boss, INVERSO);
+        ResultadoRonda r = lanzar(combate, "b", boss, INVERSO);
 
         assertThat(r.efectividad()).isEqualTo(Efectividad.PARCIAL);
         assertThat(r.danio()).isEqualTo(1);
@@ -67,10 +72,10 @@ class CombateTest {
         Combate combate = Combate.iniciar(menor, INVERSO);
         assertThat(combate.ordenHechizos()).containsExactly("m-s1-c", "m-s1-b", "m-s1-a");
 
-        combate.lanzar("m-s1-b", menor, INVERSO);
+        lanzar(combate, "m-s1-b", menor, INVERSO);
         assertThat(combate.ordenHechizos()).containsExactly("m-s2-c", "m-s2-b", "m-s2-a");
 
-        combate.lanzar("m-s2-a", menor, INVERSO);
+        lanzar(combate, "m-s2-a", menor, INVERSO);
         assertThat(combate.ordenHechizos()).containsExactly("m-s3-c", "m-s3-b", "m-s3-a");
     }
 
@@ -81,7 +86,7 @@ class CombateTest {
         Situacion antes = combate.situacionActual(menor);
         List<String> ordenAntes = combate.ordenHechizos();
 
-        ResultadoRonda r = combate.lanzar("c", menor, INVERSO);
+        ResultadoRonda r = lanzar(combate, "c", menor, INVERSO);
 
         assertThat(r.efectividad()).isEqualTo(Efectividad.ERROR);
         assertThat(r.danio()).isZero();
@@ -98,9 +103,9 @@ class CombateTest {
         Enemigo menor = Fixtures.menor("m");
         Combate combate = Combate.iniciar(menor, INVERSO);
 
-        combate.lanzar("a", menor, INVERSO);
+        lanzar(combate, "a", menor, INVERSO);
         assertThat(combate.estado()).isEqualTo(EstadoCombate.EN_CURSO);
-        combate.lanzar("a", menor, INVERSO);
+        lanzar(combate, "a", menor, INVERSO);
 
         assertThat(combate.estado()).isEqualTo(EstadoCombate.GANADO);
         assertThat(combate.vidaEnemigo()).isZero();
@@ -110,10 +115,10 @@ class CombateTest {
     void la_vida_nunca_es_negativa() {
         Enemigo menor = Fixtures.menor("m");
         Combate combate = Combate.iniciar(menor, INVERSO);
-        combate.lanzar("b", menor, INVERSO);
-        combate.lanzar("b", menor, INVERSO);
-        combate.lanzar("b", menor, INVERSO);
-        ResultadoRonda ultimo = combate.lanzar("a", menor, INVERSO);
+        lanzar(combate, "b", menor, INVERSO);
+        lanzar(combate, "b", menor, INVERSO);
+        lanzar(combate, "b", menor, INVERSO);
+        ResultadoRonda ultimo = lanzar(combate, "a", menor, INVERSO);
 
         assertThat(combate.vidaEnemigo()).isZero();
         assertThat(combate.estado()).isEqualTo(EstadoCombate.GANADO);
@@ -126,10 +131,10 @@ class CombateTest {
         Combate combate = Combate.iniciar(menor, INVERSO);
 
         for (int i = 0; i < 4; i++) {
-            combate.lanzar("c", menor, INVERSO);
+            lanzar(combate, "c", menor, INVERSO);
             assertThat(combate.estado()).isEqualTo(EstadoCombate.EN_CURSO);
         }
-        combate.lanzar("c", menor, INVERSO);
+        lanzar(combate, "c", menor, INVERSO);
 
         assertThat(combate.corazones()).isZero();
         assertThat(combate.estado()).isEqualTo(EstadoCombate.PERDIDO);
@@ -140,9 +145,9 @@ class CombateTest {
         Enemigo menor = Fixtures.menor("m");
         Combate combate = Combate.iniciar(menor, INVERSO);
 
-        combate.lanzar("b", menor, INVERSO);
-        combate.lanzar("b", menor, INVERSO);
-        combate.lanzar("b", menor, INVERSO);
+        lanzar(combate, "b", menor, INVERSO);
+        lanzar(combate, "b", menor, INVERSO);
+        lanzar(combate, "b", menor, INVERSO);
 
         assertThat(combate.estado()).isEqualTo(EstadoCombate.EN_CURSO);
         assertThat(combate.cursor()).isEqualTo(3);
@@ -153,12 +158,12 @@ class CombateTest {
     void no_se_puede_lanzar_en_combate_terminado() {
         Enemigo menor = Fixtures.menor("m");
         Combate combate = Combate.iniciar(menor, INVERSO);
-        combate.lanzar("a", menor, INVERSO);
-        combate.lanzar("a", menor, INVERSO);
+        lanzar(combate, "a", menor, INVERSO);
+        lanzar(combate, "a", menor, INVERSO);
         int cursor = combate.cursor();
         List<String> orden = combate.ordenHechizos();
 
-        assertThatThrownBy(() -> combate.lanzar("a", menor, INVERSO)).isInstanceOf(ReglaVioladaException.class);
+        assertThatThrownBy(() -> lanzar(combate, "a", menor, INVERSO)).isInstanceOf(ReglaVioladaException.class);
 
         assertThat(combate.estado()).isEqualTo(EstadoCombate.GANADO);
         assertThat(combate.vidaEnemigo()).isZero();
@@ -173,7 +178,7 @@ class CombateTest {
         Combate combate = Combate.iniciar(menor, INVERSO);
         List<String> orden = combate.ordenHechizos();
 
-        assertThatThrownBy(() -> combate.lanzar("zzz", menor, INVERSO)).isInstanceOf(ReglaVioladaException.class);
+        assertThatThrownBy(() -> lanzar(combate, "zzz", menor, INVERSO)).isInstanceOf(ReglaVioladaException.class);
 
         assertThat(combate.estado()).isEqualTo(EstadoCombate.EN_CURSO);
         assertThat(combate.vidaEnemigo()).isEqualTo(4);
@@ -188,7 +193,66 @@ class CombateTest {
         Enemigo otro = Fixtures.menor("otro");
 
         assertThatThrownBy(() -> combate.situacionActual(otro)).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> combate.lanzar("a", otro, INVERSO)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> lanzar(combate, "a", otro, INVERSO)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    // ---- rondas: un lanzamiento vale solo para la ronda que el jugador tenía a la vista ----
+
+    /** Todo lo que un lanzamiento rechazado no puede haber cambiado. */
+    private static String estadoDe(Combate c) {
+        return List.of(c.vidaEnemigo(), c.corazones(), c.cursor(), c.ronda(), c.ordenHechizos(),
+                String.valueOf(c.camino()), c.estado()).toString();
+    }
+
+    @Test
+    void la_ronda_empieza_en_0_y_avanza_con_cada_lanzamiento_sea_cual_sea_su_efectividad() {
+        Enemigo boss = Fixtures.boss("b");
+        Combate combate = Combate.iniciar(boss, INVERSO);
+        assertThat(combate.ronda()).isZero();
+
+        combate.lanzar(0, "c", boss, INVERSO); // ERROR: la situación se repite, pero la ronda avanza
+        assertThat(combate.ronda()).isEqualTo(1);
+        combate.lanzar(1, "b", boss, INVERSO); // PARCIAL
+        assertThat(combate.ronda()).isEqualTo(2);
+        combate.lanzar(2, "a", boss, INVERSO); // CRITICO
+        assertThat(combate.ronda()).isEqualTo(3);
+    }
+
+    @Test
+    void reenviar_un_critico_no_se_juega_contra_la_situacion_siguiente() {
+        Enemigo boss = Fixtures.boss("b");
+        Combate combate = Combate.iniciar(boss, INVERSO);
+        combate.lanzar(0, "a", boss, INVERSO);
+        String antes = estadoDe(combate);
+
+        // La situación nueva también tiene un hechizo "a", pero la ronda 0 ya se jugó.
+        assertThatThrownBy(() -> combate.lanzar(0, "a", boss, INVERSO)).isInstanceOf(ReglaVioladaException.class);
+
+        assertThat(estadoDe(combate)).isEqualTo(antes);
+    }
+
+    @Test
+    void reenviar_un_error_no_cuesta_un_segundo_corazon() {
+        Enemigo menor = Fixtures.menor("m");
+        Combate combate = Combate.iniciar(menor, INVERSO);
+        combate.lanzar(0, "c", menor, INVERSO);
+        assertThat(combate.corazones()).isEqualTo(4);
+        String antes = estadoDe(combate);
+
+        assertThatThrownBy(() -> combate.lanzar(0, "c", menor, INVERSO)).isInstanceOf(ReglaVioladaException.class);
+
+        assertThat(estadoDe(combate)).isEqualTo(antes);
+    }
+
+    @Test
+    void una_ronda_que_todavia_no_llego_tambien_se_rechaza() {
+        Enemigo menor = Fixtures.menor("m");
+        Combate combate = Combate.iniciar(menor, INVERSO);
+        String antes = estadoDe(combate);
+
+        assertThatThrownBy(() -> combate.lanzar(1, "a", menor, INVERSO)).isInstanceOf(ReglaVioladaException.class);
+
+        assertThat(estadoDe(combate)).isEqualTo(antes);
     }
 
     @Test
@@ -196,15 +260,18 @@ class CombateTest {
         Enemigo boss = Fixtures.boss("b");
         List<String> orden = new ArrayList<>(List.of("b", "c", "a"));
 
-        Combate combate = Combate.rehidratar("b", 7, 3, 2, orden, null, EstadoCombate.EN_CURSO);
+        Combate combate = Combate.rehidratar("b", 7, 3, 2, 9, orden, null, EstadoCombate.EN_CURSO);
         orden.clear();
 
         assertThat(combate.enemigoId()).isEqualTo("b");
         assertThat(combate.vidaEnemigo()).isEqualTo(7);
         assertThat(combate.corazones()).isEqualTo(3);
         assertThat(combate.cursor()).isEqualTo(2);
+        assertThat(combate.ronda()).isEqualTo(9);
         assertThat(combate.ordenHechizos()).containsExactly("b", "c", "a");
         assertThat(combate.estado()).isEqualTo(EstadoCombate.EN_CURSO);
         assertThat(combate.situacionActual(boss).id()).isEqualTo("b-s3");
+        combate.lanzar(9, "a", boss, INVERSO);
+        assertThat(combate.ronda()).isEqualTo(10);
     }
 }

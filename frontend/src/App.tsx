@@ -50,10 +50,11 @@ function pantallaDePartida(partida: VistaPartida, estado: EstadoPartida, ui: Int
           error={mensajeDeError}
           onLanzar={(hechizoId) => {
             // La partida que vuelve con la ronda ya trae la situación siguiente: se recuerda la
-            // actual, y solo si el pedido sale de verdad (no si hay otro en vuelo).
+            // actual, y solo si el pedido sale de verdad (no si hay otro en vuelo). Se manda la ronda
+            // que el jugador está viendo: si otra pestaña ya la jugó, el servidor responde 409.
             const situacion = combate.situacion
             const hechizo = situacion?.hechizos.find((h) => h.id === hechizoId)
-            void acciones.lanzarHechizo(hechizoId, () => {
+            void acciones.lanzarHechizo(combate.ronda, hechizoId, () => {
               if (situacion && hechizo) ui.recordarLanzado({ hechizo: hechizo.nombre, codigo: situacion.codigo })
             })
           }}

@@ -106,11 +106,12 @@ class JuegoApiTest {
             assertThat(combate.get("enemigoId").asText()).isEqualTo(enemigoId);
             assertThat(combate.get("estado").asText()).isEqualTo("EN_CURSO");
             assertThat(combate.get("corazones").asInt()).isEqualTo(5);
+            assertThat(combate.get("ronda").asInt()).isZero();
 
             JsonNode partida = inicio.json;
             while ("EN_CURSO".equals(partida.get("combate").get("estado").asText())) {
                 int vidaAntes = partida.get("combate").get("vidaEnemigo").asInt();
-                Resp ronda = lanzar(jugador, hechizoCritico(partida));
+                Resp ronda = lanzar(jugador, partida, hechizoCritico(partida));
                 assertThat(ronda.status).isEqualTo(200);
                 assertThat(ronda.json.get("efectividad").asText()).isEqualTo("CRITICO");
                 assertThat(ronda.json.get("danio").asInt()).isEqualTo(2);
@@ -215,7 +216,7 @@ class JuegoApiTest {
         assertThat(segunda.json).isEqualTo(inicio.json);
 
         // También después de una ronda: recargar muestra lo mismo que la respuesta del lanzamiento.
-        Resp ronda = lanzar(jugador, hechizoCritico(inicio.json));
+        Resp ronda = lanzar(jugador, inicio.json, hechizoCritico(inicio.json));
         assertThat(get("/api/partida", jugador.toString()).json).isEqualTo(ronda.json.get("partida"));
         assertThat(get("/api/partida", jugador.toString()).json).isEqualTo(ronda.json.get("partida"));
     }
@@ -228,8 +229,8 @@ class JuegoApiTest {
         assertError(request("POST", "/api/jugadores", null, "{\"apodo\":\"Ana\"}"), 400, "jugador_invalido");
         assertError(request("POST", "/api/combates", null, "{\"enemigoId\":\"" + SLIME + "\"}"), 400,
                 "jugador_invalido");
-        assertError(request("POST", "/api/combates/actual/hechizos", null, "{\"hechizoId\":\"a\"}"), 400,
-                "jugador_invalido");
+        assertError(request("POST", "/api/combates/actual/hechizos", null, "{\"ronda\":0,\"hechizoId\":\"a\"}"),
+                400, "jugador_invalido");
         assertError(request("POST", "/api/combates/actual/camino", null, "{\"camino\":\"ESTRANGULAR\"}"), 400,
                 "jugador_invalido");
         assertError(request("POST", "/api/partida/bajar", null, null), 400, "jugador_invalido");
@@ -250,8 +251,8 @@ class JuegoApiTest {
         assertError(get("/api/partida", desconocido), 404, "no_encontrado");
         assertError(request("POST", "/api/combates", desconocido, "{\"enemigoId\":\"" + SLIME + "\"}"), 404,
                 "no_encontrado");
-        assertError(request("POST", "/api/combates/actual/hechizos", desconocido, "{\"hechizoId\":\"a\"}"), 404,
-                "no_encontrado");
+        assertError(request("POST", "/api/combates/actual/hechizos", desconocido,
+                "{\"ronda\":0,\"hechizoId\":\"a\"}"), 404, "no_encontrado");
         assertError(request("POST", "/api/partida/bajar", desconocido, null), 404, "no_encontrado");
     }
 
@@ -277,6 +278,13 @@ class JuegoApiTest {
         assertError(request("POST", "/api/jugadores", jugador, null), 400, "datos_invalidos");
         assertError(request("POST", "/api/combates", jugador, "{}"), 400, "datos_invalidos");
         assertError(request("POST", "/api/combates/actual/hechizos", jugador, "{}"), 400, "datos_invalidos");
+        // Sin la ronda que vio el jugador no se puede saber si el pedido es uno repetido.
+        assertError(request("POST", "/api/combates/actual/hechizos", jugador, "{\"hechizoId\":\"a\"}"), 400,
+                "datos_invalidos");
+        assertError(request("POST", "/api/combates/actual/hechizos", jugador, "{\"ronda\":0}"), 400,
+                "datos_invalidos");
+        assertError(request("POST", "/api/combates/actual/hechizos", jugador,
+                "{\"ronda\":\"cero\",\"hechizoId\":\"a\"}"), 400, "datos_invalidos");
         assertError(request("POST", "/api/combates/actual/camino", jugador, "{}"), 400, "datos_invalidos");
     }
 
@@ -300,7 +308,7 @@ class JuegoApiTest {
         iniciar(jugador, SLIME);
         Resp antes = get("/api/partida", jugador.toString());
 
-        assertError(lanzar(jugador, "hechizo-que-no-existe"), 409, "regla_violada");
+        assertError(lanzar(jugador, antes.json, "hechizo-que-no-existe"), 409, "regla_violada");
 
         assertThat(get("/api/partida", jugador.toString()).json).isEqualTo(antes.json);
     }
@@ -309,7 +317,7 @@ class JuegoApiTest {
     void lanzar_sin_combate_409() throws Exception {
         UUID jugador = UUID.randomUUID();
         registrar(jugador, "Ana");
-        assertError(lanzar(jugador, "a"), 409, "regla_violada");
+        assertError(lanzarEnLaRonda(jugador, 0, "a"), 409, "regla_violada");
         assertError(request("POST", "/api/combates/actual/camino", jugador.toString(),
                 "{\"camino\":\"ESTRANGULAR\"}"), 409, "regla_violada");
     }
@@ -370,31 +378,46 @@ class JuegoApiTest {
     }
 
     @Test
-    void lanzar_dos_veces_el_mismo_hechizo_no_duplica_dano() throws Exception {
+    void reenviar_un_critico_es_409_y_no_se_juega_contra_la_situacion_siguiente() throws Exception {
         UUID jugador = UUID.randomUUID();
         registrar(jugador, "Ana");
         Resp inicio = iniciar(jugador, SLIME);
         String hechizoId = hechizoCritico(inicio.json);
         int vidaInicial = inicio.json.get("combate").get("vidaEnemigo").asInt();
 
-        Resp primera = lanzar(jugador, hechizoId);
+        Resp primera = lanzar(jugador, inicio.json, hechizoId);
         assertThat(primera.status).isEqualTo(200);
-        assertThat(primera.json.get("danio").asInt()).isEqualTo(2);
         JsonNode despuesDelPrimero = primera.json.get("partida");
         assertThat(despuesDelPrimero.get("combate").get("vidaEnemigo").asInt()).isEqualTo(vidaInicial - 2);
+        assertThat(despuesDelPrimero.get("combate").get("ronda").asInt()).isEqualTo(1);
+        // En el calabozo 1 los ids a..d se repiten en cada situación: sin la ronda, el mismo pedido sería un
+        // lanzamiento válido contra la situación nueva.
+        assertThat(despuesDelPrimero.get("combate").get("situacion").get("hechizos").valueStream()
+                .map(h -> h.get("id").asText()).toList()).contains(hechizoId);
 
-        // Tras el lanzamiento cambió la situación: el mismo id se juzga contra la situación nueva.
-        List<String> idsNuevos = despuesDelPrimero.get("combate").get("situacion").get("hechizos").valueStream()
-                .map(h -> h.get("id").asText()).toList();
-        // En el calabozo 1 los ids a..d se repiten en cada situación, así que el reenvío es un lanzamiento válido.
-        assertThat(idsNuevos).contains(hechizoId);
-        Resp segunda = lanzar(jugador, hechizoId);
-        Hechizo enLaNueva = situacionDe(despuesDelPrimero).hechizo(hechizoId);
-        assertThat(segunda.status).isEqualTo(200);
-        assertThat(segunda.json.get("efectividad").asText()).isEqualTo(enLaNueva.efectividad().name());
-        assertThat(segunda.json.get("danio").asInt()).isEqualTo(enLaNueva.efectividad().danio());
-        int vidaEsperada = vidaInicial - 2 - enLaNueva.efectividad().danio();
-        assertThat(segunda.json.get("partida").get("combate").get("vidaEnemigo").asInt()).isEqualTo(vidaEsperada);
+        Resp reenvio = lanzar(jugador, inicio.json, hechizoId);
+
+        assertError(reenvio, 409, "regla_violada");
+        assertThat(get("/api/partida", jugador.toString()).json).isEqualTo(despuesDelPrimero);
+    }
+
+    @Test
+    void reenviar_un_error_es_409_y_no_cuesta_un_segundo_corazon() throws Exception {
+        UUID jugador = UUID.randomUUID();
+        registrar(jugador, "Ana");
+        Resp inicio = iniciar(jugador, SLIME);
+        String malo = hechizoConEfectividad(inicio.json, Efectividad.ERROR).id();
+
+        Resp primera = lanzar(jugador, inicio.json, malo);
+        assertThat(primera.status).isEqualTo(200);
+        JsonNode despuesDelPrimero = primera.json.get("partida");
+        assertThat(despuesDelPrimero.get("combate").get("corazones").asInt()).isEqualTo(4);
+
+        // Tras un error la situación se repite, con los mismos hechizos: el reenvío costaría otro corazón.
+        Resp reenvio = lanzar(jugador, inicio.json, malo);
+
+        assertError(reenvio, 409, "regla_violada");
+        assertThat(get("/api/partida", jugador.toString()).json).isEqualTo(despuesDelPrimero);
     }
 
     @Test
@@ -404,7 +427,7 @@ class JuegoApiTest {
         Resp inicio = iniciar(jugador, SLIME);
         Hechizo malo = hechizoConEfectividad(inicio.json, Efectividad.ERROR);
 
-        Resp ronda = lanzar(jugador, malo.id());
+        Resp ronda = lanzar(jugador, inicio.json, malo.id());
 
         assertThat(ronda.status).isEqualTo(200);
         assertThat(ronda.json.get("efectividad").asText()).isEqualTo("ERROR");
@@ -430,7 +453,7 @@ class JuegoApiTest {
             return invocacion.callRealMethod();
         }).when(calabozos).buscar(anyInt());
 
-        Resp ronda = lanzar(jugador, hechizoCritico(inicio.json));
+        Resp ronda = lanzar(jugador, inicio.json, hechizoCritico(inicio.json));
 
         assertThat(yaLoHizo).isTrue();
         assertError(ronda, 409, "conflicto");
@@ -616,9 +639,14 @@ class JuegoApiTest {
         return request("POST", "/api/combates", jugador.toString(), "{\"enemigoId\":\"" + enemigoId + "\"}");
     }
 
-    private Resp lanzar(UUID jugador, String hechizoId) throws IOException, InterruptedException {
+    /** Lanza como el navegador: con la ronda del combate que muestra {@code partida}, la que el jugador tenía. */
+    private Resp lanzar(UUID jugador, JsonNode partida, String hechizoId) throws IOException, InterruptedException {
+        return lanzarEnLaRonda(jugador, partida.get("combate").get("ronda").asInt(), hechizoId);
+    }
+
+    private Resp lanzarEnLaRonda(UUID jugador, int ronda, String hechizoId) throws IOException, InterruptedException {
         return request("POST", "/api/combates/actual/hechizos", jugador.toString(),
-                "{\"hechizoId\":\"" + hechizoId + "\"}");
+                "{\"ronda\":" + ronda + ",\"hechizoId\":\"" + hechizoId + "\"}");
     }
 
     private Resp bajar(UUID jugador) throws IOException, InterruptedException {
@@ -640,7 +668,7 @@ class JuegoApiTest {
         while ("EN_CURSO".equals(partida.get("combate").get("estado").asText())) {
             assertThat(guardia.size()).isLessThan(20);
             guardia.add(1);
-            partida = lanzar(jugador, hechizoCritico(partida)).json.get("partida");
+            partida = lanzar(jugador, partida, hechizoCritico(partida)).json.get("partida");
         }
         return partida;
     }
@@ -686,6 +714,10 @@ class JuegoApiTest {
         assertThat(combate.get("vidaEnemigo").asInt()).isEqualTo(6);
         assertThat(combate.path("situacion").isObject()).as(combate.toString()).isTrue();
         assertThat(situacionDe(eleccion.json).camino()).isEqualTo(camino);
+        // Elegir solo vale mientras el combate espera el camino: reenviar la elección es un 409 y no cambia nada.
+        assertError(request("POST", "/api/combates/actual/camino", jugador.toString(),
+                "{\"camino\":\"" + camino.name() + "\"}"), 409, "regla_violada");
+        assertThat(get("/api/partida", jugador.toString()).json).isEqualTo(eleccion.json);
 
         JsonNode partida = lanzarCriticosMientrasSigaEnCurso(jugador, eleccion.json);
         assertThat(partida.get("combate").get("estado").asText()).isEqualTo("GANADO");

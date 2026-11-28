@@ -67,6 +67,7 @@ export function fabricaCombate(parcial: Partial<VistaCombate> = {}): VistaCombat
     corazones: 5,
     corazonesMaximos: 5,
     estado: 'EN_CURSO',
+    ronda: 0,
     situacion: fabricaSituacion(),
     ...parcial,
   }

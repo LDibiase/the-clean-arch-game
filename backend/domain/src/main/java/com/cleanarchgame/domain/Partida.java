@@ -72,11 +72,11 @@ public class Partida {
                 && (esElSiguiente(calabozo, enemigo) || esRepeticionDelBossFinal(calabozo, enemigo));
     }
 
-    public ResultadoRonda lanzarHechizo(String hechizoId, Calabozo calabozo, Barajador barajador) {
+    public ResultadoRonda lanzarHechizo(int ronda, String hechizoId, Calabozo calabozo, Barajador barajador) {
         verificarCalabozo(calabozo);
         Combate actual = combateObligatorio();
         Enemigo enemigo = calabozo.enemigo(actual.enemigoId());
-        ResultadoRonda resultado = actual.lanzar(hechizoId, enemigo, barajador);
+        ResultadoRonda resultado = actual.lanzar(ronda, hechizoId, enemigo, barajador);
         if (actual.estado() == EstadoCombate.GANADO) {
             enemigosVencidos.add(enemigo.id());
             if (enemigo.tipo() == TipoEnemigo.BOSS_FINAL) {

@@ -9,6 +9,7 @@ create table partida (
     combate_vida_enemigo    int,
     combate_corazones       int,
     combate_cursor          int,
+    combate_ronda           int,
     combate_orden_hechizos  text,
     combate_camino          varchar(20),
     combate_estado          varchar(20),

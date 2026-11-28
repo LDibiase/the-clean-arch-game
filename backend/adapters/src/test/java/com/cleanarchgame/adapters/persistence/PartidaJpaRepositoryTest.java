@@ -92,7 +92,7 @@ class PartidaJpaRepositoryTest {
 
     @Test
     void guarda_y_recupera_combate_en_curso() {
-        Combate combate = Combate.rehidratar("jefe-final", 6, 3, 2, List.of("c", "a", "b"),
+        Combate combate = Combate.rehidratar("jefe-final", 6, 3, 2, 5, List.of("c", "a", "b"),
                 Camino.ESTRANGULAR, EstadoCombate.EN_CURSO);
         repository.guardar(Partida.rehidratar(jugadorId, "Ada", 2, Set.of("m1", "m2"), combate, null, false));
 
@@ -106,14 +106,41 @@ class PartidaJpaRepositoryTest {
         assertThat(recuperado.vidaEnemigo()).isEqualTo(6);
         assertThat(recuperado.corazones()).isEqualTo(3);
         assertThat(recuperado.cursor()).isEqualTo(2);
+        assertThat(recuperado.ronda()).isEqualTo(5);
         assertThat(recuperado.ordenHechizos()).containsExactly("c", "a", "b");
         assertThat(recuperado.camino()).isEqualTo(Camino.ESTRANGULAR);
         assertThat(recuperado.estado()).isEqualTo(EstadoCombate.EN_CURSO);
     }
 
     @Test
+    void la_ronda_del_combate_se_guarda_en_su_columna_y_se_recupera() {
+        Combate combate = Combate.rehidratar("m1", 2, 4, 1, 7, List.of("b", "a", "c"), null, EstadoCombate.EN_CURSO);
+        repository.guardar(Partida.rehidratar(jugadorId, "Ada", 1, Set.of(), combate, null, false));
+
+        recargar();
+
+        Integer enLaBase = jdbc.queryForObject(
+                "select combate_ronda from partida where jugador_id = ?", Integer.class, jugadorId);
+        assertThat(enLaBase).isEqualTo(7);
+        assertThat(repository.buscar(jugadorId).orElseThrow().combate().orElseThrow().ronda()).isEqualTo(7);
+    }
+
+    @Test
+    void sin_combate_la_ronda_queda_vacia() {
+        Combate combate = Combate.rehidratar("m1", 2, 4, 1, 7, List.of("b", "a", "c"), null, EstadoCombate.EN_CURSO);
+        repository.guardar(Partida.rehidratar(jugadorId, "Ada", 1, Set.of(), combate, null, false));
+        repository.guardar(Partida.rehidratar(jugadorId, "Ada", 2, Set.of(), null, null, false));
+
+        recargar();
+
+        Integer enLaBase = jdbc.queryForObject(
+                "select combate_ronda from partida where jugador_id = ?", Integer.class, jugadorId);
+        assertThat(enLaBase).isNull();
+    }
+
+    @Test
     void combate_esperando_camino_conserva_orden_vacio_y_sin_camino() {
-        Combate combate = Combate.rehidratar("jefe-final", 6, 4, 3, List.of(), null,
+        Combate combate = Combate.rehidratar("jefe-final", 6, 4, 3, 4, List.of(), null,
                 EstadoCombate.ESPERANDO_CAMINO);
         repository.guardar(Partida.rehidratar(jugadorId, "Ada", 3, Set.of(), combate, null, false));
 
@@ -127,7 +154,7 @@ class PartidaJpaRepositoryTest {
 
     @Test
     void guarda_y_recupera_partida_terminada_con_camino_elegido() {
-        Combate ganado = Combate.rehidratar("jefe-final", 0, 2, 1, List.of("a", "b"),
+        Combate ganado = Combate.rehidratar("jefe-final", 0, 2, 1, 9, List.of("a", "b"),
                 Camino.REFACTOR_INTERNO, EstadoCombate.GANADO);
         repository.guardar(Partida.rehidratar(jugadorId, "Ada", 3, Set.of("jefe-final"), ganado,
                 Camino.REFACTOR_INTERNO, true));
@@ -159,7 +186,7 @@ class PartidaJpaRepositoryTest {
 
     @Test
     void guardar_sin_combate_borra_el_combate_anterior() {
-        Combate combate = Combate.rehidratar("m1", 4, 5, 0, List.of("a", "b"), null, EstadoCombate.EN_CURSO);
+        Combate combate = Combate.rehidratar("m1", 4, 5, 0, 0, List.of("a", "b"), null, EstadoCombate.EN_CURSO);
         repository.guardar(Partida.rehidratar(jugadorId, "Ada", 1, Set.of(), combate, null, false));
         repository.guardar(Partida.rehidratar(jugadorId, "Ada", 2, Set.of(), null, null, false));
 

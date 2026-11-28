@@ -90,7 +90,7 @@ describe('PantallaCombate', () => {
     expect(screen.getByText('El controller ya no sabe que existe una tabla.')).toBeInTheDocument()
     expect(screen.queryByRole('list', { name: 'Hechizos' })).not.toBeInTheDocument()
     expect(screen.queryByText('Segunda situación')).not.toBeInTheDocument()
-    expect(cuerpoDeLlamada(fetchMock, 1)).toEqual({ hechizoId: 'c' })
+    expect(cuerpoDeLlamada(fetchMock, 1)).toEqual({ ronda: 0, hechizoId: 'c' })
     expect(llamadas(fetchMock)[1]).toBe('POST /api/combates/actual/hechizos')
 
     await usuario.click(screen.getByRole('button', { name: 'Continuar' }))
@@ -98,6 +98,34 @@ describe('PantallaCombate', () => {
     expect(screen.getByText('Segunda situación')).toBeInTheDocument()
     expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(NOMBRES)
     expect(screen.queryByRole('heading', { name: '¡Golpe crítico!' })).not.toBeInTheDocument()
+  })
+
+  it('al_lanzar_manda_la_ronda_del_combate_que_se_ve', async () => {
+    const usuario = await conCombateEnCurso({ ronda: 7 })
+
+    await lanzarPrimerHechizo(usuario, fabricaRonda({ partida: partidaEnCombate({ ronda: 8 }) }))
+
+    await screen.findByRole('heading', { name: '¡Golpe crítico!' })
+    expect(cuerpoDeLlamada(fetchMock, 1)).toEqual({ ronda: 7, hechizoId: 'c' })
+    await usuario.click(screen.getByRole('button', { name: 'Continuar' }))
+    fetchMock.mockResolvedValueOnce(respuestaJson(200, fabricaRonda()))
+    await usuario.click(screen.getByRole('button', { name: NOMBRES[1] }))
+    expect(cuerpoDeLlamada(fetchMock, 2)).toEqual({ ronda: 8, hechizoId: 'a' })
+  })
+
+  it('tras_un_409_el_siguiente_lanzamiento_manda_la_ronda_de_la_partida_recargada', async () => {
+    const usuario = await conCombateEnCurso({ ronda: 2 })
+    // Otra pestaña ya jugó esta ronda: el servidor rechaza el pedido y la recarga trae la ronda vigente.
+    fetchMock.mockResolvedValueOnce(respuestaError(409, 'regla_violada', 'Ese hechizo es de otra ronda'))
+    fetchMock.mockResolvedValueOnce(respuestaJson(200, partidaEnCombate({ ronda: 3 })))
+    await usuario.click(screen.getByRole('button', { name: NOMBRES[0] }))
+    await screen.findByRole('alert')
+    await waitFor(() => expect(screen.getByRole('button', { name: NOMBRES[0] })).toBeEnabled())
+
+    await lanzarPrimerHechizo(usuario)
+
+    expect(cuerpoDeLlamada(fetchMock, 1)).toEqual({ ronda: 2, hechizoId: 'c' })
+    expect(cuerpoDeLlamada(fetchMock, 3)).toEqual({ ronda: 3, hechizoId: 'c' })
   })
 
   it('el_resultado_muestra_el_hechizo_lanzado_y_el_codigo_original_aunque_la_partida_traiga_otra_situacion', async () => {

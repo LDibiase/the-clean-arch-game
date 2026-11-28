@@ -22,6 +22,7 @@ final class PartidaMapper {
                 entity.combateVidaEnemigo,
                 entity.combateCorazones,
                 entity.combateCursor,
+                entity.combateRonda,
                 aLista(entity.combateOrdenHechizos),
                 entity.combateCamino == null ? null : Camino.valueOf(entity.combateCamino),
                 EstadoCombate.valueOf(entity.combateEstado));
@@ -48,6 +49,7 @@ final class PartidaMapper {
             entity.combateVidaEnemigo = null;
             entity.combateCorazones = null;
             entity.combateCursor = null;
+            entity.combateRonda = null;
             entity.combateOrdenHechizos = null;
             entity.combateCamino = null;
             entity.combateEstado = null;
@@ -57,6 +59,7 @@ final class PartidaMapper {
         entity.combateVidaEnemigo = combate.vidaEnemigo();
         entity.combateCorazones = combate.corazones();
         entity.combateCursor = combate.cursor();
+        entity.combateRonda = combate.ronda();
         entity.combateOrdenHechizos = String.join(SEPARADOR, combate.ordenHechizos());
         entity.combateCamino = combate.camino() == null ? null : combate.camino().name();
         entity.combateEstado = combate.estado().name();

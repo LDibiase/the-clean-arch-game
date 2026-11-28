@@ -119,7 +119,7 @@ describe('usePartida', () => {
     }
     fetchMock.mockResolvedValueOnce(respuestaJson(200, ronda))
 
-    await act(() => result.current.acciones.lanzarHechizo('b'))
+    await act(() => result.current.acciones.lanzarHechizo(0, 'b'))
 
     expect(result.current.ultimaRonda).toEqual(ronda)
     expect(result.current.partida).toEqual(ronda.partida)
@@ -140,8 +140,8 @@ describe('usePartida', () => {
 
     let primera!: Promise<void>
     await act(async () => {
-      primera = result.current.acciones.lanzarHechizo('a', primero)
-      void result.current.acciones.lanzarHechizo('b', segundo)
+      primera = result.current.acciones.lanzarHechizo(0, 'a', primero)
+      void result.current.acciones.lanzarHechizo(0, 'b', segundo)
     })
 
     expect(primero).toHaveBeenCalledTimes(1)
@@ -213,7 +213,7 @@ describe('usePartida', () => {
       partida: partidaDeEjemplo('Ana'),
     }
     fetchMock.mockResolvedValueOnce(respuestaJson(200, ronda))
-    await act(() => result.current.acciones.lanzarHechizo('a'))
+    await act(() => result.current.acciones.lanzarHechizo(0, 'a'))
     expect(result.current.ultimaRonda).toEqual(ronda)
     fetchMock.mockResolvedValueOnce(respuestaError(404, 'no_encontrado', 'No existe'))
     fetchMock.mockResolvedValueOnce(respuestaError(404, 'no_encontrado', 'No existe'))

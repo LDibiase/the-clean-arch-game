@@ -16,12 +16,17 @@ class CombateBossFinalTest {
         return copia;
     };
 
+    /** Lanza en la ronda en la que está el combate, como el jugador que tiene la pantalla al día. */
+    private static ResultadoRonda lanzar(Combate combate, String hechizoId, Enemigo enemigo, Barajador barajador) {
+        return combate.lanzar(combate.ronda(), hechizoId, enemigo, barajador);
+    }
+
     private final Enemigo jefe = Fixtures.bossFinalConHechizosPropios("f");
 
     /** Lanza el crítico de la situación actual {@code veces} veces. */
     private void criticos(Combate combate, int veces) {
         for (int i = 0; i < veces; i++) {
-            combate.lanzar(combate.situacionActual(jefe).id() + "-a", jefe, INVERSO);
+            lanzar(combate, combate.situacionActual(jefe).id() + "-a", jefe, INVERSO);
         }
     }
 
@@ -40,7 +45,7 @@ class CombateBossFinalTest {
             Situacion actual = combate.situacionActual(jefe);
             assertThat(actual.camino()).isNull();
             assertThat(actual.id()).isEqualTo("f-s" + (i + 1));
-            combate.lanzar(actual.id() + "-a", jefe, INVERSO);
+            lanzar(combate, actual.id() + "-a", jefe, INVERSO);
         }
         assertThat(combate.situacionActual(jefe).id()).isEqualTo("f-s4");
     }
@@ -50,7 +55,7 @@ class CombateBossFinalTest {
         Combate combate = Combate.iniciar(jefe, INVERSO);
 
         for (int i = 1; i <= 4; i++) {
-            combate.lanzar("f-s" + i + "-b", jefe, INVERSO);
+            lanzar(combate, "f-s" + i + "-b", jefe, INVERSO);
         }
 
         assertThat(combate.vidaEnemigo()).isEqualTo(10);
@@ -73,11 +78,11 @@ class CombateBossFinalTest {
     void un_critico_que_pasaria_de_6_se_recorta_a_6() {
         Combate combate = Combate.iniciar(jefe, INVERSO);
         criticos(combate, 3); // vida 8
-        combate.lanzar("f-s4-b", jefe, INVERSO); // parcial: vida 7
+        lanzar(combate, "f-s4-b", jefe, INVERSO); // parcial: vida 7
         assertThat(combate.vidaEnemigo()).isEqualTo(7);
         assertThat(combate.estado()).isEqualTo(EstadoCombate.EN_CURSO);
 
-        ResultadoRonda r = combate.lanzar(combate.situacionActual(jefe).id() + "-a", jefe, INVERSO); // 7 - 2 = 5, recorta a 6
+        ResultadoRonda r = lanzar(combate, combate.situacionActual(jefe).id() + "-a", jefe, INVERSO); // 7 - 2 = 5, recorta a 6
 
         assertThat(r.danio()).isEqualTo(1);
         assertThat(combate.vidaEnemigo()).isEqualTo(6);
@@ -88,7 +93,7 @@ class CombateBossFinalTest {
     void no_se_puede_lanzar_mientras_espera_camino() {
         Combate combate = combateEsperandoCamino();
 
-        assertThatThrownBy(() -> combate.lanzar("f-s1-a", jefe, INVERSO))
+        assertThatThrownBy(() -> lanzar(combate, "f-s1-a", jefe, INVERSO))
                 .isInstanceOf(ReglaVioladaException.class);
         assertThat(combate.vidaEnemigo()).isEqualTo(6);
         assertThat(combate.corazones()).isEqualTo(5);
@@ -115,7 +120,7 @@ class CombateBossFinalTest {
         assertThat(combate.ordenHechizos()).containsExactly(
                 "f-REFACTOR_INTERNO-1-c", "f-REFACTOR_INTERNO-1-b", "f-REFACTOR_INTERNO-1-a");
 
-        combate.lanzar("f-REFACTOR_INTERNO-1-a", jefe, INVERSO);
+        lanzar(combate, "f-REFACTOR_INTERNO-1-a", jefe, INVERSO);
 
         assertThat(combate.situacionActual(jefe).id()).isEqualTo("f-REFACTOR_INTERNO-2");
         assertThat(combate.ordenHechizos()).containsExactly(
@@ -127,9 +132,9 @@ class CombateBossFinalTest {
         Combate combate = combateEsperandoCamino();
         combate.elegirCamino(Camino.ESTRANGULAR, jefe, INVERSO);
 
-        combate.lanzar("f-ESTRANGULAR-1-b", jefe, INVERSO);
-        combate.lanzar("f-ESTRANGULAR-2-b", jefe, INVERSO);
-        combate.lanzar("f-ESTRANGULAR-3-b", jefe, INVERSO);
+        lanzar(combate, "f-ESTRANGULAR-1-b", jefe, INVERSO);
+        lanzar(combate, "f-ESTRANGULAR-2-b", jefe, INVERSO);
+        lanzar(combate, "f-ESTRANGULAR-3-b", jefe, INVERSO);
 
         assertThat(combate.cursor()).isEqualTo(3);
         assertThat(combate.situacionActual(jefe).id()).isEqualTo("f-ESTRANGULAR-1");
@@ -182,8 +187,8 @@ class CombateBossFinalTest {
     @Test
     void los_corazones_no_se_recuperan_entre_fases() {
         Combate combate = Combate.iniciar(jefe, INVERSO);
-        combate.lanzar("f-s1-c", jefe, INVERSO);
-        combate.lanzar("f-s1-c", jefe, INVERSO);
+        lanzar(combate, "f-s1-c", jefe, INVERSO);
+        lanzar(combate, "f-s1-c", jefe, INVERSO);
         criticos(combate, 4);
         assertThat(combate.corazones()).isEqualTo(3);
 
@@ -198,7 +203,7 @@ class CombateBossFinalTest {
         combate.elegirCamino(Camino.REFACTOR_INTERNO, jefe, INVERSO);
 
         for (int i = 0; i < 5; i++) {
-            combate.lanzar("f-REFACTOR_INTERNO-1-c", jefe, INVERSO);
+            lanzar(combate, "f-REFACTOR_INTERNO-1-c", jefe, INVERSO);
         }
 
         assertThat(combate.estado()).isEqualTo(EstadoCombate.PERDIDO);
@@ -209,7 +214,7 @@ class CombateBossFinalTest {
         Combate combate = Combate.iniciar(jefe, INVERSO);
 
         for (int i = 0; i < 5; i++) {
-            combate.lanzar("f-s1-c", jefe, INVERSO);
+            lanzar(combate, "f-s1-c", jefe, INVERSO);
         }
 
         assertThat(combate.estado()).isEqualTo(EstadoCombate.PERDIDO);
@@ -221,11 +226,11 @@ class CombateBossFinalTest {
         Combate combate = Combate.iniciar(boss, INVERSO);
 
         for (int i = 0; i < 4; i++) {
-            combate.lanzar("a", boss, INVERSO);
+            lanzar(combate, "a", boss, INVERSO);
             assertThat(combate.estado()).isEqualTo(EstadoCombate.EN_CURSO);
         }
         assertThat(combate.vidaEnemigo()).isEqualTo(2);
-        combate.lanzar("a", boss, INVERSO);
+        lanzar(combate, "a", boss, INVERSO);
         assertThat(combate.estado()).isEqualTo(EstadoCombate.GANADO);
     }
 
@@ -234,25 +239,25 @@ class CombateBossFinalTest {
         Enemigo menor = Fixtures.menor("m");
         Combate combate = Combate.iniciar(menor, INVERSO);
 
-        combate.lanzar("a", menor, INVERSO);
+        lanzar(combate, "a", menor, INVERSO);
         assertThat(combate.estado()).isEqualTo(EstadoCombate.EN_CURSO);
-        combate.lanzar("a", menor, INVERSO);
+        lanzar(combate, "a", menor, INVERSO);
         assertThat(combate.estado()).isEqualTo(EstadoCombate.GANADO);
     }
 
     @Test
     void rehidratar_conserva_la_espera_de_camino_y_la_fase_de_camino() {
-        Combate esperando = Combate.rehidratar("f", 6, 4, 4, List.of(), null, EstadoCombate.ESPERANDO_CAMINO);
+        Combate esperando = Combate.rehidratar("f", 6, 4, 4, 5, List.of(), null, EstadoCombate.ESPERANDO_CAMINO);
         assertThat(esperando.estado()).isEqualTo(EstadoCombate.ESPERANDO_CAMINO);
         assertThat(esperando.ordenHechizos()).isEmpty();
         esperando.elegirCamino(Camino.ESTRANGULAR, jefe, INVERSO);
         assertThat(esperando.corazones()).isEqualTo(4);
 
-        Combate enCamino = Combate.rehidratar("f", 4, 5, 1,
+        Combate enCamino = Combate.rehidratar("f", 4, 5, 1, 7,
                 List.of("f-REFACTOR_INTERNO-2-a", "f-REFACTOR_INTERNO-2-b", "f-REFACTOR_INTERNO-2-c"),
                 Camino.REFACTOR_INTERNO, EstadoCombate.EN_CURSO);
         assertThat(enCamino.situacionActual(jefe).id()).isEqualTo("f-REFACTOR_INTERNO-2");
-        enCamino.lanzar("f-REFACTOR_INTERNO-2-a", jefe, INVERSO);
+        lanzar(enCamino, "f-REFACTOR_INTERNO-2-a", jefe, INVERSO);
         assertThat(enCamino.vidaEnemigo()).isEqualTo(2);
         assertThat(enCamino.camino()).isEqualTo(Camino.REFACTOR_INTERNO);
     }

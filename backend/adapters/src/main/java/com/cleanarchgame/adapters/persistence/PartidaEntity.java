@@ -49,6 +49,9 @@ class PartidaEntity {
     @Column(name = "combate_cursor")
     Integer combateCursor;
 
+    @Column(name = "combate_ronda")
+    Integer combateRonda;
+
     /** Ids separados por coma; puede ser vacío mientras el combate espera la elección de camino. */
     @Column(name = "combate_orden_hechizos")
     String combateOrdenHechizos;

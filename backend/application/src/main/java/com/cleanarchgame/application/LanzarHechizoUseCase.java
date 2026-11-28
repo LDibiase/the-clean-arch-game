@@ -25,11 +25,11 @@ public class LanzarHechizoUseCase {
         this.assembler = assembler;
     }
 
-    public VistaRonda ejecutar(UUID jugadorId, String hechizoId) {
+    public VistaRonda ejecutar(UUID jugadorId, int ronda, String hechizoId) {
         Partida partida = partidas.buscar(jugadorId)
                 .orElseThrow(() -> new NoEncontradoException("No existe el jugador " + jugadorId));
-        ResultadoRonda resultado = partida.lanzarHechizo(hechizoId, calabozos.buscar(partida.calabozoActual()),
-                barajador);
+        ResultadoRonda resultado = partida.lanzarHechizo(ronda, hechizoId,
+                calabozos.buscar(partida.calabozoActual()), barajador);
         partidas.guardar(partida);
         return new VistaRonda(resultado.efectividad().name(), resultado.explicacion(), resultado.codigoArreglado(),
                 resultado.danio(), assembler.ensamblar(partida));

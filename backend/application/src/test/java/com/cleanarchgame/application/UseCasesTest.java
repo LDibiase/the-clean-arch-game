@@ -71,9 +71,14 @@ class UseCasesTest {
     private VistaPartida vencer(String enemigoId) {
         VistaPartida vista = iniciar.ejecutar(jugador, enemigoId);
         while (vista.combate().estado().equals("EN_CURSO")) {
-            vista = lanzar.ejecutar(jugador, "a").partida();
+            vista = lanzar.ejecutar(jugador, vista.combate().ronda(), "a").partida();
         }
         return vista;
+    }
+
+    /** Lanza como el jugador que tiene la partida a la vista: con la ronda que muestra su combate. */
+    private VistaRonda lanzarEnLaRondaVisible(String hechizoId) {
+        return lanzar.ejecutar(jugador, ver.ejecutar(jugador).combate().ronda(), hechizoId);
     }
 
     private VistaEnemigo enemigo(VistaPartida vista, String id) {
@@ -134,7 +139,7 @@ class UseCasesTest {
         UUID desconocido = UUID.randomUUID();
 
         assertThatThrownBy(() -> iniciar.ejecutar(desconocido, "m1")).isInstanceOf(NoEncontradoException.class);
-        assertThatThrownBy(() -> lanzar.ejecutar(desconocido, "a")).isInstanceOf(NoEncontradoException.class);
+        assertThatThrownBy(() -> lanzar.ejecutar(desconocido, 0, "a")).isInstanceOf(NoEncontradoException.class);
         assertThatThrownBy(() -> elegirCamino.ejecutar(desconocido, Camino.ESTRANGULAR))
                 .isInstanceOf(NoEncontradoException.class);
         assertThatThrownBy(() -> bajar.ejecutar(desconocido)).isInstanceOf(NoEncontradoException.class);
@@ -163,7 +168,7 @@ class UseCasesTest {
         assertThat(nombresDeComponentes(VistaHechizo.class)).containsExactly("id", "nombre");
         assertThat(nombresDeComponentes(VistaSituacion.class)).containsExactly("contexto", "codigo", "hechizos");
         assertThat(nombresDeComponentes(VistaCombate.class)).containsExactly("enemigoId", "vidaEnemigo",
-                "vidaMaxima", "corazones", "corazonesMaximos", "estado", "situacion");
+                "vidaMaxima", "corazones", "corazonesMaximos", "estado", "ronda", "situacion");
 
         registrar.ejecutar(jugador, "Ana");
         String vista = iniciar.ejecutar(jugador, "m1").toString();
@@ -187,6 +192,7 @@ class UseCasesTest {
         assertThat(combate.corazones()).isEqualTo(5);
         assertThat(combate.corazonesMaximos()).isEqualTo(5);
         assertThat(combate.estado()).isEqualTo("EN_CURSO");
+        assertThat(combate.ronda()).isZero();
         assertThat(combate.situacion().contexto()).isEqualTo("contexto m1-s1");
         assertThat(combate.situacion().codigo()).isEqualTo("codigo m1-s1");
         assertThat(combate.situacion().hechizos()).extracting(VistaHechizo::id).containsExactlyInAnyOrder("a", "b", "c");
@@ -233,13 +239,14 @@ class UseCasesTest {
         iniciar.ejecutar(jugador, "m1");
         int guardadosAntes = partidas.guardados();
 
-        VistaRonda ronda = lanzar.ejecutar(jugador, "a");
+        VistaRonda ronda = lanzar.ejecutar(jugador, 0, "a");
 
         assertThat(ronda.efectividad()).isEqualTo("CRITICO");
         assertThat(ronda.explicacion()).isEqualTo("Explicacion critica");
         assertThat(ronda.codigoArreglado()).isEqualTo("codigo arreglado m1-s1");
         assertThat(ronda.danio()).isEqualTo(2);
         assertThat(ronda.partida().combate().vidaEnemigo()).isEqualTo(2);
+        assertThat(ronda.partida().combate().ronda()).isEqualTo(1);
         assertThat(ronda.partida().combate().situacion().contexto()).isEqualTo("contexto m1-s2");
         assertThat(partidas.guardados()).isEqualTo(guardadosAntes + 1);
         assertThat(ver.ejecutar(jugador)).isEqualTo(ronda.partida());
@@ -250,7 +257,7 @@ class UseCasesTest {
         registrar.ejecutar(jugador, "Ana");
         iniciar.ejecutar(jugador, "m1");
 
-        VistaRonda ronda = lanzar.ejecutar(jugador, "c");
+        VistaRonda ronda = lanzar.ejecutar(jugador, 0, "c");
 
         assertThat(ronda.efectividad()).isEqualTo("ERROR");
         assertThat(ronda.explicacion()).isEqualTo("Explicacion erronea");
@@ -266,7 +273,7 @@ class UseCasesTest {
         iniciar.ejecutar(jugador, "m1");
         VistaPartida perdido = null;
         for (int i = 0; i < 5; i++) {
-            perdido = lanzar.ejecutar(jugador, "c").partida();
+            perdido = lanzarEnLaRondaVisible("c").partida();
         }
         assertThat(perdido.combate().estado()).isEqualTo("PERDIDO");
         assertThat(perdido.combate().situacion()).isNull();
@@ -277,6 +284,20 @@ class UseCasesTest {
         assertThat(ganado.combate().situacion()).isNull();
     }
 
+    @Test
+    void lanzar_con_una_ronda_ya_jugada_no_guarda_ni_cambia_la_partida() {
+        registrar.ejecutar(jugador, "Ana");
+        int ronda = iniciar.ejecutar(jugador, "m1").combate().ronda();
+        VistaPartida trasElPrimero = lanzar.ejecutar(jugador, ronda, "a").partida();
+        int guardadosAntes = partidas.guardados();
+
+        // El mismo pedido otra vez (un reintento, otra pestaña): la situación nueva también tiene un "a".
+        assertThatThrownBy(() -> lanzar.ejecutar(jugador, ronda, "a")).isInstanceOf(ReglaVioladaException.class);
+
+        assertThat(partidas.guardados()).isEqualTo(guardadosAntes);
+        assertThat(ver.ejecutar(jugador)).isEqualTo(trasElPrimero);
+    }
+
     // --- Reglas violadas
 
     @Test
@@ -285,7 +306,7 @@ class UseCasesTest {
 
         assertThatThrownBy(() -> bajar.ejecutar(jugador)).isInstanceOf(ReglaVioladaException.class);
         assertThatThrownBy(() -> iniciar.ejecutar(jugador, "m2")).isInstanceOf(ReglaVioladaException.class);
-        assertThatThrownBy(() -> lanzar.ejecutar(jugador, "a")).isInstanceOf(ReglaVioladaException.class);
+        assertThatThrownBy(() -> lanzar.ejecutar(jugador, 0, "a")).isInstanceOf(ReglaVioladaException.class);
         assertThatThrownBy(() -> elegirCamino.ejecutar(jugador, Camino.ESTRANGULAR))
                 .isInstanceOf(ReglaVioladaException.class);
 
@@ -299,7 +320,7 @@ class UseCasesTest {
         iniciar.ejecutar(jugador, "m1");
         int guardadosAntes = partidas.guardados();
 
-        assertThatThrownBy(() -> lanzar.ejecutar(jugador, "no-existe")).isInstanceOf(ReglaVioladaException.class);
+        assertThatThrownBy(() -> lanzar.ejecutar(jugador, 0, "no-existe")).isInstanceOf(ReglaVioladaException.class);
 
         assertThat(partidas.guardados()).isEqualTo(guardadosAntes);
     }
@@ -401,7 +422,7 @@ class UseCasesTest {
     private VistaPartida terminarDesdeEsperandoCamino(Camino camino) {
         VistaPartida vista = elegirCamino.ejecutar(jugador, camino);
         while (vista.combate().estado().equals("EN_CURSO")) {
-            vista = lanzar.ejecutar(jugador, "a").partida();
+            vista = lanzar.ejecutar(jugador, vista.combate().ronda(), "a").partida();
         }
         return vista;
     }
@@ -426,6 +447,24 @@ class UseCasesTest {
         assertThat(vista.combate().estado()).isEqualTo("EN_CURSO");
         assertThat(vista.combate().situacion().contexto()).isEqualTo("contexto boss-final-REFACTOR_INTERNO-1");
         assertThat(partidas.guardados()).isEqualTo(guardadosAntes + 1);
+    }
+
+    @Test
+    void reenviar_la_eleccion_de_camino_se_rechaza_y_no_guarda() {
+        armar(IDENTIDAD, Fixtures.calabozoFinal(1));
+        registrar.ejecutar(jugador, "Ana");
+        vencer("m1");
+        vencer("m2");
+        vencer("boss-final");
+        VistaPartida elegido = elegirCamino.ejecutar(jugador, Camino.ESTRANGULAR);
+        int guardadosAntes = partidas.guardados();
+
+        // Elegir solo vale mientras el combate espera el camino: el reenvío no necesita contador de rondas.
+        assertThatThrownBy(() -> elegirCamino.ejecutar(jugador, Camino.ESTRANGULAR))
+                .isInstanceOf(ReglaVioladaException.class);
+
+        assertThat(partidas.guardados()).isEqualTo(guardadosAntes);
+        assertThat(ver.ejecutar(jugador)).isEqualTo(elegido);
     }
 
     @Test

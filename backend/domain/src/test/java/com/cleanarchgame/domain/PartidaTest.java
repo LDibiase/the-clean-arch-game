@@ -35,8 +35,14 @@ class PartidaTest {
 
     private void lanzar(Partida partida, Calabozo calabozo, String hechizo, int veces) {
         for (int i = 0; i < veces; i++) {
-            partida.lanzarHechizo(hechizo, calabozo, IDENTIDAD);
+            lanzarHechizo(partida, hechizo, calabozo);
         }
+    }
+
+    /** Lanza en la ronda en la que está el combate (o en la 0 si no hay combate), como el jugador al día. */
+    private static ResultadoRonda lanzarHechizo(Partida partida, String hechizo, Calabozo calabozo) {
+        int ronda = partida.combate().map(Combate::ronda).orElse(0);
+        return partida.lanzarHechizo(ronda, hechizo, calabozo, IDENTIDAD);
     }
 
     /** Vence al enemigo dado con críticos (2 de daño cada uno). */
@@ -60,7 +66,7 @@ class PartidaTest {
     /** Descripción completa del estado, para comprobar que una llamada rechazada no cambió nada. */
     private static String estadoDe(Partida p) {
         String combate = p.combate()
-                .map(c -> List.of(c.enemigoId(), c.vidaEnemigo(), c.corazones(), c.cursor(), c.ordenHechizos(),
+                .map(c -> List.of(c.enemigoId(), c.vidaEnemigo(), c.corazones(), c.cursor(), c.ronda(), c.ordenHechizos(),
                         String.valueOf(c.camino()), c.estado()).toString())
                 .orElse("sin combate");
         return List.of(p.calabozoActual(), new java.util.TreeSet<>(p.enemigosVencidos()), combate,
@@ -137,7 +143,7 @@ class PartidaTest {
     void no_se_puede_iniciar_combate_con_otro_en_curso() {
         Partida partida = nueva();
         partida.iniciarCombate(uno, "m1", IDENTIDAD);
-        partida.lanzarHechizo("b", uno, IDENTIDAD);
+        lanzarHechizo(partida, "b", uno);
         String antes = estadoDe(partida);
 
         // m1 es el siguiente en orden: solo la regla del combate abierto lo rechaza.
@@ -163,7 +169,7 @@ class PartidaTest {
     void tras_perder_se_puede_reintentar_el_mismo_enemigo() {
         Partida partida = nueva();
         partida.iniciarCombate(uno, "m1", IDENTIDAD);
-        partida.lanzarHechizo("a", uno, IDENTIDAD);
+        lanzarHechizo(partida, "a", uno);
         lanzar(partida, uno, "c", Combate.CORAZONES_INICIALES);
         assertThat(partida.combate().orElseThrow().estado()).isEqualTo(EstadoCombate.PERDIDO);
         assertThat(partida.enemigosVencidos()).isEmpty();
@@ -183,7 +189,7 @@ class PartidaTest {
         Partida partida = nueva();
         String antes = estadoDe(partida);
 
-        assertThatThrownBy(() -> partida.lanzarHechizo("a", uno, IDENTIDAD))
+        assertThatThrownBy(() -> lanzarHechizo(partida, "a", uno))
                 .isInstanceOf(ReglaVioladaException.class);
         assertThat(estadoDe(partida)).isEqualTo(antes);
     }
@@ -195,7 +201,7 @@ class PartidaTest {
         lanzar(partida, uno, "c", Combate.CORAZONES_INICIALES);
         String antes = estadoDe(partida);
 
-        assertThatThrownBy(() -> partida.lanzarHechizo("a", uno, IDENTIDAD))
+        assertThatThrownBy(() -> lanzarHechizo(partida, "a", uno))
                 .isInstanceOf(ReglaVioladaException.class);
         assertThat(estadoDe(partida)).isEqualTo(antes);
     }
@@ -205,7 +211,7 @@ class PartidaTest {
         Partida partida = nueva();
         partida.iniciarCombate(uno, "m1", IDENTIDAD);
 
-        ResultadoRonda resultado = partida.lanzarHechizo("b", uno, IDENTIDAD);
+        ResultadoRonda resultado = lanzarHechizo(partida, "b", uno);
 
         assertThat(resultado.efectividad()).isEqualTo(Efectividad.PARCIAL);
         assertThat(resultado.danio()).isEqualTo(1);
@@ -213,13 +219,26 @@ class PartidaTest {
     }
 
     @Test
+    void lanzar_con_una_ronda_ya_jugada_se_rechaza_y_no_cambia_nada() {
+        Partida partida = nueva();
+        partida.iniciarCombate(uno, "m1", IDENTIDAD);
+        partida.lanzarHechizo(0, "a", uno, IDENTIDAD);
+        String antes = estadoDe(partida);
+
+        // Un segundo crítico vencería a m1: el pedido repetido no puede contar.
+        assertThatThrownBy(() -> partida.lanzarHechizo(0, "a", uno, IDENTIDAD))
+                .isInstanceOf(ReglaVioladaException.class);
+        assertThat(estadoDe(partida)).isEqualTo(antes);
+    }
+
+    @Test
     void ganar_marca_al_enemigo_como_vencido() {
         Partida partida = nueva();
         partida.iniciarCombate(uno, "m1", IDENTIDAD);
-        partida.lanzarHechizo("a", uno, IDENTIDAD);
+        lanzarHechizo(partida, "a", uno);
         assertThat(partida.enemigosVencidos()).isEmpty();
 
-        partida.lanzarHechizo("a", uno, IDENTIDAD);
+        lanzarHechizo(partida, "a", uno);
 
         assertThat(partida.enemigosVencidos()).containsExactly("m1");
         assertThat(partida.combate().orElseThrow().estado()).isEqualTo(EstadoCombate.GANADO);
@@ -231,7 +250,7 @@ class PartidaTest {
     void perder_o_golpear_sin_ganar_no_marca_al_enemigo_como_vencido() {
         Partida partida = nueva();
         partida.iniciarCombate(uno, "m1", IDENTIDAD);
-        partida.lanzarHechizo("b", uno, IDENTIDAD);
+        lanzarHechizo(partida, "b", uno);
         assertThat(partida.enemigosVencidos()).isEmpty();
 
         lanzar(partida, uno, "c", Combate.CORAZONES_INICIALES);
@@ -411,7 +430,7 @@ class PartidaTest {
         partida.iniciarCombate(uno, "m1", IDENTIDAD);
         String antes = estadoDe(partida);
 
-        assertThatThrownBy(() -> partida.lanzarHechizo("a", dos, IDENTIDAD))
+        assertThatThrownBy(() -> lanzarHechizo(partida, "a", dos))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> partida.elegirCamino(Camino.ESTRANGULAR, dos, IDENTIDAD))
                 .isInstanceOf(IllegalArgumentException.class);
@@ -491,7 +510,7 @@ class PartidaTest {
 
     @Test
     void rehidratar_conserva_los_valores_guardados_sin_revalidarlos() {
-        Combate combate = Combate.rehidratar("boss-final", 0, 3, 1, List.of("a"), Camino.ESTRANGULAR,
+        Combate combate = Combate.rehidratar("boss-final", 0, 3, 1, 8, List.of("a"), Camino.ESTRANGULAR,
                 EstadoCombate.GANADO);
 
         Partida partida = enElCalabozo(6, Set.of("m1", "m2", "boss-final"), combate, Camino.ESTRANGULAR, true);
@@ -507,7 +526,7 @@ class PartidaTest {
 
     @Test
     void una_partida_terminada_rehidratada_permite_repetir_al_boss_final() {
-        Combate ganado = Combate.rehidratar("boss-final", 0, 3, 1, List.of("a"), Camino.ESTRANGULAR,
+        Combate ganado = Combate.rehidratar("boss-final", 0, 3, 1, 8, List.of("a"), Camino.ESTRANGULAR,
                 EstadoCombate.GANADO);
         Partida partida = enElCalabozo(6, Set.of("m1", "m2", "boss-final"), ganado, Camino.ESTRANGULAR, true);
 

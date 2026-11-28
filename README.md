@@ -140,14 +140,14 @@ en `domain` ya no compila, y sumar la dependencia para que compile rompe el buil
 
 ### Un hechizo de punta a punta
 
-Esto es lo que pasa cuando el navegador manda `POST /api/combates/actual/hechizos` con el cuerpo `{"hechizoId": "a"}`
-y el header `X-Jugador-Id`:
+Esto es lo que pasa cuando el navegador manda `POST /api/combates/actual/hechizos` con el cuerpo
+`{"ronda": 0, "hechizoId": "a"}` y el header `X-Jugador-Id`:
 
 1. [`CombateController.lanzar`](backend/adapters/src/main/java/com/cleanarchgame/adapters/web/CombateController.java)
    recibe el pedido. Es lo único que sabe de HTTP: no tiene reglas.
 2. Convierte el header en un `UUID` con
    [`JugadorIdResolver.resolver`](backend/adapters/src/main/java/com/cleanarchgame/adapters/web/JugadorIdResolver.java)
-   y revisa que el cuerpo traiga `hechizoId`.
+   y revisa que el cuerpo traiga `ronda` (la del combate que el jugador tenía a la vista) y `hechizoId`.
 3. Llama a
    [`UseCaseTransaccional.ejecutar`](backend/adapters/src/main/java/com/cleanarchgame/adapters/web/UseCaseTransaccional.java),
    que abre una única transacción en el borde y ejecuta el caso de uso adentro. El caso de uso no lleva `@Transactional`:
@@ -167,7 +167,8 @@ y el header `X-Jugador-Id`:
    que se implementa leyendo los YAML de contenido.
 8. [`Partida.lanzarHechizo`](backend/domain/src/main/java/com/cleanarchgame/domain/Partida.java) delega en
    [`Combate.lanzar`](backend/domain/src/main/java/com/cleanarchgame/domain/Combate.java), donde viven las reglas: un
-   error resta un corazón y baraja los hechizos, un golpe aplica el daño, y al vencer al enemigo la partida lo anota.
+   hechizo de otra ronda (un pedido repetido) se rechaza, un error resta un corazón y, si quedan corazones, baraja los
+   hechizos, un golpe aplica el daño, y al vencer al enemigo la partida lo anota.
 9. El caso de uso guarda con `PartidaRepository.guardar`; `PartidaJpaRepository.guardar` copia el estado de la partida a
    la entity con `PartidaMapper.copiarA`, y el repository de Spring Data la persiste.
 10. Con el resultado arma una `VistaRonda`, que se devuelve al controller.

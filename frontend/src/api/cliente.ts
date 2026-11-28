@@ -87,8 +87,9 @@ export function iniciarCombate(enemigoId: string): Promise<VistaPartida> {
   return pedir('POST', '/api/combates', { enemigoId })
 }
 
-export function lanzarHechizo(hechizoId: string): Promise<VistaRonda> {
-  return pedir('POST', '/api/combates/actual/hechizos', { hechizoId })
+/** `ronda` es la del combate que el jugador tiene a la vista: así un pedido repetido no se juega dos veces. */
+export function lanzarHechizo(ronda: number, hechizoId: string): Promise<VistaRonda> {
+  return pedir('POST', '/api/combates/actual/hechizos', { ronda, hechizoId })
 }
 
 export function elegirCamino(camino: Camino): Promise<VistaPartida> {

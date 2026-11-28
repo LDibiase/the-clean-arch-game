@@ -11,16 +11,19 @@ public class Combate {
     private int vidaEnemigo;
     private int corazones;
     private int cursor;
+    /** Cuántos hechizos se lanzaron en este combate, con aciertos y errores; {@code cursor} cuenta situaciones. */
+    private int ronda;
     private List<String> ordenHechizos;
     private Camino camino;
     private EstadoCombate estado;
 
-    private Combate(String enemigoId, int vidaEnemigo, int corazones, int cursor,
+    private Combate(String enemigoId, int vidaEnemigo, int corazones, int cursor, int ronda,
             List<String> ordenHechizos, Camino camino, EstadoCombate estado) {
         this.enemigoId = enemigoId;
         this.vidaEnemigo = vidaEnemigo;
         this.corazones = corazones;
         this.cursor = cursor;
+        this.ronda = ronda;
         this.ordenHechizos = List.copyOf(ordenHechizos);
         this.camino = camino;
         this.estado = estado;
@@ -30,23 +33,32 @@ public class Combate {
         Validacion.requerido(enemigo, "El enemigo");
         Validacion.requerido(barajador, "El barajador");
         List<String> orden = barajador.barajar(idsDe(enemigo.situacionesDe(null).get(0)));
-        return new Combate(enemigo.id(), enemigo.tipo().vida(), CORAZONES_INICIALES, 0, orden, null,
+        return new Combate(enemigo.id(), enemigo.tipo().vida(), CORAZONES_INICIALES, 0, 0, orden, null,
                 EstadoCombate.EN_CURSO);
     }
 
     /** Reconstruye un combate guardado, sin revalidar su historia (para el adaptador de persistencia). */
-    public static Combate rehidratar(String enemigoId, int vidaEnemigo, int corazones, int cursor,
+    public static Combate rehidratar(String enemigoId, int vidaEnemigo, int corazones, int cursor, int ronda,
             List<String> ordenHechizos, Camino camino, EstadoCombate estado) {
-        return new Combate(enemigoId, vidaEnemigo, corazones, cursor, ordenHechizos, camino, estado);
+        return new Combate(enemigoId, vidaEnemigo, corazones, cursor, ronda, ordenHechizos, camino, estado);
     }
 
-    public ResultadoRonda lanzar(String hechizoId, Enemigo enemigo, Barajador barajador) {
+    /**
+     * Lanza un hechizo contra la situación actual. {@code ronda} es la ronda que el jugador tenía a la vista al
+     * elegirlo: todas las situaciones usan las mismas letras, así que un pedido repetido (un reintento, otra pestaña)
+     * sería un lanzamiento válido contra la situación siguiente. Solo vale el de la ronda actual.
+     */
+    public ResultadoRonda lanzar(int ronda, String hechizoId, Enemigo enemigo, Barajador barajador) {
         if (estado != EstadoCombate.EN_CURSO) {
             throw new ReglaVioladaException("El combate no está en curso: " + estado);
+        }
+        if (ronda != this.ronda) {
+            throw new ReglaVioladaException("Ese hechizo es de otra ronda: el combate va por la ronda " + this.ronda);
         }
         Situacion situacion = situacionActual(enemigo);
         Hechizo hechizo = situacion.hechizo(hechizoId);
         Efectividad efectividad = hechizo.efectividad();
+        this.ronda++;
 
         if (efectividad == Efectividad.ERROR) {
             corazones--;
@@ -139,6 +151,10 @@ public class Combate {
 
     public int cursor() {
         return cursor;
+    }
+
+    public int ronda() {
+        return ronda;
     }
 
     public List<String> ordenHechizos() {

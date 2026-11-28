@@ -51,7 +51,7 @@ public class VistaPartidaAssembler {
                 ? vistaSituacion(combate, enemigo)
                 : null;
         return new VistaCombate(combate.enemigoId(), combate.vidaEnemigo(), enemigo.tipo().vida(),
-                combate.corazones(), Combate.CORAZONES_INICIALES, combate.estado().name(), situacion);
+                combate.corazones(), Combate.CORAZONES_INICIALES, combate.estado().name(), combate.ronda(), situacion);
     }
 
     private VistaSituacion vistaSituacion(Combate combate, Enemigo enemigo) {

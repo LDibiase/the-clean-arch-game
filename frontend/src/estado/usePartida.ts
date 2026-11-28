@@ -7,8 +7,11 @@ export interface Acciones {
   registrar: (apodo: string) => Promise<boolean>
   /** true si el servidor aceptó el pedido (y la partida ya trae el combate nuevo). */
   iniciarCombate: (enemigoId: string) => Promise<boolean>
-  /** `alEnviar` se llama solo si el pedido sale de verdad (no si hay otro en vuelo). */
-  lanzarHechizo: (hechizoId: string, alEnviar?: () => void) => Promise<void>
+  /**
+   * `ronda` es la del combate que se muestra. `alEnviar` se llama solo si el pedido sale de verdad (no si
+   * hay otro en vuelo).
+   */
+  lanzarHechizo: (ronda: number, hechizoId: string, alEnviar?: () => void) => Promise<void>
   elegirCamino: (camino: Camino) => Promise<boolean>
   bajar: () => Promise<boolean>
   cerrarRonda: () => void
@@ -127,12 +130,12 @@ export function usePartida(): EstadoPartida {
     iniciarCombate: (enemigoId) => conPartida(() => cliente.iniciarCombate(enemigoId)),
     elegirCamino: (camino) => conPartida(() => cliente.elegirCamino(camino)),
     bajar: () => conPartida(() => cliente.bajar()),
-    lanzarHechizo: async (hechizoId, alEnviar) => {
+    lanzarHechizo: async (ronda, hechizoId, alEnviar) => {
       await ejecutar(async () => {
         alEnviar?.()
-        const ronda = await cliente.lanzarHechizo(hechizoId)
-        setUltimaRonda(ronda)
-        setPartida(ronda.partida)
+        const resultado = await cliente.lanzarHechizo(ronda, hechizoId)
+        setUltimaRonda(resultado)
+        setPartida(resultado.partida)
       })
     },
     cerrarRonda: () => setUltimaRonda(null),
