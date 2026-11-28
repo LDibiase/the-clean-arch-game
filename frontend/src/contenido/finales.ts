@@ -53,7 +53,7 @@ export const finales: Record<Camino, Final> = {
     seGana: [
       'Un solo sistema y un solo deploy todo el camino: no suma piezas para operar.',
       'Cada regla se decide en un solo lugar, dentro de un módulo con su API pública.',
-      'Los límites los vigila el build: un atajo entre módulos hace fallar la compilación.',
+      'Los límites los vigila el build: un atajo entre módulos hace fallar el build.',
     ],
     sePaga: [
       'Hay que mover cada llamador a la API de su módulo, y hasta que termina el orden nuevo casi no se nota desde afuera.',

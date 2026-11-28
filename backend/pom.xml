@@ -72,8 +72,10 @@
                     <searchTransitive>true</searchTransitive>
                     <excludes>
                       <exclude>org.springframework*:*:*:*:compile</exclude>
-                      <exclude>jakarta.persistence*:*:*:*:compile</exclude>
+                      <exclude>jakarta*:*:*:*:compile</exclude>
+                      <exclude>javax*:*:*:*:compile</exclude>
                       <exclude>com.fasterxml.jackson*:*:*:*:compile</exclude>
+                      <exclude>tools.jackson*:*:*:*:compile</exclude>
                       <exclude>org.hibernate*:*:*:*:compile</exclude>
                     </excludes>
                     <message>Banned dependencies: domain and application must stay framework-free.</message>
