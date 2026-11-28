@@ -11,7 +11,7 @@ services:
       POSTGRES_USER: juego
       POSTGRES_PASSWORD: juego
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
     healthcheck:
@@ -32,7 +32,7 @@ services:
       JUEGO_CORS_ORIGENES: ${JUEGO_CORS_ORIGENES:-http://localhost:5173}
       JUEGO_REPO_URL: ${JUEGO_REPO_URL:-}
     ports:
-      - "${BACKEND_PORT:-8080}:8080"
+      - "127.0.0.1:${BACKEND_PORT:-8080}:8080"
 
 volumes:
   postgres-data:

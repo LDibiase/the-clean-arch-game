@@ -38,8 +38,8 @@ Levanta Postgres y el backend:
 docker compose up --build
 ```
 
-El backend queda en `http://localhost:8080` (la primera vez tarda unos minutos en bajar dependencias y compilar). Si
-esos puertos están ocupados, se cambian por variables de entorno:
+El backend queda en `http://localhost:8080`, atado solo a `127.0.0.1` (la primera vez tarda unos minutos en bajar dependencias y
+compilar). Si esos puertos están ocupados, se cambian por variables de entorno:
 `BACKEND_PORT=18080 POSTGRES_PORT=15432 docker compose up --build`.
 
 Después, en otra terminal, el frontend:
@@ -60,7 +60,7 @@ Se abre en `http://localhost:5173`. Si el backend no está en el puerto 8080, co
 
    ```bash
    docker run -d --name juego-pg -e POSTGRES_DB=juego -e POSTGRES_USER=juego -e POSTGRES_PASSWORD=juego \
-     -p 5432:5432 postgres:17
+     -p 127.0.0.1:5432:5432 postgres:17
    ```
 
 2. El backend (Flyway crea las tablas al arrancar):
