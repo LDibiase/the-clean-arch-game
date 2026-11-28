@@ -59,9 +59,11 @@ public class Combate {
             return new ResultadoRonda(efectividad, hechizo.explicacion(), null, 0);
         }
 
-        vidaEnemigo = Math.max(0, vidaEnemigo - efectividad.danio());
+        vidaEnemigo = Math.max(vidaMinimaDeLaFase(enemigo), vidaEnemigo - efectividad.danio());
         if (vidaEnemigo == 0) {
             estado = EstadoCombate.GANADO;
+        } else if (terminoLaFaseComun(enemigo)) {
+            esperarCamino();
         } else {
             cursor++;
             ordenHechizos = List.copyOf(barajador.barajar(idsDe(situacionActual(enemigo))));
@@ -70,13 +72,51 @@ public class Combate {
                 efectividad.danio());
     }
 
+    /** Elige el camino del boss final: empieza la fase de camino con su primera situación. */
+    public void elegirCamino(Camino camino, Enemigo enemigo, Barajador barajador) {
+        verificarEnemigo(enemigo);
+        if (estado != EstadoCombate.ESPERANDO_CAMINO) {
+            throw new ReglaVioladaException("No se puede elegir camino: el combate está " + estado);
+        }
+        Validacion.requerido(camino, "El camino");
+        Validacion.requerido(barajador, "El barajador");
+        this.camino = camino;
+        this.cursor = 0;
+        this.ordenHechizos = List.copyOf(barajador.barajar(idsDe(enemigo.situacionesDe(camino).get(0))));
+        this.estado = EstadoCombate.EN_CURSO;
+    }
+
     public Situacion situacionActual(Enemigo enemigo) {
+        verificarEnemigo(enemigo);
+        if (estado == EstadoCombate.ESPERANDO_CAMINO) {
+            throw new ReglaVioladaException("No hay situación actual: el combate espera la elección de camino");
+        }
+        List<Situacion> situaciones = enemigo.situacionesDe(camino);
+        return situaciones.get(cursor % situaciones.size());
+    }
+
+    private void verificarEnemigo(Enemigo enemigo) {
         if (!enemigo.id().equals(enemigoId)) {
             throw new IllegalArgumentException(
                     "El enemigo " + enemigo.id() + " no es el del combate (" + enemigoId + ")");
         }
-        List<Situacion> situaciones = enemigo.situacionesDe(camino);
-        return situaciones.get(cursor % situaciones.size());
+    }
+
+    /** Vida por debajo de la cual no se puede bajar en la fase actual: 0, o el tramo común del boss final. */
+    private int vidaMinimaDeLaFase(Enemigo enemigo) {
+        if (camino != null) {
+            return 0;
+        }
+        return enemigo.tipo().vida() - enemigo.tipo().vidaFaseComun();
+    }
+
+    private boolean terminoLaFaseComun(Enemigo enemigo) {
+        return camino == null && vidaEnemigo == vidaMinimaDeLaFase(enemigo);
+    }
+
+    private void esperarCamino() {
+        estado = EstadoCombate.ESPERANDO_CAMINO;
+        ordenHechizos = List.of();
     }
 
     private static List<String> idsDe(Situacion situacion) {

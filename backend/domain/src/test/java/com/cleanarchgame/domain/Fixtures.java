@@ -76,6 +76,32 @@ public final class Fixtures {
         return new Enemigo(id, "Enemigo " + id, TipoEnemigo.MENOR, "concepto " + id, situaciones);
     }
 
+    /**
+     * Boss final cuyas situaciones tienen hechizos con ids propios ("<situacion>-a" CRITICO, "-b" PARCIAL,
+     * "-c" ERROR). Situaciones comunes: "<id>-s1".."-s4"; de camino: "<id>-<CAMINO>-1".."-3".
+     */
+    public static Enemigo bossFinalConHechizosPropios(String id) {
+        List<Situacion> situaciones = new ArrayList<>();
+        for (int i = 1; i <= 4; i++) {
+            situaciones.add(situacionConHechizosPropios(id + "-s" + i, null));
+        }
+        for (Camino camino : Camino.values()) {
+            for (int i = 1; i <= 3; i++) {
+                situaciones.add(situacionConHechizosPropios(id + "-" + camino.name() + "-" + i, camino));
+            }
+        }
+        return new Enemigo(id, "Enemigo " + id, TipoEnemigo.BOSS_FINAL, "concepto " + id, situaciones);
+    }
+
+    private static Situacion situacionConHechizosPropios(String situacionId, Camino camino) {
+        List<Hechizo> hechizos = List.of(
+                new Hechizo(situacionId + "-a", "Hechizo critico", Efectividad.CRITICO, "Explicacion critica"),
+                new Hechizo(situacionId + "-b", "Hechizo parcial", Efectividad.PARCIAL, "Explicacion parcial"),
+                new Hechizo(situacionId + "-c", "Hechizo erroneo", Efectividad.ERROR, "Explicacion erronea"));
+        return new Situacion(situacionId, "contexto " + situacionId, "codigo " + situacionId,
+                "codigo arreglado " + situacionId, camino, hechizos);
+    }
+
     private static Enemigo enemigo(String id, TipoEnemigo tipo, int cantidadSituaciones) {
         List<Situacion> situaciones = new ArrayList<>();
         for (int i = 1; i <= cantidadSituaciones; i++) {
