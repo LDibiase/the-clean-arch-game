@@ -59,7 +59,9 @@ public class Combate {
             return new ResultadoRonda(efectividad, hechizo.explicacion(), null, 0);
         }
 
+        int vidaAntes = vidaEnemigo;
         vidaEnemigo = Math.max(vidaMinimaDeLaFase(enemigo), vidaEnemigo - efectividad.danio());
+        int danioAplicado = vidaAntes - vidaEnemigo;
         if (vidaEnemigo == 0) {
             estado = EstadoCombate.GANADO;
         } else if (terminoLaFaseComun(enemigo)) {
@@ -69,7 +71,7 @@ public class Combate {
             ordenHechizos = List.copyOf(barajador.barajar(idsDe(situacionActual(enemigo))));
         }
         return new ResultadoRonda(efectividad, hechizo.explicacion(), situacion.codigoArreglado(),
-                efectividad.danio());
+                danioAplicado);
     }
 
     /** Elige el camino del boss final: empieza la fase de camino con su primera situación. */

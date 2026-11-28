@@ -113,10 +113,11 @@ class CombateTest {
         combate.lanzar("b", menor, INVERSO);
         combate.lanzar("b", menor, INVERSO);
         combate.lanzar("b", menor, INVERSO);
-        combate.lanzar("a", menor, INVERSO);
+        ResultadoRonda ultimo = combate.lanzar("a", menor, INVERSO);
 
         assertThat(combate.vidaEnemigo()).isZero();
         assertThat(combate.estado()).isEqualTo(EstadoCombate.GANADO);
+        assertThat(ultimo.danio()).isEqualTo(1); // un crítico con 1 de vida solo quita 1
     }
 
     @Test

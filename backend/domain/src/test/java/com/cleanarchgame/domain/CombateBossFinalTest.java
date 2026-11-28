@@ -46,6 +46,20 @@ class CombateBossFinalTest {
     }
 
     @Test
+    void la_fase_comun_recicla_sus_situaciones_sin_pasar_a_las_de_camino() {
+        Combate combate = Combate.iniciar(jefe, INVERSO);
+
+        for (int i = 1; i <= 4; i++) {
+            combate.lanzar("f-s" + i + "-b", jefe, INVERSO);
+        }
+
+        assertThat(combate.vidaEnemigo()).isEqualTo(10);
+        assertThat(combate.estado()).isEqualTo(EstadoCombate.EN_CURSO);
+        assertThat(combate.camino()).isNull();
+        assertThat(combate.situacionActual(jefe).id()).isEqualTo("f-s1");
+    }
+
+    @Test
     void al_bajar_8_de_vida_queda_esperando_camino() {
         Combate combate = combateEsperandoCamino();
 
@@ -63,8 +77,9 @@ class CombateBossFinalTest {
         assertThat(combate.vidaEnemigo()).isEqualTo(7);
         assertThat(combate.estado()).isEqualTo(EstadoCombate.EN_CURSO);
 
-        combate.lanzar(combate.situacionActual(jefe).id() + "-a", jefe, INVERSO); // crítico: 7 - 2 = 5, recorta a 6
+        ResultadoRonda r = combate.lanzar(combate.situacionActual(jefe).id() + "-a", jefe, INVERSO); // 7 - 2 = 5, recorta a 6
 
+        assertThat(r.danio()).isEqualTo(1);
         assertThat(combate.vidaEnemigo()).isEqualTo(6);
         assertThat(combate.estado()).isEqualTo(EstadoCombate.ESPERANDO_CAMINO);
     }
