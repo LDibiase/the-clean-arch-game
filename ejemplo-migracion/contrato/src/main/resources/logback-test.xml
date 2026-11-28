@@ -1,0 +1,14 @@
+<!--
+  Llega a los tests de antes/ y despues/ dentro del jar de contrato: solo avisos y errores, para que la salida del
+  build no se llene con el arranque de Spring. Las aplicaciones no lo ven (contrato es una dependencia de test).
+-->
+<configuration>
+  <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+    <encoder>
+      <pattern>%d{HH:mm:ss.SSS} %-5level %logger{36} - %msg%n</pattern>
+    </encoder>
+  </appender>
+  <root level="WARN">
+    <appender-ref ref="CONSOLE"/>
+  </root>
+</configuration>

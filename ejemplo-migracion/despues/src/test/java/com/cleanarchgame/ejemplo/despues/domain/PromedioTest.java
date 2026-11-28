@@ -33,6 +33,13 @@ class PromedioTest {
     }
 
     @Test
+    void siempre_tiene_dos_decimales() {
+        assertThat(new Promedio(new BigDecimal("7.00")).valor()).isEqualTo(new BigDecimal("7.00"));
+        assertThatThrownBy(() -> new Promedio(new BigDecimal("7.333"))).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new Promedio(new BigDecimal("7"))).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     void sin_notas_no_hay_promedio() {
         assertThatThrownBy(() -> Promedio.de(List.of())).isInstanceOf(IllegalArgumentException.class);
     }

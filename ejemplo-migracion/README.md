@@ -37,12 +37,14 @@ Las reglas:
 - Una materia está aprobada con promedio 6 o más: 6.00 aprueba, 5.99 no.
 - No se cierra si alguna materia del curso no tiene notas en el período: `409`.
 - No se cierra un boletín que ya está cerrado: `409`.
-- Si el alumno no existe, `404`. Si el período no es 1, 2 o 3, `400`.
+- Si el alumno no existe, `404`. Si el período no es 1, 2 o 3 (o falta, o no es un número), `400`.
 - Es todo o nada: si algo falla a mitad de camino, no queda nada guardado.
 
-Los errores tienen la misma forma que en la API del juego:
+Los errores de estas reglas tienen la misma forma que en la API del juego:
 `{"error": "faltan_notas", "mensaje": "Ciencias Naturales no tiene notas en el período 1"}`. Los códigos son
-`periodo_invalido`, `alumno_inexistente`, `boletin_cerrado` y `faltan_notas`.
+`periodo_invalido`, `alumno_inexistente`, `boletin_cerrado` y `faltan_notas`. Lo que no llega a ser un pedido de
+cierre, como una ruta con un `alumnoId` que no es un número, recibe la respuesta por defecto de Spring, la misma en
+las dos versiones.
 
 ## Cómo correrlo
 
@@ -78,13 +80,14 @@ curl -X POST "localhost:8081/boletines/1/cierre?periodo=1"    # 409 boletin_cerr
 curl -X POST "localhost:8081/boletines/4/cierre?periodo=1"    # 409 faltan_notas
 curl -X POST "localhost:8081/boletines/99/cierre?periodo=1"   # 404 alumno_inexistente
 curl -X POST "localhost:8081/boletines/1/cierre?periodo=4"    # 400 periodo_invalido
+curl -X POST "localhost:8081/boletines/1/cierre?periodo=uno"  # 400 periodo_invalido
 ```
 
-El esquema y los datos de ejemplo viven una sola vez, en [`datos/`](datos/data.sql), para las dos versiones:
+El esquema y los datos de ejemplo viven una sola vez, en [`datos/`](datos), para las dos versiones:
 
 | Alumno | Qué muestra |
 |---|---|
-| 1, Sofía Gómez | Cierra sin problemas: 7.00, 4.50 y 9.50. También tiene notas del período 2. |
+| 1, Sofía Gómez | Cierra sin problemas: 7.00, 4.50 y 9.50. También tiene notas de los períodos 2 y 3. |
 | 2, Tomás Pereyra | Promedios que hay que redondear: 7.33, 6.67 y 6.13. |
 | 3, Valentina Ruiz | El límite: 6.00 aprueba y 5.99 no. |
 | 4, Mateo Fernández | Le falta la nota de Ciencias Naturales: `409`. |
@@ -99,7 +102,7 @@ deja de estar donde dice.
 
 **En `antes/`.**
 [`controller/BoletinController`](antes/src/main/java/com/cleanarchgame/ejemplo/antes/controller/BoletinController.java)
-tiene un método de 57 líneas que valida el período, busca al alumno con SQL, decide las dos reglas, inserta el
+tiene un método de 58 líneas que valida el período, busca al alumno con SQL, decide las dos reglas, inserta el
 boletín, recorre las materias, le pide al service el promedio de cada una, las inserta, arma la respuesta y sostiene
 la transacción.
 
@@ -107,9 +110,10 @@ la transacción.
 ```java
 @PostMapping("/{alumnoId}/cierre")
 @Transactional
-public ResponseEntity<Map<String, Object>> cerrarBoletin(@PathVariable Long alumnoId,
-                                                         @RequestParam Integer periodo) {
-    if (periodo < 1 || periodo > 3) {
+public ResponseEntity<Map<String, Object>> cerrarBoletin(
+        @PathVariable Long alumnoId, @RequestParam(value = "periodo", required = false) String periodoParam) {
+    Integer periodo = Utils.aEntero(periodoParam);
+    if (periodo == null || periodo < 1 || periodo > 3) {
         return ResponseEntity.status(400)
                 .body(Utils.error("periodo_invalido", "El período tiene que ser 1, 2 o 3"));
     }
@@ -128,14 +132,14 @@ no sabe de HTTP.
 
 **En `despues/`.**
 [`adapters/web/BoletinController`](despues/src/main/java/com/cleanarchgame/ejemplo/despues/adapters/web/BoletinController.java)
-tiene un método de tres líneas. La forma del JSON también es cosa suya: arma un `BoletinCerradoDto` a partir del
-resultado del caso de uso.
+tiene un método de tres líneas, y otro que convierte el período de texto a número. La forma del JSON también es cosa
+suya: arma un `BoletinCerradoDto` a partir del resultado del caso de uso.
 
 <!-- fragmento: despues/src/main/java/com/cleanarchgame/ejemplo/despues/adapters/web/BoletinController.java -->
 ```java
 @PostMapping("/boletines/{alumnoId}/cierre")
-public BoletinCerradoDto cerrar(@PathVariable long alumnoId, @RequestParam int periodo) {
-    Pedido pedido = new Pedido(alumnoId, periodo);
+public BoletinCerradoDto cerrar(@PathVariable long alumnoId, @RequestParam(required = false) String periodo) {
+    Pedido pedido = new Pedido(alumnoId, numeroDePeriodo(periodo));
     BoletinCerrado cerrado = transaccion.execute(estado -> cerrarBoletin.ejecutar(pedido));
     return BoletinCerradoDto.desde(cerrado);
 }
@@ -170,7 +174,7 @@ la base.
 **El movimiento.** Una entidad con comportamiento cuida lo suyo: `Boletin` sabe si se puede cerrar. Los valores con
 reglas propias tienen su tipo: [`Nota`](despues/src/main/java/com/cleanarchgame/ejemplo/despues/domain/Nota.java)
 (de 1 a 10) y [`Promedio`](despues/src/main/java/com/cleanarchgame/ejemplo/despues/domain/Promedio.java) (cómo se
-redondea y desde cuánto se aprueba).
+redondea, siempre con dos decimales, y desde cuánto se aprueba).
 
 **En `despues/`.**
 [`domain/Boletin`](despues/src/main/java/com/cleanarchgame/ejemplo/despues/domain/Boletin.java). Toda entrada que
@@ -326,7 +330,7 @@ levantar Spring, y un upgrade del framework toca el cierre.
 configuración los arma con `@Bean` y les pasa lo que necesitan, el reloj incluido; la transacción la abre quien llama,
 el controller, con un `TransactionTemplate`; y
 [`GlobalExceptionHandler`](despues/src/main/java/com/cleanarchgame/ejemplo/despues/adapters/web/GlobalExceptionHandler.java)
-traduce cada excepción del dominio a su status: `409`, `404` o `400`.
+traduce cada excepción del dominio y del caso de uso a su status: `409`, `404` o `400`.
 
 **En `despues/`.** [`UseCaseConfig`](despues/src/main/java/com/cleanarchgame/ejemplo/despues/UseCaseConfig.java) es
 el único lugar que hace los `new`:
@@ -369,17 +373,17 @@ el arranque de Maven ni de la JVM. El test de contrato y los datos son compartid
 | | `antes/` | `despues/` |
 |---|---|---|
 | Archivos Java | 8 | 18: 10 de dominio, 3 de aplicación, 3 adapters, el arranque y el armado |
-| Líneas | 320 | 466 |
-| Líneas de código | 252 | 331 |
-| Tests | 12: el contrato | 32: el mismo contrato, 17 unitarios y 3 de arquitectura |
-| Tiempo de los tests unitarios | no hay | entre 8 y 11 ms los 17 juntos |
+| Líneas | 329 | 485 |
+| Líneas de código | 260 | 344 |
+| Tests | 14: el contrato | 35: el mismo contrato, 18 unitarios y 3 de arquitectura |
+| Tiempo de los tests unitarios | no hay | entre 8 y 12 ms los 18 juntos |
 | Tiempo de los tests de arquitectura | no hay | entre 0.31 y 0.32 s los 3 |
-| Tiempo del test de contrato | entre 1.086 y 1.095 s | entre 1.058 y 1.092 s |
+| Tiempo del test de contrato | entre 1.100 y 1.111 s | entre 1.049 y 1.057 s |
 
-`despues/` tiene más del doble de archivos y un 46 % más de líneas (un 31 % más de líneas de código). Lo que compra
+`despues/` tiene más del doble de archivos y un 47 % más de líneas (un 32 % más de líneas de código). Lo que compra
 eso:
 
-- Las reglas se prueban solas: los 17 tests unitarios corren en milisegundos, mientras que el contrato tarda alrededor
+- Las reglas se prueban solas: los 18 tests unitarios corren en milisegundos, mientras que el contrato tarda alrededor
   de un segundo, la mitad solo en levantar Spring y H2. Para un bug de redondeo alcanza con
   [`PromedioTest`](despues/src/test/java/com/cleanarchgame/ejemplo/despues/domain/PromedioTest.java).
 - El cierre se puede llamar desde un job, una cola o una importación sin fingir un request, y las reglas viajan con
@@ -423,7 +427,8 @@ todo lo demás                       →  monolito
 
 **Qué se paga.**
 
-- Un gateway más delante de todo y dos sistemas para operar, cada uno con su deploy y su monitoreo.
+- Un gateway más delante de todo y dos sistemas para operar, cada uno con su deploy y su monitoreo; mientras las
+  notas sigan siendo del monolito, el servicio nuevo no cierra nada si la API del monolito no responde.
 - Los datos viven en dos lugares por un tiempo: los boletines cerrados le llegan al monolito con demora, por un relay
   que alguien tiene que mantener andando.
 - Hay que encontrar cada job, reporte e integración que lee o escribe boletines y apuntarlo al servicio nuevo.
@@ -449,7 +454,7 @@ monolito/
 
 - Un solo sistema y un solo deploy todo el camino: no suma piezas para operar.
 - La regla del cierre se decide en un solo lugar, dentro del módulo `boletines` y detrás de su API pública.
-- Los límites los vigila el build: un atajo desde otro módulo hace fallar la compilación.
+- Los límites los vigila el build: un atajo desde otro módulo hace fallar el build.
 
 **Qué se paga.**
 

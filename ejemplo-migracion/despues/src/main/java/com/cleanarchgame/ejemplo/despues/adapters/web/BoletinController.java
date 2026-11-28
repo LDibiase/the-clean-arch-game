@@ -3,6 +3,7 @@ package com.cleanarchgame.ejemplo.despues.adapters.web;
 import com.cleanarchgame.ejemplo.despues.application.CerrarBoletinUseCase;
 import com.cleanarchgame.ejemplo.despues.application.CerrarBoletinUseCase.BoletinCerrado;
 import com.cleanarchgame.ejemplo.despues.application.CerrarBoletinUseCase.Pedido;
+import com.cleanarchgame.ejemplo.despues.domain.PeriodoInvalidoException;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
@@ -41,9 +42,18 @@ public class BoletinController {
     }
 
     @PostMapping("/boletines/{alumnoId}/cierre")
-    public BoletinCerradoDto cerrar(@PathVariable long alumnoId, @RequestParam int periodo) {
-        Pedido pedido = new Pedido(alumnoId, periodo);
+    public BoletinCerradoDto cerrar(@PathVariable long alumnoId, @RequestParam(required = false) String periodo) {
+        Pedido pedido = new Pedido(alumnoId, numeroDePeriodo(periodo));
         BoletinCerrado cerrado = transaccion.execute(estado -> cerrarBoletin.ejecutar(pedido));
         return BoletinCerradoDto.desde(cerrado);
+    }
+
+    /** El período llega como texto: si falta o no es un número, es tan inválido como el 4. */
+    private static int numeroDePeriodo(String periodo) {
+        try {
+            return Integer.parseInt(periodo);
+        } catch (NumberFormatException e) {
+            throw new PeriodoInvalidoException();
+        }
     }
 }

@@ -12,12 +12,14 @@ import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.jdbc.Sql;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.ResultMatcher;
@@ -28,9 +30,10 @@ import org.springframework.test.web.servlet.ResultMatcher;
  * que la migración no cambió el comportamiento. En un monolito real es un test de caracterización, y se escribe
  * contra el código viejo antes de tocarlo.
  *
- * <p>Cada caso arranca con los datos de ejemplo recién cargados ({@code datos/data.sql}).
+ * <p>Cada caso arranca con los datos de ejemplo recién cargados ({@code datos/data.sql}). Sin el banner de Spring:
+ * con {@code logback-test.xml}, la salida del build queda en avisos y errores.
  */
-@SpringBootTest
+@SpringBootTest(properties = "spring.main.banner-mode=off")
 @AutoConfigureMockMvc
 @Sql("classpath:data.sql")
 public abstract class CierreDeBoletinContractTest {
@@ -40,6 +43,8 @@ public abstract class CierreDeBoletinContractTest {
     private static final long VALENTINA = 3;
     private static final long MATEO = 4;
     private static final long INEXISTENTE = 99;
+    private static final String PERIODO_INVALIDO = "El período tiene que ser 1, 2 o 3";
+    private static final Pattern PROMEDIO = Pattern.compile("\"promedio\"\\s*:\\s*([^,}\\s]+)");
 
     @Autowired
     private MockMvc mvc;
@@ -49,15 +54,17 @@ public abstract class CierreDeBoletinContractTest {
 
     @Test
     void cierra_y_calcula_promedios() throws Exception {
-        cerrar(SOFIA, 1)
+        String cuerpo = cuerpo(cerrar(SOFIA, 1)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.alumno").value("Sofía Gómez"))
                 .andExpect(jsonPath("$.periodo").value(1))
-                .andExpect(materia(0, "Matemática", 7.00, "APROBADA"))
-                .andExpect(materia(1, "Lengua", 4.50, "DESAPROBADA"))
-                .andExpect(materia(2, "Ciencias Naturales", 9.50, "APROBADA"));
+                .andExpect(materia(0, "Matemática", "7.00", "APROBADA"))
+                .andExpect(materia(1, "Lengua", "4.50", "DESAPROBADA"))
+                .andExpect(materia(2, "Ciencias Naturales", "9.50", "APROBADA"))
+                .andReturn());
 
         assertThat(boletinesGuardados(SOFIA)).isEqualTo(1);
+        assertThat(fechaDeCierreGuardada(SOFIA, 1)).isEqualTo(JsonPath.<String>read(cuerpo, "$.fechaCierre"));
         assertThat(materiasGuardadas(SOFIA, 1)).containsExactly(
                 "Matemática 7.00 APROBADA", "Lengua 4.50 DESAPROBADA", "Ciencias Naturales 9.50 APROBADA");
     }
@@ -91,17 +98,17 @@ public abstract class CierreDeBoletinContractTest {
     void redondea_el_promedio_a_dos_decimales_con_la_mitad_hacia_arriba() throws Exception {
         cerrar(TOMAS, 1)
                 .andExpect(status().isOk())
-                .andExpect(materia(0, "Matemática", 7.33, "APROBADA"))           // 7, 7, 8 → 7.333...
-                .andExpect(materia(1, "Lengua", 6.67, "APROBADA"))               // 6, 7, 7 → 6.666...
-                .andExpect(materia(2, "Ciencias Naturales", 6.13, "APROBADA"));  // 6, 6, 6, 6.50 → 6.125
+                .andExpect(materia(0, "Matemática", "7.33", "APROBADA"))           // 7, 7, 8 → 7.333...
+                .andExpect(materia(1, "Lengua", "6.67", "APROBADA"))               // 6, 7, 7 → 6.666...
+                .andExpect(materia(2, "Ciencias Naturales", "6.13", "APROBADA"));  // 6, 6, 6, 6.50 → 6.125
     }
 
     @Test
     void aprueba_con_6_y_no_con_5_99() throws Exception {
         cerrar(VALENTINA, 1)
                 .andExpect(status().isOk())
-                .andExpect(materia(0, "Matemática", 6.00, "APROBADA"))           // 5, 7
-                .andExpect(materia(1, "Lengua", 5.99, "DESAPROBADA"));           // 5.98, 6
+                .andExpect(materia(0, "Matemática", "6.00", "APROBADA"))           // 5, 7
+                .andExpect(materia(1, "Lengua", "5.99", "DESAPROBADA"));           // 5.98, 6
     }
 
     @Test
@@ -109,11 +116,34 @@ public abstract class CierreDeBoletinContractTest {
         for (int periodo : new int[] {0, 4}) {
             cerrar(SOFIA, periodo)
                     .andExpect(status().isBadRequest())
-                    .andExpect(error("periodo_invalido", "El período tiene que ser 1, 2 o 3"));
+                    .andExpect(error("periodo_invalido", PERIODO_INVALIDO));
         }
         // El período se revisa antes de buscar al alumno.
         cerrar(INEXISTENTE, 4).andExpect(status().isBadRequest());
         assertThat(boletinesGuardados(SOFIA)).isZero();
+    }
+
+    @Test
+    void periodo_que_falta_o_no_es_un_numero_400() throws Exception {
+        for (String periodo : new String[] {"uno", ""}) {
+            cerrar(SOFIA, periodo)
+                    .andExpect(status().isBadRequest())
+                    .andExpect(error("periodo_invalido", PERIODO_INVALIDO));
+        }
+        mvc.perform(post("/boletines/{alumnoId}/cierre", SOFIA))
+                .andExpect(status().isBadRequest())
+                .andExpect(error("periodo_invalido", PERIODO_INVALIDO));
+        assertThat(boletinesGuardados(SOFIA)).isZero();
+    }
+
+    @Test
+    void el_periodo_3_tambien_se_cierra() throws Exception {
+        cerrar(SOFIA, 3)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.periodo").value(3))
+                .andExpect(materia(0, "Matemática", "8.50", "APROBADA"))
+                .andExpect(materia(1, "Lengua", "6.00", "APROBADA"))
+                .andExpect(materia(2, "Ciencias Naturales", "7.00", "APROBADA"));
     }
 
     @Test
@@ -126,7 +156,7 @@ public abstract class CierreDeBoletinContractTest {
         jdbc.update("INSERT INTO nota (alumno_id, materia_id, periodo, valor) VALUES (?, 3, 1, 7)", MATEO);
         cerrar(MATEO, 1)
                 .andExpect(status().isOk())
-                .andExpect(materia(2, "Ciencias Naturales", 7.00, "APROBADA"));
+                .andExpect(materia(2, "Ciencias Naturales", "7.00", "APROBADA"));
     }
 
     @Test
@@ -147,9 +177,7 @@ public abstract class CierreDeBoletinContractTest {
     @Test
     void la_respuesta_tiene_la_forma_acordada() throws Exception {
         LocalDate antesDeCerrar = LocalDate.now();
-        String cuerpo = cerrar(SOFIA, 1)
-                .andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        String cuerpo = cuerpo(cerrar(SOFIA, 1).andExpect(status().isOk()).andReturn());
         LocalDate despuesDeCerrar = LocalDate.now();
 
         Map<String, Object> boletin = JsonPath.read(cuerpo, "$");
@@ -185,22 +213,32 @@ public abstract class CierreDeBoletinContractTest {
         cerrar(SOFIA, 2)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.periodo").value(2))
-                .andExpect(materia(0, "Matemática", 10.00, "APROBADA"))
-                .andExpect(materia(1, "Lengua", 8.00, "APROBADA"))
-                .andExpect(materia(2, "Ciencias Naturales", 7.00, "APROBADA"));
+                .andExpect(materia(0, "Matemática", "10.00", "APROBADA"))
+                .andExpect(materia(1, "Lengua", "8.00", "APROBADA"))
+                .andExpect(materia(2, "Ciencias Naturales", "7.00", "APROBADA"));
         assertThat(boletinesGuardados(SOFIA)).isEqualTo(2);
     }
 
     private ResultActions cerrar(long alumnoId, int periodo) throws Exception {
-        return mvc.perform(post("/boletines/{alumnoId}/cierre", alumnoId).param("periodo", String.valueOf(periodo)));
+        return cerrar(alumnoId, String.valueOf(periodo));
     }
 
-    private static ResultMatcher materia(int posicion, String nombre, double promedio, String condicion) {
+    private ResultActions cerrar(long alumnoId, String periodo) throws Exception {
+        return mvc.perform(post("/boletines/{alumnoId}/cierre", alumnoId).param("periodo", periodo));
+    }
+
+    /**
+     * Una materia del boletín, por posición. El promedio se compara con el texto del JSON, no con su valor: tiene
+     * que llegar {@code 7.00}, no {@code 7} ni {@code 7.0}.
+     */
+    private static ResultMatcher materia(int posicion, String nombre, String promedio, String condicion) {
         String materia = "$.materias[" + posicion + "]";
         return resultado -> {
             jsonPath(materia + ".materia").value(nombre).match(resultado);
-            jsonPath(materia + ".promedio").value(promedio).match(resultado);
             jsonPath(materia + ".condicion").value(condicion).match(resultado);
+            assertThat(PROMEDIO.matcher(cuerpo(resultado)).results().map(m -> m.group(1)).toList())
+                    .as("el promedio de %s, tal como aparece en el JSON", nombre)
+                    .element(posicion).isEqualTo(promedio);
         };
     }
 
@@ -213,8 +251,18 @@ public abstract class CierreDeBoletinContractTest {
         };
     }
 
+    private static String cuerpo(MvcResult resultado) throws Exception {
+        return resultado.getResponse().getContentAsString(StandardCharsets.UTF_8);
+    }
+
     private int boletinesGuardados(long alumnoId) {
         return jdbc.queryForObject("SELECT COUNT(*) FROM boletin WHERE alumno_id = ?", Integer.class, alumnoId);
+    }
+
+    /** La fecha de cierre guardada, como texto ISO ("2026-11-28"), para compararla con la del JSON. */
+    private String fechaDeCierreGuardada(long alumnoId, int periodo) {
+        return jdbc.queryForObject("SELECT fecha_cierre FROM boletin WHERE alumno_id = ? AND periodo = ?",
+                LocalDate.class, alumnoId, periodo).toString();
     }
 
     /** Lo que quedó guardado de cada materia, como "Matemática 7.00 APROBADA", en el orden del curso. */

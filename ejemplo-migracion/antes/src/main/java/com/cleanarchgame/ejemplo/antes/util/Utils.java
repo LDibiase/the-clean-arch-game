@@ -14,6 +14,14 @@ public class Utils {
         return dividendo.divide(new BigDecimal(divisor), 2, RoundingMode.HALF_UP);
     }
 
+    public static Integer aEntero(String valor) {
+        try {
+            return Integer.valueOf(valor);
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
     public static String formatearFecha(LocalDate fecha) {
         return fecha.format(DateTimeFormatter.ofPattern("yyyy-MM-dd"));
     }

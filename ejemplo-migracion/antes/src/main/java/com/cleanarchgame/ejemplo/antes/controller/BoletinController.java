@@ -36,9 +36,10 @@ public class BoletinController {
 
     @PostMapping("/{alumnoId}/cierre")
     @Transactional
-    public ResponseEntity<Map<String, Object>> cerrarBoletin(@PathVariable Long alumnoId,
-                                                             @RequestParam Integer periodo) {
-        if (periodo < 1 || periodo > 3) {
+    public ResponseEntity<Map<String, Object>> cerrarBoletin(
+            @PathVariable Long alumnoId, @RequestParam(value = "periodo", required = false) String periodoParam) {
+        Integer periodo = Utils.aEntero(periodoParam);
+        if (periodo == null || periodo < 1 || periodo > 3) {
             return ResponseEntity.status(400)
                     .body(Utils.error("periodo_invalido", "El período tiene que ser 1, 2 o 3"));
         }
