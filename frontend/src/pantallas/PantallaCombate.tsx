@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { HechizoLanzado, VistaCombate, VistaPartida, VistaRonda, VistaSituacion } from '../api/tipos'
+import type { HechizoLanzado, VistaCombate, VistaEnemigo, VistaPartida, VistaRonda, VistaSituacion } from '../api/tipos'
 import { AvisoDeError } from '../componentes/AvisoDeError'
 import { BarraDeVida } from '../componentes/BarraDeVida'
 import { Codigo } from '../componentes/Codigo'
@@ -23,6 +23,8 @@ interface Props {
   onContinuar: () => void
   onReintentar: (enemigoId: string) => void
   onVolver: () => void
+  /** Desde la victoria de un calabozo, baja directo al siguiente. */
+  onBajar: () => void
 }
 
 // Se monta de nuevo cuando cambia la situación o el orden de los hechizos (ver `key` en el uso).
@@ -65,7 +67,7 @@ function Hechizos({
   }
 
   return (
-    <ul ref={lista} className="hechizos" aria-label="Hechizos">
+    <ul ref={lista} className="hechizos" aria-label="Hechizos" aria-busy={enviando || undefined}>
       {situacion.hechizos.map((hechizo, i) => (
         <li key={hechizo.id}>
           <button
@@ -78,6 +80,13 @@ function Hechizos({
             onClick={sinDobleClic(() => lanzar(hechizo.id))}
           >
             {hechizo.nombre}
+            {/* La espera puede durar hasta 15 s: una señal que no es solo el color. A los lectores de pantalla se
+                lo dice aria-busy, y el nombre del botón sigue siendo el del hechizo. */}
+            {enviando && lanzado === hechizo.id && (
+              <span className="hechizo__lanzando" aria-hidden="true">
+                Lanzando…
+              </span>
+            )}
           </button>
         </li>
       ))}
@@ -90,23 +99,50 @@ function claveDeSituacion(situacion: VistaSituacion): string {
 }
 
 function FinDelCombate({
+  enemigo,
   ganado,
   termino,
+  puedeBajar,
   enviando,
   onVolver,
   onReintentar,
+  onBajar,
 }: {
+  enemigo: VistaEnemigo | undefined
   ganado: boolean
   /** Era el último jefe: "volver" lleva al final del juego y no a la sala. */
   termino: boolean
+  puedeBajar: boolean
   enviando: boolean
   onVolver: () => void
   onReintentar: () => void
+  onBajar: () => void
 }) {
   const titulo = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
     enfocarDesdeArriba(titulo.current)
   }, [])
+
+  // Vencer al boss de un calabozo es la victoria del calabozo. El jefe final no: su final es otra pantalla.
+  if (ganado && enemigo?.tipo === 'BOSS') {
+    return (
+      <section className="resultado">
+        <h2 ref={titulo} tabIndex={-1} className="resultado__titulo">
+          ¡Calabozo superado!
+        </h2>
+        <p className="texto-largo">Lo que aprendiste: {enemigo.concepto}</p>
+        {/* Los dos ignoran el segundo clic de un doble clic sobre "Continuar", que caería acá. */}
+        {puedeBajar && (
+          <button type="button" className="boton" disabled={enviando} onClick={sinDobleClic(onBajar)}>
+            Bajar al siguiente calabozo
+          </button>
+        )}
+        <button type="button" className="boton boton--secundario" onClick={sinDobleClic(onVolver)}>
+          Volver a la sala
+        </button>
+      </section>
+    )
+  }
 
   return (
     <section className="resultado">
@@ -151,6 +187,7 @@ export function PantallaCombate({
   onContinuar,
   onReintentar,
   onVolver,
+  onBajar,
 }: Props) {
   const enemigo = partida.calabozo.enemigos.find((e) => e.id === combate.enemigoId)
   const enCurso = combate.estado === 'EN_CURSO'
@@ -197,11 +234,14 @@ export function PantallaCombate({
         </div>
       ) : (
         <FinDelCombate
+          enemigo={enemigo}
           ganado={combate.estado === 'GANADO'}
           termino={partida.terminada}
+          puedeBajar={partida.puedeBajar}
           enviando={enviando}
           onVolver={onVolver}
           onReintentar={() => onReintentar(combate.enemigoId)}
+          onBajar={onBajar}
         />
       )}
     </main>

@@ -131,7 +131,8 @@ describe('PantallaCalabozo', () => {
 
     await usuario.click(enfrentar)
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Ese enemigo todavía no está disponible')
+    expect(await screen.findByRole('alert')).toHaveTextContent('La partida cambió; te la mostramos como está ahora.')
+    expect(screen.queryByText(/Ese enemigo todavía no está disponible/)).not.toBeInTheDocument()
     expect(llamadas(fetchMock)).toEqual(['GET /api/partida', 'POST /api/combates', 'GET /api/partida'])
     expect(screen.getByRole('button', { name: 'Bajar al siguiente calabozo' })).toBeInTheDocument()
   })

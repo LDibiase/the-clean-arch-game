@@ -68,6 +68,11 @@ describe('estilos', () => {
     expect(vencido).toMatch(/filter: grayscale\(1\);/)
   })
 
+  it('un_hechizo_deshabilitado_se_distingue_sin_depender_del_color', () => {
+    // Mientras hay un pedido en vuelo (hasta 15 s) los hechizos se deshabilitan: borde punteado, no solo más apagado.
+    expect(regla(juego, '.boton--hechizo:disabled')).toMatch(/border-style: dashed;/)
+  })
+
   it('ningun_texto_se_atenua_con_opacity', () => {
     // Opacity solo sobre sprites (el parpadeo del corazón la anima en su @keyframes, sobre un ícono
     // decorativo con su texto al lado): atenuar un bloque con texto baja su contraste por debajo de AA.

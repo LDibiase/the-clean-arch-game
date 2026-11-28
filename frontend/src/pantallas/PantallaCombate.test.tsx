@@ -5,7 +5,11 @@ import { Codigo } from '../componentes/Codigo'
 import { PantallaCombate } from './PantallaCombate'
 import { respuestaError, respuestaJson, simularFetch } from '../test/ayudas'
 import {
+  enemigosDelCalabozo1,
+  fabricaCalabozo,
+  fabricaCombate,
   fabricaHechizos,
+  fabricaPartida,
   fabricaRonda,
   fabricaSituacion,
   partidaEnCombate,
@@ -206,6 +210,15 @@ describe('PantallaCombate', () => {
     expect(screen.getByText('−1 de vida')).toBeInTheDocument()
   })
 
+  it('tras_un_parcial_el_codigo_arreglado_dice_que_es_el_del_golpe_critico', async () => {
+    const usuario = await conCombateEnCurso()
+
+    await lanzarPrimerHechizo(usuario, fabricaRonda({ efectividad: 'PARCIAL', danio: 1, codigoArreglado: 'critico();' }))
+
+    expect(await screen.findByRole('heading', { name: 'Así queda con el golpe crítico' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Así queda' })).not.toBeInTheDocument()
+  })
+
   it('un_critico_con_codigo_arreglado_lo_muestra_bajo_Asi_queda', async () => {
     const usuario = await conCombateEnCurso()
 
@@ -250,14 +263,39 @@ describe('PantallaCombate', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 
+  it('mientras_se_envia_el_hechizo_lanzado_dice_Lanzando_y_la_lista_queda_ocupada', async () => {
+    const usuario = await conCombateEnCurso()
+    let responder!: (r: Response) => void
+    fetchMock.mockReturnValueOnce(new Promise<Response>((r) => (responder = r)))
+    fetchMock.mockResolvedValueOnce(respuestaJson(200, partidaEnCombate()))
+
+    await usuario.click(screen.getByRole('button', { name: NOMBRES[1] }))
+
+    const lista = screen.getByRole('list', { name: 'Hechizos' })
+    expect(lista).toHaveAttribute('aria-busy', 'true')
+    // Una señal que no depende del color: la palabra, solo en el botón que se lanzó.
+    expect(screen.getByRole('button', { name: NOMBRES[1] })).toHaveTextContent('Lanzando…')
+    for (const nombre of [NOMBRES[0], NOMBRES[2], NOMBRES[3]]) {
+      expect(screen.getByRole('button', { name: nombre })).not.toHaveTextContent('Lanzando')
+    }
+
+    responder(respuestaError(409, 'conflicto', 'x'))
+
+    await waitFor(() => expect(screen.getByRole('button', { name: NOMBRES[1] })).toBeEnabled())
+    expect(lista).not.toHaveAttribute('aria-busy')
+    expect(screen.queryByText('Lanzando…')).not.toBeInTheDocument()
+  })
+
   it('error_409_muestra_el_mensaje_y_recarga_la_partida', async () => {
     const usuario = await conCombateEnCurso()
-    fetchMock.mockResolvedValueOnce(respuestaError(409, 'regla_violada', 'Ese hechizo no está en esta situación'))
+    fetchMock.mockResolvedValueOnce(respuestaError(409, 'regla_violada', 'La situación c1-slime-sql-2 no tiene ese hechizo'))
     fetchMock.mockResolvedValueOnce(respuestaJson(200, partidaEnCombate({ situacion: fabricaSituacion({ contexto: 'Situación recargada' }) })))
 
     await usuario.click(screen.getByRole('button', { name: NOMBRES[0] }))
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Ese hechizo no está en esta situación')
+    // El mensaje del servidor nombra ids internos: el jugador ve un texto propio.
+    expect(await screen.findByRole('alert')).toHaveTextContent('La partida cambió; te la mostramos como está ahora.')
+    expect(screen.queryByText(/c1-slime-sql-2/)).not.toBeInTheDocument()
     expect(llamadas(fetchMock)).toEqual(['GET /api/partida', 'POST /api/combates/actual/hechizos', 'GET /api/partida'])
     expect(screen.getByText('Situación recargada')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: NOMBRES[0] })).toBeEnabled()
@@ -303,6 +341,66 @@ describe('PantallaCombate', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
+  describe('victoria de calabozo', () => {
+    /** El boss del calabozo 1 recién vencido, con todos los enemigos de la sala vencidos. */
+    function bossVencido(parcial: Parameters<typeof fabricaPartida>[0] = {}) {
+      return fabricaPartida({
+        calabozo: fabricaCalabozo({ enemigos: enemigosDelCalabozo1().map((e) => ({ ...e, vencido: true, disponible: false })) }),
+        combate: fabricaCombate({ enemigoId: 'c1-controller-obeso', vidaEnemigo: 0, vidaMaxima: 10, estado: 'GANADO', situacion: null }),
+        puedeBajar: true,
+        ...parcial,
+      })
+    }
+
+    it('vencer_al_boss_muestra_el_calabozo_superado_con_lo_aprendido', async () => {
+      montarApp(fetchMock, bossVencido())
+
+      await waitFor(async () => expect(await screen.findByRole('heading', { name: '¡Calabozo superado!' })).toHaveFocus())
+      expect(screen.getByText('Lo que aprendiste: Cada cosa en su capa')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Bajar al siguiente calabozo' })).toBeEnabled()
+      expect(screen.getByRole('button', { name: 'Volver a la sala' })).toBeInTheDocument()
+      expect(screen.queryByRole('heading', { name: '¡Enemigo derrotado!' })).not.toBeInTheDocument()
+    })
+
+    it('desde_el_calabozo_superado_se_baja_directo_al_siguiente', async () => {
+      const usuario = userEvent.setup()
+      montarApp(fetchMock, bossVencido())
+      const abajo = fabricaPartida({ calabozo: fabricaCalabozo({ numero: 2, nombre: 'El Osario de los Setters' }) })
+      fetchMock.mockResolvedValueOnce(respuestaJson(200, abajo))
+
+      await usuario.click(await screen.findByRole('button', { name: 'Bajar al siguiente calabozo' }))
+
+      expect(await screen.findByRole('heading', { level: 1, name: 'El Osario de los Setters' })).toBeInTheDocument()
+      expect(llamadas(fetchMock)).toEqual(['GET /api/partida', 'POST /api/partida/bajar'])
+    })
+
+    it('el_segundo_clic_de_un_doble_clic_en_Continuar_no_baja_de_calabozo', async () => {
+      montarApp(fetchMock, bossVencido())
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Bajar al siguiente calabozo' }), { detail: 2 })
+
+      expect(llamadas(fetchMock)).toEqual(['GET /api/partida'])
+    })
+
+    it('si_todavia_no_se_puede_bajar_solo_ofrece_volver_a_la_sala', async () => {
+      const usuario = userEvent.setup()
+      montarApp(fetchMock, bossVencido({ puedeBajar: false }))
+
+      expect(await screen.findByRole('heading', { name: '¡Calabozo superado!' })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Bajar al siguiente calabozo' })).not.toBeInTheDocument()
+      await usuario.click(screen.getByRole('button', { name: 'Volver a la sala' }))
+      expect(screen.getByRole('heading', { level: 1, name: 'La Cripta del Controller' })).toBeInTheDocument()
+    })
+
+    it('un_enemigo_menor_vencido_sigue_con_su_pantalla_de_siempre', async () => {
+      montarApp(fetchMock, partidaEnCombate({ estado: 'GANADO', vidaEnemigo: 0, situacion: null }))
+
+      expect(await screen.findByRole('heading', { name: '¡Enemigo derrotado!' })).toBeInTheDocument()
+      expect(screen.queryByRole('heading', { name: '¡Calabozo superado!' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Bajar al siguiente calabozo' })).not.toBeInTheDocument()
+    })
+  })
+
   it('perdido_ofrece_reintentar', async () => {
     const usuario = userEvent.setup()
     montarApp(fetchMock, partidaEnCombate({ estado: 'PERDIDO', corazones: 0, situacion: null }))
@@ -346,6 +444,7 @@ describe('PantallaCombate', () => {
       onContinuar: () => {},
       onReintentar: () => {},
       onVolver: () => {},
+      onBajar: () => {},
     }
     const { rerender } = render(<PantallaCombate {...propiedades} />)
     const [primero, segundo] = screen.getAllByRole('button')
@@ -372,6 +471,7 @@ describe('PantallaCombate', () => {
       onContinuar: () => {},
       onReintentar: () => {},
       onVolver: () => {},
+      onBajar: () => {},
     }
     const { rerender } = render(<PantallaCombate {...propiedades} />)
     expect(screen.getByRole('button', { name: NOMBRES[0] })).toBeDisabled()
@@ -472,7 +572,7 @@ describe('PantallaCombate', () => {
 
     await usuario.click(screen.getByRole('button', { name: NOMBRES[0] }))
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('No hay un combate abierto')
+    expect(await screen.findByRole('alert')).toHaveTextContent('La partida cambió; te la mostramos como está ahora.')
     expect(screen.queryByRole('button', { name: 'Reintentar' })).not.toBeInTheDocument()
     expect(screen.getByText('Situación recargada')).toBeInTheDocument()
     expect(llamadas(fetchMock)).toEqual(['GET /api/partida', 'POST /api/combates/actual/hechizos', 'GET /api/partida'])
@@ -562,6 +662,7 @@ describe('PantallaCombate: animaciones, calabozo y foco', () => {
       onContinuar: () => {},
       onReintentar: () => {},
       onVolver: () => {},
+      onBajar: () => {},
     }
     const { rerender } = render(<PantallaCombate {...propiedades} />)
     const antes = retrato()

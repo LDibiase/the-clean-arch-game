@@ -357,9 +357,19 @@
   box-shadow: none;
 }
 
-/* Deshabilitado (hay un pedido en vuelo): sin sombra y con el texto suave de .boton:disabled. */
+/* Deshabilitado (hay un pedido en vuelo, hasta 15 s): sin sombra, con el texto suave de .boton:disabled y el
+   borde punteado, para que se note también sin distinguir colores. */
 .boton--hechizo:disabled {
   box-shadow: none;
+  border-style: dashed;
+}
+
+/* "Lanzando…" en el hechizo elegido mientras se espera la respuesta. */
+.hechizo__lanzando {
+  display: block;
+  margin-top: var(--espacio-1);
+  font-family: var(--fuente-pixel);
+  font-size: 0.75rem;
 }
 
 .resultado {

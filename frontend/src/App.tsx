@@ -7,7 +7,7 @@ import { PantallaElegirCamino } from './pantallas/PantallaElegirCamino'
 import { PantallaFinal } from './pantallas/PantallaFinal'
 import { PantallaTitulo } from './pantallas/PantallaTitulo'
 import { pantallaDe } from './estado/pantallaDe'
-import { esPartidaDesactualizada, usePartida, type EstadoPartida } from './estado/usePartida'
+import { esPartidaDesactualizada, mensajeParaElJugador, usePartida, type EstadoPartida } from './estado/usePartida'
 
 // Sin respuesta del servidor (status 0), un fallo suyo (5xx) o una ruta que no existe (404 sin el
 // cuerpo de error del servidor, por ejemplo una URL de API mal configurada): no hay nada que
@@ -33,7 +33,7 @@ interface Interfaz {
 
 function pantallaDePartida(partida: VistaPartida, estado: EstadoPartida, ui: Interfaz): ReactNode {
   const { ultimaRonda, cargando, error, acciones } = estado
-  const mensajeDeError = error?.mensaje ?? null
+  const mensajeDeError = error ? mensajeParaElJugador(error) : null
   const finCerrado = partida.combate !== null && partida.combate.enemigoId === ui.finCerradoDe
   const elegida = pantallaDe(partida, ultimaRonda, finCerrado, ui.viendoSala)
 
@@ -61,6 +61,7 @@ function pantallaDePartida(partida: VistaPartida, estado: EstadoPartida, ui: Int
           onContinuar={acciones.cerrarRonda}
           onReintentar={ui.iniciarCombate}
           onVolver={() => ui.cerrarFin(combate.enemigoId)}
+          onBajar={() => void acciones.bajar()}
         />
       )
     }
@@ -104,7 +105,7 @@ function elegirPantalla(estado: EstadoPartida, ui: Interfaz): ReactNode {
   if (esErrorDeConexion(error)) {
     return (
       <ErrorDeConexion
-        mensaje={error!.mensaje}
+        mensaje={mensajeParaElJugador(error!)}
         sinConexion={error!.status === 0}
         onReintentar={() => void acciones.reintentar()}
       />
@@ -121,7 +122,7 @@ function elegirPantalla(estado: EstadoPartida, ui: Interfaz): ReactNode {
     return (
       <PantallaTitulo
         enviando={cargando}
-        error={error?.mensaje ?? null}
+        error={error ? mensajeParaElJugador(error) : null}
         onComenzar={(apodo) => void acciones.registrar(apodo)}
       />
     )

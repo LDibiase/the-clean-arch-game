@@ -56,6 +56,57 @@ describe('cliente de la API', () => {
     expect(error).toMatchObject({ status: 0, codigo: 'sin_conexion' })
   })
 
+  describe('un pedido que no responde', () => {
+    /** Un fetch que no termina nunca, salvo que se corte su señal (como hace el navegador). */
+    function fetchQueNoResponde() {
+      fetchMock.mockImplementation(
+        (_url, init) =>
+          new Promise<Response>((_resolver, rechazar) => {
+            init?.signal?.addEventListener('abort', () => rechazar(new DOMException('Se cortó', 'AbortError')))
+          }),
+      )
+    }
+
+    afterEach(() => {
+      vi.useRealTimers()
+      vi.restoreAllMocks()
+    })
+
+    it('se corta a los 15 segundos con AbortSignal.timeout y da status 0', async () => {
+      fetchQueNoResponde()
+      const controlador = new AbortController()
+      const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(controlador.signal)
+
+      const pedido = cliente.verPartida().catch((e: unknown) => e)
+      expect(timeout).toHaveBeenCalledWith(15000)
+      expect(llamada().init.signal).toBe(controlador.signal)
+      controlador.abort() // lo que hace el navegador al vencer el plazo
+
+      expect(await pedido).toMatchObject({ status: 0, codigo: 'sin_conexion' })
+    })
+
+    it('sin AbortSignal.timeout (Safari viejo) se corta igual, con un temporizador que se limpia al terminar', async () => {
+      const original = Object.getOwnPropertyDescriptor(AbortSignal, 'timeout')!
+      Object.defineProperty(AbortSignal, 'timeout', { value: undefined, configurable: true })
+      vi.useFakeTimers()
+      try {
+        fetchQueNoResponde()
+        const pedido = cliente.verPartida().catch((e: unknown) => e)
+        await vi.advanceTimersByTimeAsync(14999)
+        expect(fetchMock.mock.calls[0][1]!.signal!.aborted).toBe(false)
+        await vi.advanceTimersByTimeAsync(1)
+        expect(await pedido).toMatchObject({ status: 0, codigo: 'sin_conexion' })
+
+        fetchMock.mockReset()
+        fetchMock.mockResolvedValueOnce(respuestaJson(200, partidaDeEjemplo()))
+        await cliente.verPartida()
+        expect(vi.getTimerCount()).toBe(0)
+      } finally {
+        Object.defineProperty(AbortSignal, 'timeout', original)
+      }
+    })
+  })
+
   it('un error que no es JSON (pagina de un proxy) tambien es ErrorDeApi', async () => {
     fetchMock.mockResolvedValueOnce(new Response('<html>Bad Gateway</html>', { status: 502 }))
 

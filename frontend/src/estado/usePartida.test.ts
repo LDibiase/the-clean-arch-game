@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { VistaRonda } from '../api/tipos'
 import { partidaDeEjemplo, respuestaError, respuestaJson, simularFetch } from '../test/ayudas'
 import { olvidarJugador } from './jugadorId'
-import { usePartida } from './usePartida'
+import { ErrorDeApi } from '../api/cliente'
+import { mensajeParaElJugador, usePartida } from './usePartida'
 
 describe('usePartida', () => {
   let fetchMock: ReturnType<typeof simularFetch>
@@ -237,5 +238,23 @@ describe('usePartida', () => {
 
     expect(result.current.partidaAlCargar).toEqual(partidaDeEjemplo('Ana'))
     expect(result.current.partida?.puedeBajar).toBe(true)
+  })
+})
+
+describe('mensajeParaElJugador', () => {
+  it('si la partida cambió en el servidor muestra un texto propio y no el del servidor', () => {
+    for (const error of [
+      new ErrorDeApi(409, 'regla_violada', 'La situación c1-slime-sql-2 no tiene ese hechizo'),
+      new ErrorDeApi(409, 'conflicto', 'La partida cambió mientras la modificabas.'),
+      new ErrorDeApi(404, 'no_encontrado', 'No existe el jugador 3f2b8c1e-5a4d-4e6f-9b7a-1c2d3e4f5a6b'),
+    ]) {
+      expect(mensajeParaElJugador(error)).toBe('La partida cambió; te la mostramos como está ahora.')
+    }
+  })
+
+  it('el rechazo del apodo se muestra con el mensaje del servidor', () => {
+    const error = new ErrorDeApi(400, 'datos_invalidos', 'El apodo debe tener entre 1 y 20 caracteres')
+
+    expect(mensajeParaElJugador(error)).toBe('El apodo debe tener entre 1 y 20 caracteres')
   })
 })

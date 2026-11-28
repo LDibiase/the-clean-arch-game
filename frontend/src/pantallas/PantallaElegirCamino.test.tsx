@@ -99,7 +99,9 @@ describe('PantallaElegirCamino', () => {
 
     await usuario.click(screen.getByRole('button', { name: 'Elegir Estrangular' }))
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('El combate no espera un camino')
+    // El mensaje del servidor es para quien depura: el jugador ve un texto propio.
+    expect(await screen.findByRole('alert')).toHaveTextContent('La partida cambió; te la mostramos como está ahora.')
+    expect(screen.queryByText(/El combate no espera un camino/)).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Elegir Estrangular' })).toBeEnabled()
   })
 })

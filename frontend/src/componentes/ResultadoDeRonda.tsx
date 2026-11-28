@@ -49,7 +49,8 @@ export function ResultadoDeRonda({ ronda, lanzado, onContinuar }: Props) {
           )}
           {arreglado !== null && (
             <div className="resultado__bloque">
-              <h3 className="subtitulo">Así queda</h3>
+              {/* El código arreglado es siempre la solución del golpe crítico: tras un parcial, lo dice. */}
+              <h3 className="subtitulo">{ronda.efectividad === 'PARCIAL' ? 'Así queda con el golpe crítico' : 'Así queda'}</h3>
               <Codigo fuente={arreglado} />
             </div>
           )}

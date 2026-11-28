@@ -48,6 +48,18 @@ export function esPartidaDesactualizada(error: ErrorDeApi): boolean {
   return error.status === 409 || (error.status === 404 && error.codigo === 'no_encontrado')
 }
 
+const LA_PARTIDA_CAMBIO = 'La partida cambió; te la mostramos como está ahora.'
+
+/**
+ * El texto que ve el jugador. Si la partida cambió en el servidor, uno propio: el `mensaje` de un 409 o de un 404 es
+ * para quien depura y puede nombrar ids internos. Del servidor se muestra el rechazo del apodo (`datos_invalidos`);
+ * los demás errores que llegan a la pantalla traen un texto armado para el jugador (el de este cliente sin conexión,
+ * o el genérico del servidor ante un fallo suyo).
+ */
+export function mensajeParaElJugador(error: ErrorDeApi): string {
+  return esPartidaDesactualizada(error) ? LA_PARTIDA_CAMBIO : error.mensaje
+}
+
 export function usePartida(): EstadoPartida {
   const [partida, setPartida] = useState<VistaPartida | null>(null)
   const [ultimaRonda, setUltimaRonda] = useState<VistaRonda | null>(null)

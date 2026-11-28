@@ -3,6 +3,9 @@ import type { Camino, VistaPartida, VistaRonda } from './tipos'
 
 const URL_POR_DEFECTO = 'http://localhost:8080'
 
+/** Un pedido que tarda más que esto se corta: sin límite, una conexión colgada dejaría "Cargando..." para siempre. */
+const ESPERA_MAXIMA_MS = 15_000
+
 /** Error de la API; `status` es 0 si ni siquiera hubo respuesta (falló la red). */
 export class ErrorDeApi extends Error {
   readonly status: number
@@ -40,6 +43,19 @@ function esCuerpoDeError(valor: unknown): valor is { error: string; mensaje: str
   )
 }
 
+/**
+ * La señal que corta un pedido que tarda más de `ms`, y cómo soltarla al terminar. `AbortSignal.timeout` falta en
+ * navegadores viejos (Safari anterior a la 16): ahí hace lo mismo un `AbortController` con un temporizador.
+ */
+function conLimiteDeTiempo(ms: number): { signal: AbortSignal; soltar: () => void } {
+  if (typeof AbortSignal.timeout === 'function') {
+    return { signal: AbortSignal.timeout(ms), soltar: () => {} }
+  }
+  const controlador = new AbortController()
+  const temporizador = setTimeout(() => controlador.abort(), ms)
+  return { signal: controlador.signal, soltar: () => clearTimeout(temporizador) }
+}
+
 async function pedir<T>(metodo: 'GET' | 'POST', ruta: string, cuerpo?: object): Promise<T> {
   const headers: Record<string, string> = {
     Accept: 'application/json',
@@ -51,15 +67,20 @@ async function pedir<T>(metodo: 'GET' | 'POST', ruta: string, cuerpo?: object): 
 
   let respuesta: Response
   let texto: string
+  const limite = conLimiteDeTiempo(ESPERA_MAXIMA_MS)
   try {
     respuesta = await fetch(`${urlBase()}${ruta}`, {
       method: metodo,
       headers,
       body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo),
+      signal: limite.signal,
     })
     texto = await respuesta.text()
   } catch {
+    // Sin red, o el pedido se cortó por tardar demasiado: en los dos casos, "Reintentar".
     throw new ErrorDeApi(0, 'sin_conexion', 'No pudimos comunicarnos con el servidor.')
+  } finally {
+    limite.soltar()
   }
 
   const json = parsear(texto)

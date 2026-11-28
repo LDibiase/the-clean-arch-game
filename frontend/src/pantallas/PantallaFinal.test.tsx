@@ -201,7 +201,7 @@ describe('PantallaFinal', () => {
 
     await usuario.click(screen.getByRole('button', { name: /Enfrentar a El Monolito/ }))
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('No existe ese enemigo')
+    expect(await screen.findByRole('alert')).toHaveTextContent('La partida cambió; te la mostramos como está ahora.')
     expect(screen.getByRole('heading', { level: 1, name: /Lo lograste/ })).toBeInTheDocument()
     expect(llamadas(fetchMock)).toEqual(['GET /api/partida', 'POST /api/combates', 'GET /api/partida'])
   })
