@@ -62,8 +62,7 @@ class JuegoApiTest {
     /** Lo que el test sabe del contenido, leído del YAML y no de la API. */
     private static final Calabozo CALABOZO_1 = new CalabozoYamlRepository().buscar(1);
 
-    /** Si el contenido ya tiene un segundo calabozo, ganar el boss del primero permite bajar. */
-    private static final boolean HAY_CALABOZO_2 = new CalabozoYamlRepository().cantidad() > 1;
+    private static final String LOGGER_DEL_HANDLER = "com.cleanarchgame.adapters.web.GlobalExceptionHandler";
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
@@ -118,15 +117,10 @@ class JuegoApiTest {
         Resp final_ = get("/api/partida", jugador.toString());
         assertThat(final_.json.get("calabozo").get("enemigos").valueStream()
                 .allMatch(e -> e.get("vencido").asBoolean())).isTrue();
-        // Con el boss vencido se puede bajar si existe un calabozo más abajo; con el contenido que haya hoy.
-        assertThat(final_.json.get("puedeBajar").asBoolean()).isEqualTo(HAY_CALABOZO_2);
-        Resp bajar = request("POST", "/api/partida/bajar", jugador.toString(), null);
-        if (HAY_CALABOZO_2) {
-            assertThat(bajar.status).isEqualTo(200);
-            assertThat(bajar.json.get("calabozo").get("numero").asInt()).isEqualTo(2);
-        } else {
-            assertError(bajar, 409, "regla_violada");
-        }
+        // Hoy solo existe el calabozo 1: con el boss vencido no hay a dónde bajar.
+        soloExisteElCalabozo1();
+        assertThat(final_.json.get("puedeBajar").asBoolean()).isFalse();
+        assertError(request("POST", "/api/partida/bajar", jugador.toString(), null), 409, "regla_violada");
     }
 
     @Test
@@ -205,6 +199,9 @@ class JuegoApiTest {
     void header_no_uuid_400() throws Exception {
         assertError(request("GET", "/api/partida", "no-soy-un-uuid", null), 400, "jugador_invalido");
         assertError(request("POST", "/api/jugadores", "123", "{\"apodo\":\"Ana\"}"), 400, "jugador_invalido");
+        // UUID.fromString los acepta, pero no son un UUID canónico.
+        assertError(get("/api/partida", "1-2-3-4-5"), 400, "jugador_invalido");
+        assertError(get("/api/partida", "+1-2-3-4-5"), 400, "jugador_invalido");
     }
 
     @Test
@@ -247,8 +244,11 @@ class JuegoApiTest {
     void camino_desconocido_400() throws Exception {
         UUID jugador = UUID.randomUUID();
         registrar(jugador, "Ana");
-        assertError(request("POST", "/api/combates/actual/camino", jugador.toString(),
-                "{\"camino\":\"VOLAR\"}"), 400, "datos_invalidos");
+        Resp respuesta = request("POST", "/api/combates/actual/camino", jugador.toString(),
+                "{\"camino\":\"VOLAR\"}");
+        assertError(respuesta, 400, "datos_invalidos");
+        // El mensaje es el del controller, en español, y no el de Camino.valueOf.
+        assertThat(respuesta.json.get("mensaje").asText()).isEqualTo("El camino VOLAR no existe");
     }
 
     // ---------------------------------------------------------------- reglas del juego
@@ -299,6 +299,7 @@ class JuegoApiTest {
     void bajar_sin_vencer_al_boss_409() throws Exception {
         UUID jugador = UUID.randomUUID();
         registrar(jugador, "Ana");
+        soloExisteElCalabozo1();
         assertError(request("POST", "/api/partida/bajar", jugador.toString(), null), 409, "regla_violada");
 
         // Vencer a los menores no alcanza: hay que vencer al boss.
@@ -324,19 +325,15 @@ class JuegoApiTest {
         // Tras el lanzamiento cambió la situación: el mismo id se juzga contra la situación nueva.
         List<String> idsNuevos = despuesDelPrimero.get("combate").get("situacion").get("hechizos").valueStream()
                 .map(h -> h.get("id").asText()).toList();
+        // En el calabozo 1 los ids a..d se repiten en cada situación, así que el reenvío es un lanzamiento válido.
+        assertThat(idsNuevos).contains(hechizoId);
         Resp segunda = lanzar(jugador, hechizoId);
-        if (!idsNuevos.contains(hechizoId)) {
-            assertError(segunda, 409, "regla_violada");
-            assertThat(get("/api/partida", jugador.toString()).json).isEqualTo(despuesDelPrimero);
-        } else {
-            Hechizo enLaNueva = situacionDe(despuesDelPrimero).hechizo(hechizoId);
-            assertThat(segunda.status).isEqualTo(200);
-            assertThat(segunda.json.get("efectividad").asText()).isEqualTo(enLaNueva.efectividad().name());
-            assertThat(segunda.json.get("danio").asInt()).isEqualTo(enLaNueva.efectividad().danio());
-            int vidaEsperada = vidaInicial - 2 - enLaNueva.efectividad().danio();
-            assertThat(segunda.json.get("partida").get("combate").get("vidaEnemigo").asInt())
-                    .isEqualTo(vidaEsperada);
-        }
+        Hechizo enLaNueva = situacionDe(despuesDelPrimero).hechizo(hechizoId);
+        assertThat(segunda.status).isEqualTo(200);
+        assertThat(segunda.json.get("efectividad").asText()).isEqualTo(enLaNueva.efectividad().name());
+        assertThat(segunda.json.get("danio").asInt()).isEqualTo(enLaNueva.efectividad().danio());
+        int vidaEsperada = vidaInicial - 2 - enLaNueva.efectividad().danio();
+        assertThat(segunda.json.get("partida").get("combate").get("vidaEnemigo").asInt()).isEqualTo(vidaEsperada);
     }
 
     @Test
@@ -405,22 +402,34 @@ class JuegoApiTest {
         registrar(jugador, "Ana");
         doThrow(new IllegalStateException("secreto-interno jdbc:postgresql://host/db")).when(calabozos)
                 .buscar(anyInt());
-        Logger logger = (Logger) LoggerFactory.getLogger("com.cleanarchgame.adapters.web.GlobalExceptionHandler");
-        ListAppender<ILoggingEvent> registro = new ListAppender<>();
-        registro.start();
-        logger.addAppender(registro);
+        ListAppender<ILoggingEvent> registro = capturarLogDelHandler();
         try {
             Resp respuesta = iniciar(jugador, SLIME);
 
             assertError(respuesta, 500, "error_interno");
             assertThat(respuesta.body).doesNotContain("secreto-interno", "jdbc", "IllegalStateException", "at com.",
                     "stackTrace", "trace");
-            // El detalle sí queda en el log del servidor.
-            assertThat(registro.list).anyMatch(e -> e.getLevel() == Level.ERROR
-                    && e.getThrowableProxy() != null
-                    && e.getThrowableProxy().getMessage().contains("secreto-interno"));
+            assertLogueado(registro, "secreto-interno");
         } finally {
-            logger.detachAppender(registro);
+            liberarLogDelHandler(registro);
+        }
+    }
+
+    @Test
+    void un_illegal_argument_de_un_caso_de_uso_es_un_bug_y_da_500_sin_filtrar_el_mensaje() throws Exception {
+        UUID jugador = UUID.randomUUID();
+        registrar(jugador, "Ana");
+        doThrow(new IllegalArgumentException("El calabozo 7 no es el actual (1) secreto-interno")).when(calabozos)
+                .buscar(anyInt());
+        ListAppender<ILoggingEvent> registro = capturarLogDelHandler();
+        try {
+            Resp respuesta = iniciar(jugador, SLIME);
+
+            assertError(respuesta, 500, "error_interno");
+            assertThat(respuesta.body).doesNotContain("secreto-interno", "calabozo 7");
+            assertLogueado(registro, "secreto-interno");
+        } finally {
+            liberarLogDelHandler(registro);
         }
     }
 
@@ -473,6 +482,36 @@ class JuegoApiTest {
     }
 
     // ---------------------------------------------------------------- ayudas
+
+    /** Engancha un appender al handler y le quita la consola: un 500 provocado a propósito no ensucia la salida. */
+    private static ListAppender<ILoggingEvent> capturarLogDelHandler() {
+        Logger logger = (Logger) LoggerFactory.getLogger(LOGGER_DEL_HANDLER);
+        ListAppender<ILoggingEvent> registro = new ListAppender<>();
+        registro.start();
+        logger.addAppender(registro);
+        logger.setAdditive(false);
+        return registro;
+    }
+
+    private static void liberarLogDelHandler(ListAppender<ILoggingEvent> registro) {
+        Logger logger = (Logger) LoggerFactory.getLogger(LOGGER_DEL_HANDLER);
+        logger.detachAppender(registro);
+        logger.setAdditive(true);
+    }
+
+    /** El detalle no va al cliente pero sí queda en el log del servidor, con la excepción. */
+    private static void assertLogueado(ListAppender<ILoggingEvent> registro, String fragmento) {
+        assertThat(registro.list).anyMatch(e -> e.getLevel() == Level.ERROR
+                && e.getThrowableProxy() != null
+                && e.getThrowableProxy().getMessage().contains(fragmento));
+    }
+
+    /** Si se agrega el calabozo 2, hay que completar el flujo de bajar en los tests que llaman a esto. */
+    private static void soloExisteElCalabozo1() {
+        assertThat(new CalabozoYamlRepository().cantidad())
+                .as("actualizar flujo_feliz y bajar_* al agregar el calabozo 2")
+                .isEqualTo(1);
+    }
 
     private record Resp(int status, String body, JsonNode json) {}
 

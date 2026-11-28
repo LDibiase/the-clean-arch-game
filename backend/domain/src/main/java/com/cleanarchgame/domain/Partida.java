@@ -38,7 +38,7 @@ public class Partida {
         Validacion.requerido(apodo, "El apodo");
         String recortado = apodo.trim();
         if (recortado.isEmpty() || recortado.length() > MAX_APODO) {
-            throw new IllegalArgumentException("El apodo debe tener entre 1 y " + MAX_APODO + " caracteres");
+            throw new DatoInvalidoException("El apodo debe tener entre 1 y " + MAX_APODO + " caracteres");
         }
         return new Partida(jugadorId, recortado, 1, Set.of(), null, null, false);
     }

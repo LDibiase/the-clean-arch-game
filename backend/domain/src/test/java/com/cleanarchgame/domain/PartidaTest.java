@@ -90,10 +90,10 @@ class PartidaTest {
 
     @Test
     void apodo_invalido() {
-        assertThatThrownBy(() -> Partida.nueva(jugador, "")).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> Partida.nueva(jugador, "   ")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Partida.nueva(jugador, "")).isInstanceOf(DatoInvalidoException.class);
+        assertThatThrownBy(() -> Partida.nueva(jugador, "   ")).isInstanceOf(DatoInvalidoException.class);
         assertThatThrownBy(() -> Partida.nueva(jugador, "x".repeat(21)))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(DatoInvalidoException.class);
         assertThatThrownBy(() -> Partida.nueva(jugador, null)).isInstanceOf(IllegalArgumentException.class);
     }
 

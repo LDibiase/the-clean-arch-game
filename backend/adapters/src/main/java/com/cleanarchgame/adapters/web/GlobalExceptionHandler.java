@@ -1,6 +1,7 @@
 package com.cleanarchgame.adapters.web;
 
 import com.cleanarchgame.application.NoEncontradoException;
+import com.cleanarchgame.domain.DatoInvalidoException;
 import com.cleanarchgame.domain.ReglaVioladaException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -47,9 +48,12 @@ public class GlobalExceptionHandler {
         return responder(HttpStatus.BAD_REQUEST, "datos_invalidos", e.getMessage());
     }
 
-    /** Un {@code IllegalArgumentException} que sale de un caso de uso es un dato rechazado (apodo inválido). */
-    @ExceptionHandler(IllegalArgumentException.class)
-    ResponseEntity<ErrorBody> argumentoInvalido(IllegalArgumentException e) {
+    /**
+     * Solo el dato inválido del jugador (apodo) es un error del cliente. Cualquier otro
+     * {@code IllegalArgumentException} es un bug y cae en el 500 con log.
+     */
+    @ExceptionHandler(DatoInvalidoException.class)
+    ResponseEntity<ErrorBody> datoInvalido(DatoInvalidoException e) {
         return responder(HttpStatus.BAD_REQUEST, "datos_invalidos", e.getMessage());
     }
 
@@ -93,7 +97,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     ResponseEntity<ErrorBody> inesperado(Exception e) {
-        if (e instanceof ErrorResponse deSpring) {
+        if (e instanceof ErrorResponse deSpring && !deSpring.getStatusCode().is5xxServerError()) {
             return errorDeSpring(deSpring);
         }
         LOG.error("Error inesperado", e);

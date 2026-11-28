@@ -14,10 +14,16 @@ public class JugadorIdResolver {
             throw new JugadorInvalidoException("Falta el header " + HEADER);
         }
         try {
-            return UUID.fromString(valorDelHeader.trim());
+            String recortado = valorDelHeader.trim();
+            UUID uuid = UUID.fromString(recortado);
+            // UUID.fromString acepta formas laxas como "1-2-3-4-5": solo vale la forma canónica de 36 caracteres.
+            if (uuid.toString().equalsIgnoreCase(recortado)) {
+                return uuid;
+            }
         } catch (IllegalArgumentException e) {
-            throw new JugadorInvalidoException("El header " + HEADER + " debe ser un UUID");
+            // cae al error de abajo
         }
+        throw new JugadorInvalidoException("El header " + HEADER + " debe ser un UUID");
     }
 
     /** El header falta o no es un UUID. */
