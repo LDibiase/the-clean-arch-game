@@ -1,5 +1,5 @@
-import { obtenerJugadorId } from '../estado/jugadorId'
-import type { Camino, VistaPartida, VistaRonda } from './tipos'
+import { leerToken } from '../estado/sesion'
+import type { Camino, VistaPartida, VistaRonda, VistaSesion } from './tipos'
 
 const URL_POR_DEFECTO = 'http://localhost:8080'
 
@@ -56,10 +56,13 @@ function conLimiteDeTiempo(ms: number): { signal: AbortSignal; soltar: () => voi
   return { signal: controlador.signal, soltar: () => clearTimeout(temporizador) }
 }
 
-async function pedir<T>(metodo: 'GET' | 'POST', ruta: string, cuerpo?: object): Promise<T> {
+async function pedir<T>(metodo: 'GET' | 'POST' | 'DELETE', ruta: string, cuerpo?: object): Promise<T> {
   const headers: Record<string, string> = {
     Accept: 'application/json',
-    'X-Jugador-Id': obtenerJugadorId(),
+  }
+  const token = leerToken()
+  if (token !== null) {
+    headers.Authorization = `Bearer ${token}`
   }
   if (cuerpo !== undefined) {
     headers['Content-Type'] = 'application/json'
@@ -90,14 +93,25 @@ async function pedir<T>(metodo: 'GET' | 'POST', ruta: string, cuerpo?: object): 
     }
     throw new ErrorDeApi(respuesta.status, 'respuesta_invalida', 'El servidor respondió algo inesperado.')
   }
+  if (respuesta.status === 204) {
+    return undefined as T
+  }
   if (json === undefined) {
     throw new ErrorDeApi(respuesta.status, 'respuesta_invalida', 'El servidor respondió algo inesperado.')
   }
   return json as T
 }
 
-export function registrar(apodo: string): Promise<VistaPartida> {
-  return pedir('POST', '/api/jugadores', { apodo })
+export function registrar(apodo: string, contrasena: string): Promise<VistaSesion> {
+  return pedir('POST', '/api/jugadores', { apodo, contrasena })
+}
+
+export function entrar(apodo: string, contrasena: string): Promise<VistaSesion> {
+  return pedir('POST', '/api/sesiones', { apodo, contrasena })
+}
+
+export function cerrarSesion(): Promise<void> {
+  return pedir('DELETE', '/api/sesiones/actual')
 }
 
 export function verPartida(): Promise<VistaPartida> {

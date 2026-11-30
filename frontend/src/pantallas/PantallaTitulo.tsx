@@ -3,25 +3,53 @@ import { useMostrarElPrincipio } from '../componentes/desdeArriba'
 import { Sprite } from '../sprites/Sprite'
 
 const LARGO_MAXIMO_APODO = 20
+const LARGO_MINIMO_CONTRASENA = 8
+const LARGO_MAXIMO_CONTRASENA = 64
+
+type Modo = 'crear' | 'entrar'
 
 interface Props {
   enviando: boolean
-  /** Mensaje del servidor si rechazó el apodo. */
+  /** Mensaje del servidor si rechazó el formulario (datos, credenciales o demasiados intentos). */
   error: string | null
-  onComenzar: (apodo: string) => void
+  /** Un aviso que no es un error de este formulario, por ejemplo que la sesión terminó. */
+  aviso: string | null
+  onCrear: (apodo: string, contrasena: string) => void
+  onEntrar: (apodo: string, contrasena: string) => void
 }
 
-export function PantallaTitulo({ enviando, error, onComenzar }: Props) {
+export function PantallaTitulo({ enviando, error, aviso, onCrear, onEntrar }: Props) {
   const pantalla = useMostrarElPrincipio<HTMLElement>()
+  const [modo, setModo] = useState<Modo>('crear')
   const [apodo, setApodo] = useState('')
+  const [contrasena, setContrasena] = useState('')
+  // El error que el jugador ya dejó atrás al cambiar de modo; se vuelve a mostrar al enviar de nuevo.
+  const [errorDescartado, setErrorDescartado] = useState<string | null>(null)
   const apodoLimpio = apodo.trim()
-  const puedeEnviar = apodoLimpio !== '' && !enviando
+  const creando = modo === 'crear'
+  const contrasenaValida = creando ? contrasena.length >= LARGO_MINIMO_CONTRASENA : contrasena !== ''
+  const puedeEnviar = apodoLimpio !== '' && contrasenaValida && !enviando
+  const errorVisible = error !== null && error !== errorDescartado ? error : null
 
   function enviar(evento: FormEvent) {
     evento.preventDefault()
     // Con el botón deshabilitado el navegador no envía el formulario (ni con Enter).
-    onComenzar(apodoLimpio)
+    setErrorDescartado(null)
+    if (creando) {
+      onCrear(apodoLimpio, contrasena)
+    } else {
+      onEntrar(apodoLimpio, contrasena)
+    }
   }
+
+  function cambiarModo() {
+    setErrorDescartado(error)
+    setModo(creando ? 'entrar' : 'crear')
+  }
+
+  const descripcionDeContrasena = [creando ? 'ayuda-contrasena' : null, errorVisible ? 'error-formulario' : null]
+    .filter(Boolean)
+    .join(' ')
 
   return (
     <main ref={pantalla} className="pantalla pantalla--titulo">
@@ -40,25 +68,50 @@ export function PantallaTitulo({ enviando, error, onComenzar }: Props) {
         calabozo por calabozo para liberarlo.
       </p>
       <form onSubmit={enviar} className="formulario">
+        {aviso && (
+          <p role="status" className="texto-largo">
+            {aviso}
+          </p>
+        )}
         <label htmlFor="apodo">Tu apodo</label>
         <input
           id="apodo"
           name="apodo"
           type="text"
-          autoComplete="nickname"
+          autoComplete="username"
           maxLength={LARGO_MAXIMO_APODO}
           value={apodo}
           onChange={(e) => setApodo(e.target.value)}
-          aria-describedby={error ? 'error-apodo' : undefined}
-          aria-invalid={error ? true : undefined}
+          aria-describedby={errorVisible ? 'error-formulario' : undefined}
+          aria-invalid={errorVisible ? true : undefined}
         />
-        {error && (
-          <p id="error-apodo" role="alert" className="mensaje-error">
-            {error}
+        <label htmlFor="contrasena">Tu contraseña</label>
+        <input
+          id="contrasena"
+          name="contrasena"
+          type="password"
+          autoComplete={creando ? 'new-password' : 'current-password'}
+          maxLength={LARGO_MAXIMO_CONTRASENA}
+          value={contrasena}
+          onChange={(e) => setContrasena(e.target.value)}
+          aria-describedby={descripcionDeContrasena || undefined}
+          aria-invalid={errorVisible ? true : undefined}
+        />
+        {creando && (
+          <p id="ayuda-contrasena" className="texto-largo">
+            Entre {LARGO_MINIMO_CONTRASENA} y {LARGO_MAXIMO_CONTRASENA} caracteres
+          </p>
+        )}
+        {errorVisible && (
+          <p id="error-formulario" role="alert" className="mensaje-error">
+            {errorVisible}
           </p>
         )}
         <button type="submit" className="boton" disabled={!puedeEnviar}>
-          Comenzar
+          {creando ? 'Comenzar' : 'Entrar'}
+        </button>
+        <button type="button" className="boton boton--texto" onClick={cambiarModo}>
+          {creando ? 'Ya tengo cuenta' : 'Quiero crear una cuenta'}
         </button>
       </form>
     </main>

@@ -2,14 +2,14 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
-import { olvidarJugador } from './estado/jugadorId'
-import { partidaDeEjemplo, respuestaError, respuestaJson, simularFetch } from './test/ayudas'
+import { leerToken } from './estado/sesion'
+import { conSesion, partidaDeEjemplo, respuestaError, respuestaJson, simularFetch, sinSesion } from './test/ayudas'
 
 describe('App', () => {
   let fetchMock: ReturnType<typeof simularFetch>
 
   beforeEach(() => {
-    olvidarJugador()
+    conSesion()
     fetchMock = simularFetch()
   })
 
@@ -17,8 +17,9 @@ describe('App', () => {
     vi.unstubAllGlobals()
   })
 
+  /** El navegador no tiene sesión: se muestra el título sin pedir nada. */
   function sinPartida() {
-    fetchMock.mockResolvedValueOnce(respuestaError(404, 'no_encontrado', 'Jugador no registrado'))
+    sinSesion()
   }
 
   it('sin_partida_muestra_el_titulo_y_pide_apodo', async () => {
@@ -50,23 +51,92 @@ describe('App', () => {
     expect(campo).toHaveAttribute('maxlength', '20')
   })
 
-  it('registrar_envia_el_apodo_y_sale_del_titulo', async () => {
+  it('crear_cuenta_envia_apodo_y_contrasena_guarda_la_sesion_y_sale_del_titulo', async () => {
     sinPartida()
-    fetchMock.mockResolvedValueOnce(respuestaJson(200, partidaDeEjemplo('Ana')))
+    fetchMock.mockResolvedValueOnce(respuestaJson(200, { token: 'tok-ana', rol: 'JUGADOR', partida: partidaDeEjemplo('Ana') }))
     const usuario = userEvent.setup()
     render(<App />)
 
     await usuario.type(await screen.findByLabelText('Tu apodo'), '  Ana ')
+    await usuario.type(screen.getByLabelText('Tu contraseña'), 'secreta123')
     await usuario.click(screen.getByRole('button', { name: 'Comenzar' }))
 
     expect(await screen.findByRole('heading', { level: 1, name: /La Cripta del Controller/ })).toBeInTheDocument()
     expect(screen.getByText(/Ana/)).toBeInTheDocument()
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('La Cripta del Controller')
-    const [url, init] = fetchMock.mock.calls[1]
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    const [url, init] = fetchMock.mock.calls[0]
     expect(String(url)).toMatch(/\/api\/jugadores$/)
     expect(init?.method).toBe('POST')
-    expect(JSON.parse(init!.body as string)).toEqual({ apodo: 'Ana' })
+    expect(JSON.parse(init!.body as string)).toEqual({ apodo: 'Ana', contrasena: 'secreta123' })
     expect(screen.queryByLabelText('Tu apodo')).not.toBeInTheDocument()
+    expect(leerToken()).toBe('tok-ana')
+  })
+
+  it('entrar_con_una_cuenta_existente_lleva_a_su_partida', async () => {
+    sinPartida()
+    fetchMock.mockResolvedValueOnce(respuestaJson(200, { token: 'tok-ana', rol: 'JUGADOR', partida: partidaDeEjemplo('Ana') }))
+    const usuario = userEvent.setup()
+    render(<App />)
+
+    await usuario.click(await screen.findByRole('button', { name: 'Ya tengo cuenta' }))
+    await usuario.type(screen.getByLabelText('Tu apodo'), 'Ana')
+    await usuario.type(screen.getByLabelText('Tu contraseña'), 'secreta123')
+    await usuario.click(screen.getByRole('button', { name: 'Entrar' }))
+
+    expect(await screen.findByRole('heading', { level: 1, name: /La Cripta del Controller/ })).toBeInTheDocument()
+    const [url, init] = fetchMock.mock.calls[0]
+    expect(String(url)).toMatch(/\/api\/sesiones$/)
+    expect(JSON.parse(init!.body as string)).toEqual({ apodo: 'Ana', contrasena: 'secreta123' })
+    expect(leerToken()).toBe('tok-ana')
+  })
+
+  it('cerrar_sesion_vuelve_al_titulo_y_olvida_el_token', async () => {
+    fetchMock.mockResolvedValueOnce(respuestaJson(200, partidaDeEjemplo('Ana')))
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }))
+    const usuario = userEvent.setup()
+    render(<App />)
+
+    await usuario.click(await screen.findByRole('button', { name: 'Cerrar sesión' }))
+
+    expect(await screen.findByLabelText('Tu apodo')).toBeInTheDocument()
+    expect(leerToken()).toBeNull()
+    const [url, init] = fetchMock.mock.calls[1]
+    expect(String(url)).toMatch(/\/api\/sesiones\/actual$/)
+    expect(init?.method).toBe('DELETE')
+    expect(screen.queryByText('Tu sesión terminó. Volvé a entrar.')).not.toBeInTheDocument()
+  })
+
+  it('una_sesion_vencida_vuelve_al_titulo_con_un_aviso_que_se_va_al_enviar_el_formulario', async () => {
+    fetchMock.mockResolvedValueOnce(respuestaError(401, 'sin_sesion', 'No hay sesión'))
+    const usuario = userEvent.setup()
+    render(<App />)
+
+    expect(await screen.findByText('Tu sesión terminó. Volvé a entrar.')).toHaveAttribute('role', 'status')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(leerToken()).toBeNull()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    fetchMock.mockResolvedValueOnce(respuestaError(401, 'credenciales_invalidas', 'Apodo o contraseña incorrectos'))
+    await usuario.click(screen.getByRole('button', { name: 'Ya tengo cuenta' }))
+    await usuario.type(screen.getByLabelText('Tu apodo'), 'Ana')
+    await usuario.type(screen.getByLabelText('Tu contraseña'), 'equivocada')
+    await usuario.click(screen.getByRole('button', { name: 'Entrar' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Apodo o contraseña incorrectos')
+    expect(screen.queryByText('Tu sesión terminó. Volvé a entrar.')).not.toBeInTheDocument()
+  })
+
+  it('una_sesion_de_administrador_muestra_la_pantalla_de_administracion', async () => {
+    fetchMock.mockResolvedValueOnce(respuestaError(403, 'prohibido', 'Solo para jugadores'))
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }))
+    const usuario = userEvent.setup()
+    render(<App />)
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Administración' })).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    await usuario.click(screen.getByRole('button', { name: 'Cerrar sesión' }))
+
+    expect(await screen.findByLabelText('Tu apodo')).toBeInTheDocument()
   })
 
   it('apodo_vacio_no_envia', async () => {
@@ -77,9 +147,10 @@ describe('App', () => {
 
     expect(screen.getByRole('button', { name: 'Comenzar' })).toBeDisabled()
     await usuario.type(campo, '   {Enter}')
+    await usuario.type(screen.getByLabelText('Tu contraseña'), 'secreta123{Enter}')
     await usuario.click(screen.getByRole('button', { name: 'Comenzar' }))
 
-    expect(fetchMock).toHaveBeenCalledTimes(1) // solo el GET inicial
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it('no_envia_dos_veces_mientras_se_envia', async () => {
@@ -90,13 +161,14 @@ describe('App', () => {
     render(<App />)
 
     await usuario.type(await screen.findByLabelText('Tu apodo'), 'Ana')
+    await usuario.type(screen.getByLabelText('Tu contraseña'), 'secreta123')
     await usuario.click(screen.getByRole('button', { name: 'Comenzar' }))
     await usuario.type(screen.getByLabelText('Tu apodo'), '{Enter}')
 
     expect(screen.getByRole('button', { name: 'Comenzar' })).toBeDisabled()
-    expect(fetchMock).toHaveBeenCalledTimes(2) // GET inicial + un solo POST
+    expect(fetchMock).toHaveBeenCalledTimes(1) // un solo POST
 
-    terminar(respuestaJson(200, partidaDeEjemplo('Ana')))
+    terminar(respuestaJson(200, { token: 'tok-ana', rol: 'JUGADOR', partida: partidaDeEjemplo('Ana') }))
     expect(await screen.findByRole('heading', { level: 1, name: /La Cripta del Controller/ })).toBeInTheDocument()
   })
 
@@ -107,6 +179,7 @@ describe('App', () => {
     render(<App />)
 
     await usuario.type(await screen.findByLabelText('Tu apodo'), 'Ana')
+    await usuario.type(screen.getByLabelText('Tu contraseña'), 'secreta123')
     await usuario.click(screen.getByRole('button', { name: 'Comenzar' }))
 
     const alerta = await screen.findByRole('alert')
@@ -133,14 +206,14 @@ describe('App', () => {
 
   it('un_500_al_cargar_muestra_reintentar_y_reintentar_vuelve_a_cargar', async () => {
     fetchMock.mockResolvedValueOnce(respuestaError(500, 'error_interno', 'Error interno del servidor'))
-    sinPartida()
+    fetchMock.mockResolvedValueOnce(respuestaJson(200, partidaDeEjemplo('Ana')))
     const usuario = userEvent.setup()
     render(<App />)
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Error interno del servidor')
     await usuario.click(screen.getByRole('button', { name: 'Reintentar' }))
 
-    expect(await screen.findByLabelText('Tu apodo')).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent('La Cripta del Controller')
     await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
     expect(fetchMock).toHaveBeenCalledTimes(2)
   })

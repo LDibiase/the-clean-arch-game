@@ -12,6 +12,7 @@ interface Props {
   error: string | null
   onEnfrentar: (enemigoId: string) => void
   onBajar: () => void
+  onCerrarSesion: () => void
   /** Solo con la partida terminada: vuelve a la pantalla del final. */
   onVerFinal?: () => void
 }
@@ -61,7 +62,7 @@ function FilaDeEnemigo({ enemigo, enviando, onEnfrentar }: FilaProps) {
   )
 }
 
-export function PantallaCalabozo({ partida, enviando, error, onEnfrentar, onBajar, onVerFinal }: Props) {
+export function PantallaCalabozo({ partida, enviando, error, onEnfrentar, onBajar, onCerrarSesion, onVerFinal }: Props) {
   const { calabozo } = partida
   // Al llegar a la sala, y al bajar al calabozo siguiente, se ve el principio.
   const pantalla = useMostrarElPrincipio<HTMLElement>(calabozo.numero)
@@ -93,6 +94,9 @@ export function PantallaCalabozo({ partida, enviando, error, onEnfrentar, onBaja
           Bajar al siguiente calabozo
         </button>
       )}
+      <button type="button" className="boton boton--texto" onClick={onCerrarSesion}>
+        Cerrar sesión
+      </button>
     </main>
   )
 }

@@ -100,6 +100,7 @@ function pantallaDePartida(partida: VistaPartida, estado: EstadoPartida, ui: Int
           error={mensajeDeError}
           onEnfrentar={ui.iniciarCombate}
           onBajar={() => void acciones.bajar()}
+          onCerrarSesion={() => void acciones.cerrarSesion()}
           onVerFinal={partida.terminada ? () => ui.verSala(false) : undefined}
         />
       )
@@ -125,12 +126,25 @@ function elegirPantalla(estado: EstadoPartida, ui: Interfaz): ReactNode {
       </main>
     )
   }
+  if (estado.rol === 'ADMIN') {
+    // La pantalla de administración es de otra tarea: por ahora solo permite salir.
+    return (
+      <main className="pantalla">
+        <h1 className="titulo-pantalla">Administración</h1>
+        <button type="button" className="boton boton--secundario" onClick={() => void acciones.cerrarSesion()}>
+          Cerrar sesión
+        </button>
+      </main>
+    )
+  }
   if (partida === null) {
     return (
       <PantallaTitulo
         enviando={cargando}
         error={error ? mensajeParaElJugador(error) : null}
-        onComenzar={(apodo) => void acciones.registrar(apodo)}
+        aviso={estado.aviso}
+        onCrear={(apodo, contrasena) => void acciones.registrar(apodo, contrasena)}
+        onEntrar={(apodo, contrasena) => void acciones.entrar(apodo, contrasena)}
       />
     )
   }
@@ -151,6 +165,16 @@ export default function App() {
   const [cerradoPorElJugador, setCerradoPorElJugador] = useState<string | null | undefined>(undefined)
   const [viendoSala, setViendoSala] = useState(false)
   const [lanzado, setLanzado] = useState<HechizoLanzado | null>(null)
+
+  // Lo que el jugador cerró o miró es de su cuenta: al salir, o al entrar otra, se empieza de cero.
+  const apodoActual = estado.partida?.apodo ?? null
+  const [apodoVisto, setApodoVisto] = useState(apodoActual)
+  if (apodoVisto !== apodoActual) {
+    setApodoVisto(apodoActual)
+    setCerradoPorElJugador(undefined)
+    setViendoSala(false)
+    setLanzado(null)
+  }
 
   // Si la partida se cargó ya terminada, el combate ganado que el servidor conserva es el del jefe
   // final y su victoria ya se vio en otra visita: se va directo al final. Cuenta la última carga

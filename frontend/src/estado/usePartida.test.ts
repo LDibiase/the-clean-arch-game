@@ -1,8 +1,8 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { VistaRonda } from '../api/tipos'
-import { partidaDeEjemplo, respuestaError, respuestaJson, simularFetch } from '../test/ayudas'
-import { olvidarJugador } from './jugadorId'
+import { conSesion, partidaDeEjemplo, respuestaError, respuestaJson, simularFetch, TOKEN_DE_PRUEBA } from '../test/ayudas'
+import { guardarToken, leerToken, olvidarSesion } from './sesion'
 import { ErrorDeApi } from '../api/cliente'
 import { mensajeParaElJugador, usePartida } from './usePartida'
 
@@ -10,7 +10,7 @@ describe('usePartida', () => {
   let fetchMock: ReturnType<typeof simularFetch>
 
   beforeEach(() => {
-    olvidarJugador()
+    conSesion()
     fetchMock = simularFetch()
   })
 
@@ -35,14 +35,18 @@ describe('usePartida', () => {
     expect(result.current.error).toBeNull()
   })
 
-  it('un 404 al cargar deja partida en null y sin error', async () => {
-    fetchMock.mockResolvedValueOnce(respuestaError(404, 'no_encontrado', 'No existe el jugador'))
+  it('sin token no pide nada: queda listo, sin partida y sin error', async () => {
+    olvidarSesion()
 
     const { result } = renderHook(() => usePartida())
 
+    expect(result.current.listo).toBe(true)
+    expect(result.current.cargando).toBe(false)
     await waitFor(() => expect(result.current.listo).toBe(true))
     expect(result.current.partida).toBeNull()
+    expect(result.current.rol).toBeNull()
     expect(result.current.error).toBeNull()
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it('un 404 sin el cuerpo de error del servidor al cargar es un error, no un jugador sin partida', async () => {
@@ -69,7 +73,7 @@ describe('usePartida', () => {
   })
 
   it('ignora una accion mientras hay un pedido en vuelo', async () => {
-    fetchMock.mockResolvedValueOnce(respuestaError(404, 'no_encontrado', 'No existe'))
+    olvidarSesion()
     const { result } = renderHook(() => usePartida())
     await waitFor(() => expect(result.current.listo).toBe(true))
     let terminar!: (r: Response) => void
@@ -77,15 +81,15 @@ describe('usePartida', () => {
 
     let primera!: Promise<boolean>
     await act(async () => {
-      primera = result.current.acciones.registrar('Ana')
-      void result.current.acciones.registrar('Ana')
-      void result.current.acciones.registrar('Ana')
+      primera = result.current.acciones.registrar('Ana', 'secreta123')
+      void result.current.acciones.registrar('Ana', 'secreta123')
+      void result.current.acciones.registrar('Ana', 'secreta123')
     })
 
     expect(result.current.cargando).toBe(true)
-    expect(metodosYRutas()).toEqual(['GET /api/partida', 'POST /api/jugadores'])
+    expect(metodosYRutas()).toEqual(['POST /api/jugadores'])
     await act(async () => {
-      terminar(respuestaJson(200, partidaDeEjemplo('Ana')))
+      terminar(respuestaJson(200, { token: 'tok-ana', rol: 'JUGADOR', partida: partidaDeEjemplo('Ana') }))
       await primera
     })
     expect(result.current.cargando).toBe(false)
@@ -243,6 +247,162 @@ describe('usePartida', () => {
   })
 })
 
+describe('usePartida con cuentas', () => {
+  let fetchMock: ReturnType<typeof simularFetch>
+
+  beforeEach(() => {
+    olvidarSesion()
+    fetchMock = simularFetch()
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  function metodosYRutas() {
+    return fetchMock.mock.calls.map(([url, init]) => `${init?.method} ${new URL(String(url)).pathname}`)
+  }
+
+  async function conPartidaCargada() {
+    conSesion()
+    fetchMock.mockResolvedValueOnce(respuestaJson(200, partidaDeEjemplo('Ana')))
+    const hook = renderHook(() => usePartida())
+    await waitFor(() => expect(hook.result.current.listo).toBe(true))
+    return hook
+  }
+
+  it('registrar guarda el token y deja la partida', async () => {
+    const { result } = renderHook(() => usePartida())
+    fetchMock.mockResolvedValueOnce(respuestaJson(200, { token: 'tok-ana', rol: 'JUGADOR', partida: partidaDeEjemplo('Ana') }))
+
+    let aceptado = false
+    await act(async () => {
+      aceptado = await result.current.acciones.registrar('Ana', 'secreta123')
+    })
+
+    expect(aceptado).toBe(true)
+    expect(leerToken()).toBe('tok-ana')
+    expect(result.current.partida?.apodo).toBe('Ana')
+    expect(result.current.rol).toBe('JUGADOR')
+    expect(result.current.error).toBeNull()
+  })
+
+  it('entrar con una cuenta de administrador deja el rol y ninguna partida', async () => {
+    const { result } = renderHook(() => usePartida())
+    fetchMock.mockResolvedValueOnce(respuestaJson(200, { token: 'tok-admin', rol: 'ADMIN', partida: null }))
+
+    await act(async () => {
+      await result.current.acciones.entrar('admin', 'clave-larga-1')
+    })
+
+    expect(leerToken()).toBe('tok-admin')
+    expect(result.current.rol).toBe('ADMIN')
+    expect(result.current.partida).toBeNull()
+    expect(result.current.listo).toBe(true)
+  })
+
+  it('con un token que es de un administrador, un 403 prohibido al cargar deja el rol ADMIN sin error', async () => {
+    guardarToken('tok-admin')
+    fetchMock.mockResolvedValueOnce(respuestaError(403, 'prohibido', 'Solo para jugadores'))
+
+    const { result } = renderHook(() => usePartida())
+
+    await waitFor(() => expect(result.current.listo).toBe(true))
+    expect(result.current.rol).toBe('ADMIN')
+    expect(result.current.partida).toBeNull()
+    expect(result.current.error).toBeNull()
+    expect(leerToken()).toBe('tok-admin')
+  })
+
+  it('con token, cargar deja el rol JUGADOR', async () => {
+    const { result } = await conPartidaCargada()
+
+    expect(result.current.rol).toBe('JUGADOR')
+  })
+
+  it('un 401 sin_sesion en lanzarHechizo limpia todo y deja el aviso, con un solo pedido de red', async () => {
+    const { result } = await conPartidaCargada()
+    fetchMock.mockResolvedValueOnce(respuestaError(401, 'sin_sesion', 'No hay sesión'))
+
+    await act(() => result.current.acciones.lanzarHechizo(0, 'a'))
+
+    expect(leerToken()).toBeNull()
+    expect(result.current.partida).toBeNull()
+    expect(result.current.ultimaRonda).toBeNull()
+    expect(result.current.rol).toBeNull()
+    expect(result.current.error).toBeNull()
+    expect(result.current.aviso).toBe('Tu sesión terminó. Volvé a entrar.')
+    expect(metodosYRutas()).toEqual(['GET /api/partida', 'POST /api/combates/actual/hechizos'])
+  })
+
+  it('un 401 sin_sesion al cargar limpia la sesión, avisa y no reintenta', async () => {
+    guardarToken('vencido')
+    fetchMock.mockResolvedValueOnce(respuestaError(401, 'sin_sesion', 'No hay sesión'))
+
+    const { result } = renderHook(() => usePartida())
+
+    await waitFor(() => expect(result.current.listo).toBe(true))
+    expect(leerToken()).toBeNull()
+    expect(result.current.aviso).toBe('Tu sesión terminó. Volvé a entrar.')
+    expect(result.current.partida).toBeNull()
+    expect(metodosYRutas()).toEqual(['GET /api/partida'])
+  })
+
+  it('el aviso se borra al enviar el formulario de entrar', async () => {
+    guardarToken('vencido')
+    fetchMock.mockResolvedValueOnce(respuestaError(401, 'sin_sesion', 'No hay sesión'))
+    const { result } = renderHook(() => usePartida())
+    await waitFor(() => expect(result.current.aviso).not.toBeNull())
+    fetchMock.mockResolvedValueOnce(respuestaJson(200, { token: 'nuevo', rol: 'JUGADOR', partida: partidaDeEjemplo('Ana') }))
+
+    await act(async () => {
+      await result.current.acciones.entrar('Ana', 'secreta123')
+    })
+
+    expect(result.current.aviso).toBeNull()
+    expect(result.current.partida?.apodo).toBe('Ana')
+  })
+
+  it('un 401 credenciales_invalidas es un error del formulario y no borra el token previo', async () => {
+    const { result } = await conPartidaCargada()
+    fetchMock.mockResolvedValueOnce(respuestaError(401, 'credenciales_invalidas', 'Apodo o contraseña incorrectos'))
+
+    await act(async () => {
+      await result.current.acciones.entrar('Ana', 'equivocada')
+    })
+
+    expect(leerToken()).toBe(TOKEN_DE_PRUEBA)
+    expect(result.current.error).toMatchObject({ status: 401, codigo: 'credenciales_invalidas' })
+    expect(result.current.aviso).toBeNull()
+    expect(mensajeParaElJugador(result.current.error!)).toBe('Apodo o contraseña incorrectos')
+  })
+
+  it('cerrarSesion llama al servidor, olvida el token y limpia el estado', async () => {
+    const { result } = await conPartidaCargada()
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }))
+
+    await act(() => result.current.acciones.cerrarSesion())
+
+    expect(metodosYRutas()).toEqual(['GET /api/partida', 'DELETE /api/sesiones/actual'])
+    expect(leerToken()).toBeNull()
+    expect(result.current.partida).toBeNull()
+    expect(result.current.rol).toBeNull()
+    expect(result.current.aviso).toBeNull()
+  })
+
+  it('cerrarSesion limpia igual aunque el servidor falle', async () => {
+    const { result } = await conPartidaCargada()
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+
+    await act(() => result.current.acciones.cerrarSesion())
+
+    expect(leerToken()).toBeNull()
+    expect(result.current.partida).toBeNull()
+    expect(result.current.rol).toBeNull()
+    expect(result.current.error).toBeNull()
+  })
+})
+
 describe('mensajeParaElJugador', () => {
   it('si la partida cambió en el servidor muestra un texto propio y no el del servidor', () => {
     for (const error of [
@@ -252,6 +412,13 @@ describe('mensajeParaElJugador', () => {
     ]) {
       expect(mensajeParaElJugador(error)).toBe('La partida cambió; te la mostramos como está ahora.')
     }
+  })
+
+  it.each([
+    ['credenciales_invalidas', 401, 'Apodo o contraseña incorrectos'],
+    ['demasiados_pedidos', 429, 'Hiciste demasiados intentos. Esperá un momento.'],
+  ])('un %s se muestra con el mensaje del servidor', (codigo, status, mensaje) => {
+    expect(mensajeParaElJugador(new ErrorDeApi(status, codigo, mensaje))).toBe(mensaje)
   })
 
   it('el rechazo del apodo se muestra con el mensaje del servidor', () => {

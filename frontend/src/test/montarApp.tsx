@@ -3,19 +3,18 @@ import type { ReactNode } from 'react'
 import type { Mock } from 'vitest'
 import App from '../App'
 import type { VistaPartida } from '../api/tipos'
-import { olvidarJugador } from '../estado/jugadorId'
 import type { Motor } from '../sonido/motor'
 import { SonidoProvider } from '../sonido/SonidoContexto'
-import { respuestaJson } from './ayudas'
+import { conSesion, respuestaJson } from './ayudas'
 
 interface Opciones {
   /** Con un motor, la app se dibuja dentro de su proveedor de sonido; sin él, no hay sonido (como sin Web Audio). */
   motor?: Motor
 }
 
-/** Dibuja la app con la partida que el servidor (simulado) devuelve al cargar. */
+/** Dibuja la app con una sesión abierta y la partida que el servidor (simulado) devuelve al cargar. */
 export function montarApp(fetchMock: Mock<typeof fetch>, partida: VistaPartida, { motor }: Opciones = {}) {
-  olvidarJugador()
+  conSesion()
   fetchMock.mockResolvedValueOnce(respuestaJson(200, partida))
   if (motor === undefined) return render(<App />)
   return render(<App />, { wrapper: ({ children }: { children: ReactNode }) => <SonidoProvider motor={motor}>{children}</SonidoProvider> })

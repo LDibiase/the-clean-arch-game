@@ -1,9 +1,9 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { respuestaError, respuestaJson, simularFetch } from '../test/ayudas'
+import { respuestaError, respuestaJson, simularFetch, sinSesion } from '../test/ayudas'
 import App from '../App'
-import { olvidarJugador } from '../estado/jugadorId'
+import { PantallaCalabozo } from './PantallaCalabozo'
 import {
   enemigosDelCalabozo1,
   fabricaCalabozo,
@@ -67,7 +67,8 @@ describe('PantallaCalabozo', () => {
     montarApp(fetchMock, fabricaPartida({ calabozo: fabricaCalabozo({ enemigos }) }))
     await screen.findByRole('heading', { level: 1 })
 
-    const botones = screen.getAllByRole('button')
+    // "Cerrar sesión" no es de un enemigo: solo cuentan los botones de combate.
+    const botones = screen.getAllByRole('button', { name: /Enfrentar|Bajar/ })
     expect(botones).toHaveLength(1)
     expect(within(elemento('Duende de Validaciones')).getByRole('button', { name: 'Enfrentar' })).toBeEnabled()
     expect(within(elemento('Slime de SQL')).queryByRole('button')).not.toBeInTheDocument()
@@ -268,9 +269,20 @@ describe('el diagrama de capas', () => {
     expect(hayDiagrama()).toBe(false)
   })
 
+  it('ofrece_cerrar_sesion_como_boton_de_texto', async () => {
+    const alCerrar = vi.fn()
+    const usuario = userEvent.setup()
+    render(<PantallaCalabozo partida={fabricaPartida()} enviando={false} error={null} onEnfrentar={() => {}} onBajar={() => {}} onCerrarSesion={alCerrar} />)
+
+    const boton = screen.getByRole('button', { name: 'Cerrar sesión' })
+    await usuario.click(boton)
+
+    expect(boton).toHaveClass('boton--texto')
+    expect(alCerrar).toHaveBeenCalledTimes(1)
+  })
+
   it('no_esta_en_el_titulo', async () => {
-    olvidarJugador()
-    fetchMock.mockResolvedValueOnce(respuestaError(404, 'no_encontrado', 'Jugador no registrado'))
+    sinSesion()
     render(<App />)
     await screen.findByRole('heading', { level: 1, name: 'The Clean Arch Game' })
 

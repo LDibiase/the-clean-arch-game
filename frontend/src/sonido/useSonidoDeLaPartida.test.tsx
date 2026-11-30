@@ -4,9 +4,8 @@ import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../App'
 import type { Efectividad, VistaPartida } from '../api/tipos'
-import { olvidarJugador } from '../estado/jugadorId'
 import { fabricaFalsa, notasDe, OsciladorFalso } from '../test/audioFalso'
-import { respuestaError, respuestaJson, simularFetch } from '../test/ayudas'
+import { conSesion, respuestaError, respuestaJson, simularFetch, sinSesion } from '../test/ayudas'
 import {
   enemigosDelCalabozo1,
   fabricaCalabozo,
@@ -69,8 +68,7 @@ describe('el sonido sigue a la partida', () => {
 
   describe('temas', () => {
     it('el_titulo_suena_con_el_tema_del_titulo', async () => {
-      olvidarJugador()
-      fetchMock.mockResolvedValueOnce(respuestaError(404, 'no_encontrado', 'Jugador no registrado'))
+      sinSesion()
       render(
         <SonidoProvider motor={motor}>
           <App />
@@ -149,7 +147,7 @@ describe('el sonido sigue a la partida', () => {
     })
 
     it('mientras_carga_o_sin_conexion_no_pide_ningun_tema_y_al_volver_pide_el_de_la_pantalla', async () => {
-      olvidarJugador()
+      conSesion()
       fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
       fetchMock.mockResolvedValueOnce(respuestaJson(200, fabricaPartida()))
       const usuario = userEvent.setup()

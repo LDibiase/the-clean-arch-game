@@ -2,9 +2,8 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../App'
-import { olvidarJugador } from '../estado/jugadorId'
 import { finales, mapaDelTesoro } from '../contenido/finales'
-import { respuestaError, respuestaJson, simularFetch } from '../test/ayudas'
+import { conSesion, respuestaError, respuestaJson, simularFetch } from '../test/ayudas'
 import {
   fabricaCalabozoFinal,
   fabricaCombate,
@@ -239,7 +238,7 @@ describe('PantallaFinal', () => {
   })
 
   it('un_reintento_exitoso_tras_una_carga_fallida_va_directo_al_final', async () => {
-    olvidarJugador()
+    conSesion()
     fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
     const ganado = fabricaCombate({ enemigoId: 'c6-monolito', estado: 'GANADO', situacion: null, vidaEnemigo: 0 })
     fetchMock.mockResolvedValueOnce(respuestaJson(200, partidaTerminada('REFACTOR_INTERNO', { combate: ganado })))

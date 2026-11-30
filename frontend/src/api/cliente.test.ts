@@ -1,16 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { olvidarJugador } from '../estado/jugadorId'
+import { guardarToken, olvidarSesion } from '../estado/sesion'
 import { partidaDeEjemplo, respuestaError, respuestaJson, simularFetch } from '../test/ayudas'
 import * as cliente from './cliente'
 import { ErrorDeApi } from './cliente'
-
-const UUID_CANONICO = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 describe('cliente de la API', () => {
   let fetchMock: ReturnType<typeof simularFetch>
 
   beforeEach(() => {
-    olvidarJugador()
+    olvidarSesion()
     fetchMock = simularFetch()
   })
 
@@ -24,18 +22,35 @@ describe('cliente de la API', () => {
     return { url: String(url), init: init as RequestInit }
   }
 
-  it('envia_el_header_X_Jugador_Id', async () => {
+  it('con sesion manda Authorization Bearer y nunca X-Jugador-Id', async () => {
+    guardarToken('tok-123')
     fetchMock.mockImplementation(async () => respuestaJson(200, partidaDeEjemplo()))
 
     await cliente.verPartida()
-    await cliente.registrar('Ana')
+    await cliente.bajar()
 
     for (const [, init] of fetchMock.mock.calls) {
       const headers = (init as RequestInit).headers as Record<string, string>
-      expect(headers['X-Jugador-Id']).toMatch(UUID_CANONICO)
+      expect(headers.Authorization).toBe('Bearer tok-123')
+      expect(headers['X-Jugador-Id']).toBeUndefined()
     }
-    const id = (fetchMock.mock.calls[0][1]!.headers as Record<string, string>)['X-Jugador-Id']
-    expect((fetchMock.mock.calls[1][1]!.headers as Record<string, string>)['X-Jugador-Id']).toBe(id)
+  })
+
+  it('sin sesion no manda Authorization', async () => {
+    fetchMock.mockImplementation(async () => respuestaJson(200, { token: 't', rol: 'JUGADOR', partida: partidaDeEjemplo() }))
+
+    await cliente.entrar('Ana', 'secreta123')
+
+    const headers = llamada().init.headers as Record<string, string>
+    expect(headers.Authorization).toBeUndefined()
+    expect(headers['X-Jugador-Id']).toBeUndefined()
+  })
+
+  it('un 204 sin cuerpo resuelve sin error', async () => {
+    guardarToken('tok-123')
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }))
+
+    await expect(cliente.cerrarSesion()).resolves.toBeUndefined()
   })
 
   it('traduce_409_a_ErrorDeApi_con_codigo', async () => {
@@ -147,7 +162,9 @@ describe('cliente de la API', () => {
     })
 
     it.each([
-      ['registrar', () => cliente.registrar('Ana'), 'POST', '/api/jugadores', { apodo: 'Ana' }],
+      ['registrar', () => cliente.registrar('Ana', 'secreta123'), 'POST', '/api/jugadores', { apodo: 'Ana', contrasena: 'secreta123' }],
+      ['entrar', () => cliente.entrar('Ana', 'secreta123'), 'POST', '/api/sesiones', { apodo: 'Ana', contrasena: 'secreta123' }],
+      ['cerrarSesion', () => cliente.cerrarSesion(), 'DELETE', '/api/sesiones/actual', undefined],
       ['verPartida', () => cliente.verPartida(), 'GET', '/api/partida', undefined],
       ['iniciarCombate', () => cliente.iniciarCombate('c1-slime-sql'), 'POST', '/api/combates', { enemigoId: 'c1-slime-sql' }],
       ['lanzarHechizo', () => cliente.lanzarHechizo(3, 'b'), 'POST', '/api/combates/actual/hechizos', { ronda: 3, hechizoId: 'b' }],

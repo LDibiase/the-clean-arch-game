@@ -90,3 +90,13 @@ export interface HechizoLanzado {
   hechizo: string
   codigo: string
 }
+
+export type Rol = 'JUGADOR' | 'ADMIN'
+
+/** Lo que devuelve el servidor al crear una cuenta o entrar: el token de la sesión y, para un jugador, su partida. */
+export interface VistaSesion {
+  token: string
+  rol: Rol
+  /** null para un administrador: no juega. */
+  partida: VistaPartida | null
+}
