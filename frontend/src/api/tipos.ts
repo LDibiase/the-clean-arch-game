@@ -100,3 +100,27 @@ export interface VistaSesion {
   /** null para un administrador: no juega. */
   partida: VistaPartida | null
 }
+
+/** Cuántos hechizos lanzó el jugador y cómo le fue en cada uno. */
+export interface VistaConteo {
+  lanzados: number
+  criticos: number
+  parciales: number
+  errores: number
+  porcentajeDeCriticos: number
+}
+
+/** Las estadísticas propias del jugador: el total, y el desglose por calabozo. */
+export interface VistaEstadisticas {
+  apodo: string
+  calabozoActual: number
+  terminada: boolean
+  caminoElegido: Camino | null
+  total: VistaConteo
+  /** Siempre seis elementos: el índice 0 es el calabozo 1. */
+  porCalabozo: VistaConteo[]
+  combatesPerdidos: number
+  /** ISO-8601, o null si no hay rondas registradas. */
+  primeraJugada: string | null
+  ultimaJugada: string | null
+}

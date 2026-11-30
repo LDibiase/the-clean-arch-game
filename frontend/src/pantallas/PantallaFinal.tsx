@@ -2,6 +2,7 @@ import { useEffect, useRef, type ReactNode } from 'react'
 import type { VistaPartida } from '../api/tipos'
 import { AvisoDeError } from '../componentes/AvisoDeError'
 import { enfocarDesdeArriba } from '../componentes/desdeArriba'
+import { TuRecorrido } from '../componentes/TuRecorrido'
 import { finales, mapaDelTesoro } from '../contenido/finales'
 import { Sprite } from '../sprites/Sprite'
 
@@ -13,6 +14,8 @@ interface Props {
   error: string | null
   onRevancha: (enemigoId: string) => void
   onVerSala: () => void
+  /** El servidor ya no reconoce la sesión (la pidió "Tu recorrido"). */
+  onSesionTerminada: () => void
 }
 
 /**
@@ -58,7 +61,7 @@ function Lista({ titulo, items }: { titulo: string; items: string[] }) {
   )
 }
 
-export function PantallaFinal({ partida, enviando, error, onRevancha, onVerSala }: Props) {
+export function PantallaFinal({ partida, enviando, error, onRevancha, onVerSala, onSesionTerminada }: Props) {
   const titulo = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
     enfocarDesdeArriba(titulo.current)
@@ -96,6 +99,8 @@ export function PantallaFinal({ partida, enviando, error, onRevancha, onVerSala 
           </div>
         </section>
       )}
+
+      <TuRecorrido onSesionTerminada={onSesionTerminada} />
 
       <section className="final__tesoro" aria-labelledby="tesoro-titulo">
         <h2 id="tesoro-titulo" className="final__titulo">

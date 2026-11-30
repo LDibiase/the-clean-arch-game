@@ -2,7 +2,9 @@ import type {
   Camino,
   VistaCalabozo,
   VistaCombate,
+  VistaConteo,
   VistaEnemigo,
+  VistaEstadisticas,
   VistaHechizo,
   VistaPartida,
   VistaRonda,
@@ -160,4 +162,31 @@ export function partidaTerminada(camino: Camino = 'ESTRANGULAR', parcial: Partia
     repoUrl: 'https://github.com/ejemplo/clean-arch-game',
     ...parcial,
   })
+}
+
+export function fabricaConteo(parcial: Partial<VistaConteo> = {}): VistaConteo {
+  return { lanzados: 0, criticos: 0, parciales: 0, errores: 0, porcentajeDeCriticos: 0, ...parcial }
+}
+
+/** Estadísticas con rondas en los calabozos 1 y 2 y los otros cuatro sin jugar. */
+export function fabricaEstadisticas(parcial: Partial<VistaEstadisticas> = {}): VistaEstadisticas {
+  return {
+    apodo: 'Ana',
+    calabozoActual: 6,
+    terminada: true,
+    caminoElegido: 'ESTRANGULAR',
+    total: fabricaConteo({ lanzados: 20, criticos: 10, parciales: 6, errores: 4, porcentajeDeCriticos: 50 }),
+    porCalabozo: [
+      fabricaConteo({ lanzados: 12, criticos: 6, parciales: 4, errores: 2, porcentajeDeCriticos: 50 }),
+      fabricaConteo({ lanzados: 8, criticos: 4, parciales: 2, errores: 2, porcentajeDeCriticos: 50 }),
+      fabricaConteo(),
+      fabricaConteo(),
+      fabricaConteo(),
+      fabricaConteo(),
+    ],
+    combatesPerdidos: 3,
+    primeraJugada: '2026-11-01T10:00:00Z',
+    ultimaJugada: '2026-11-02T10:00:00Z',
+    ...parcial,
+  }
 }

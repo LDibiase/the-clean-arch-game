@@ -803,6 +803,7 @@
 }
 
 .final__camino,
+.final__recorrido,
 .final__tesoro {
   display: flex;
   flex-direction: column;
@@ -1028,4 +1029,67 @@
 
 .opcion__nombre {
   font-weight: bold;
+}
+
+.recorrido {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espacio-3);
+}
+
+.recorrido__totales {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: var(--espacio-2);
+  margin: 0;
+}
+
+.recorrido__dato {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espacio-1);
+  padding: var(--espacio-2) var(--espacio-3);
+  background: var(--color-superficie);
+  border: 2px solid var(--color-borde);
+}
+
+.recorrido__dato dt {
+  color: var(--color-texto-suave);
+  font-size: 0.8125rem;
+}
+
+.recorrido__dato dd {
+  margin: 0;
+  font-family: var(--fuente-pixel);
+  font-size: 1rem;
+}
+
+/* La tabla nunca ensancha la página: si no entra, se desplaza dentro de su contenedor. */
+.recorrido__tabla {
+  overflow-x: auto;
+}
+
+.recorrido__tabla table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.recorrido__tabla caption {
+  padding-bottom: var(--espacio-2);
+  text-align: left;
+  color: var(--color-texto-suave);
+  font-size: 0.8125rem;
+}
+
+.recorrido__tabla th,
+.recorrido__tabla td {
+  padding: var(--espacio-2);
+  border: 1px solid var(--color-borde);
+  text-align: right;
+  font-weight: normal;
+}
+
+.recorrido__tabla thead th,
+.recorrido__tabla tbody th {
+  text-align: left;
 }

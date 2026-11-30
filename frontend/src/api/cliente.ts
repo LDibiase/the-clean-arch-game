@@ -1,5 +1,5 @@
 import { leerToken } from '../estado/sesion'
-import type { Camino, VistaPartida, VistaRonda, VistaSesion } from './tipos'
+import type { Camino, VistaEstadisticas, VistaPartida, VistaRonda, VistaSesion } from './tipos'
 
 const URL_POR_DEFECTO = 'http://localhost:8080'
 
@@ -133,4 +133,8 @@ export function elegirCamino(camino: Camino): Promise<VistaPartida> {
 
 export function bajar(): Promise<VistaPartida> {
   return pedir('POST', '/api/partida/bajar')
+}
+
+export function verEstadisticas(): Promise<VistaEstadisticas> {
+  return pedir('GET', '/api/partida/estadisticas')
 }

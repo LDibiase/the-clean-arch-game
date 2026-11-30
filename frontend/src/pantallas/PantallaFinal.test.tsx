@@ -7,6 +7,7 @@ import { conSesion, respuestaError, respuestaJson, simularFetch } from '../test/
 import {
   fabricaCalabozoFinal,
   fabricaCombate,
+  fabricaEstadisticas,
   fabricaRonda,
   fabricaSituacion,
   partidaContraElMonolito,
@@ -29,6 +30,10 @@ describe('PantallaFinal', () => {
 
   beforeEach(() => {
     fetchMock = simularFetch()
+    // "Tu recorrido" pide sus números al montarse; cada test que lo mira programa su propia respuesta.
+    fetchMock.mockImplementation(async (url) =>
+      String(url).endsWith('/api/partida/estadisticas') ? respuestaJson(200, fabricaEstadisticas()) : respuestaError(500, 'error_interno', 'Sin programar'),
+    )
   })
 
   afterEach(() => {
@@ -160,8 +165,8 @@ describe('PantallaFinal', () => {
 
     await usuario.click(screen.getByRole('button', { name: 'Enfrentar a El Monolito por el otro camino' }))
 
-    expect(llamadas(fetchMock)).toEqual(['GET /api/partida', 'POST /api/combates'])
-    expect(cuerpoDeLlamada(fetchMock, 1)).toEqual({ enemigoId: 'jefe-del-estado' })
+    expect(llamadas(fetchMock)).toEqual(['GET /api/partida', 'GET /api/partida/estadisticas', 'POST /api/combates'])
+    expect(cuerpoDeLlamada(fetchMock, 2)).toEqual({ enemigoId: 'jefe-del-estado' })
     expect(await screen.findByRole('button', { name: /Mover la consulta/ })).toBeInTheDocument()
   })
 
@@ -174,7 +179,7 @@ describe('PantallaFinal', () => {
     expect(screen.getByRole('heading', { level: 2, name: finales.REFACTOR_INTERNO.titulo })).toBeInTheDocument()
   })
 
-  it('ver_la_sala_y_ver_el_final_alternan_sin_llamar_al_servidor', async () => {
+  it('ver_la_sala_y_ver_el_final_alternan_sin_volver_a_pedir_la_partida', async () => {
     const usuario = await conFinal()
 
     await usuario.click(screen.getByRole('button', { name: 'Ver la sala' }))
@@ -183,7 +188,8 @@ describe('PantallaFinal', () => {
     expect(screen.queryByRole('button', { name: 'Bajar al siguiente calabozo' })).not.toBeInTheDocument()
     await usuario.click(screen.getByRole('button', { name: 'Ver el final' }))
     expect(screen.getByRole('heading', { level: 1, name: /Lo lograste/ })).toBeInTheDocument()
-    expect(fetchMock).toHaveBeenCalledTimes(1)
+    // Al volver al final, "Tu recorrido" se monta de nuevo y vuelve a pedir sus números; la partida no.
+    expect(llamadas(fetchMock)).toEqual(['GET /api/partida', 'GET /api/partida/estadisticas', 'GET /api/partida/estadisticas'])
   })
 
   it('desde_la_sala_de_una_partida_no_terminada_no_hay_ver_el_final', async () => {
@@ -202,7 +208,7 @@ describe('PantallaFinal', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('La partida cambió; te la mostramos como está ahora.')
     expect(screen.getByRole('heading', { level: 1, name: /Lo lograste/ })).toBeInTheDocument()
-    expect(llamadas(fetchMock)).toEqual(['GET /api/partida', 'POST /api/combates', 'GET /api/partida'])
+    expect(llamadas(fetchMock)).toEqual(['GET /api/partida', 'GET /api/partida/estadisticas', 'POST /api/combates', 'GET /api/partida'])
   })
 
   it('un_repoUrl_que_no_es_http_no_genera_enlaces', async () => {
@@ -260,6 +266,42 @@ describe('PantallaFinal', () => {
 
     expect(await screen.findByLabelText('Tu apodo')).toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  describe('tu_recorrido', () => {
+    it('aparece_antes_del_tesoro_y_con_los_datos_del_jugador', async () => {
+      montarApp(fetchMock, partidaTerminada())
+      fetchMock.mockResolvedValueOnce(respuestaJson(200, fabricaEstadisticas()))
+      await screen.findByRole('heading', { level: 1, name: /Lo lograste/ })
+
+      const recorrido = await screen.findByRole('region', { name: 'Tu recorrido' })
+
+      const tesoro = screen.getByRole('region', { name: 'El tesoro: el repositorio' })
+      expect(recorrido.compareDocumentPosition(tesoro) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      expect(await within(recorrido).findByRole('table', { name: 'Por calabozo' })).toBeInTheDocument()
+      expect(llamadas(fetchMock)).toEqual(['GET /api/partida', 'GET /api/partida/estadisticas'])
+    })
+
+    it('si_no_carga_el_resto_de_la_pantalla_funciona_igual', async () => {
+      montarApp(fetchMock, partidaTerminada())
+      fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      const usuario = userEvent.setup()
+
+      expect(await screen.findByText('No pudimos cargar tu recorrido.')).toBeInTheDocument()
+      expect(screen.getByRole('region', { name: 'El tesoro: el repositorio' })).toBeInTheDocument()
+      await usuario.click(screen.getByRole('button', { name: 'Ver la sala' }))
+
+      expect(screen.getByRole('heading', { level: 1, name: 'La Cámara del Gran Registro' })).toBeInTheDocument()
+    })
+
+    it('un_401_sin_sesion_vuelve_al_titulo_con_el_aviso', async () => {
+      montarApp(fetchMock, partidaTerminada())
+      fetchMock.mockResolvedValueOnce(respuestaError(401, 'sin_sesion', 'Tu sesión terminó'))
+
+      expect(await screen.findByLabelText('Tu apodo')).toBeInTheDocument()
+      expect(screen.getByText('Tu sesión terminó. Volvé a entrar.')).toBeInTheDocument()
+      expect(screen.queryByRole('heading', { level: 1, name: /Lo lograste/ })).not.toBeInTheDocument()
+    })
   })
 
   describe('el_recorrido_completo_contra_el_jefe_final', () => {

@@ -94,6 +94,7 @@ function pantallaDePartida(partida: VistaPartida, estado: EstadoPartida, ui: Int
           error={mensajeDeError}
           onRevancha={ui.iniciarCombate}
           onVerSala={() => ui.verSala(true)}
+          onSesionTerminada={acciones.sesionTerminada}
         />
       )
     case 'sala':

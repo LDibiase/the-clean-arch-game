@@ -23,6 +23,8 @@ export interface Acciones {
   cerrarRonda: () => void
   /** Vuelve a pedir la partida al servidor. */
   reintentar: () => Promise<void>
+  /** Otra parte de la app se enteró de que el servidor ya no reconoce la sesión: se olvida, igual que ante un 401 propio. */
+  sesionTerminada: () => void
 }
 
 export interface EstadoPartida {
@@ -241,6 +243,7 @@ export function usePartida(): EstadoPartida {
     },
     cerrarRonda: () => setUltimaRonda(null),
     reintentar,
+    sesionTerminada: terminarSesion,
   }
 
   return { partida, partidaAlCargar, ultimaRonda, cargando, listo, error, rol, aviso, acciones }
