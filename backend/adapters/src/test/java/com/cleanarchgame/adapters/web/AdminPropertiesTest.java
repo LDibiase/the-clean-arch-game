@@ -72,6 +72,21 @@ class AdminPropertiesTest {
     }
 
     @Test
+    void una_contrasena_de_mas_de_64_caracteres_no_vale_y_lo_avisa_sin_mostrarla() {
+        // Con más de 64 el admin no podría entrar nunca: el login rechaza cualquier contraseña tan larga.
+        String larga = "clave-larga-".repeat(5) + "abcde";
+        assertThat(larga).hasSize(65);
+
+        assertThat(new AdminProperties("jefa", larga).credenciales()).isEmpty();
+        assertAvisoUnico("64 caracteres");
+        assertThat(log.list.get(0).getFormattedMessage()).doesNotContain(larga, "clave-larga-");
+
+        log.list.clear();
+        assertThat(new AdminProperties("jefa", "x".repeat(64)).credenciales()).isPresent();
+        assertThat(log.list).isEmpty();
+    }
+
+    @Test
     void un_apodo_que_no_seria_valido_para_un_jugador_no_alcanza() {
         assertThat(new AdminProperties("x".repeat(21), CLAVE).credenciales()).isEmpty();
 

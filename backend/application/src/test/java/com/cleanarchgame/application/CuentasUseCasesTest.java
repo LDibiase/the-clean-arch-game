@@ -260,11 +260,42 @@ class CuentasUseCasesTest {
     }
 
     @Test
-    void el_admin_entra_aunque_su_contrasena_pase_de_64() {
-        String larga = "x".repeat(80);
+    void ni_el_admin_entra_con_una_contrasena_de_mas_de_64_y_ni_se_compara() {
+        // Aunque la configuración la tuviera, una contraseña de más de 64 no entra: la regla es la misma para todos.
+        String larga = "x".repeat(65);
         armar(Optional.of(new CredencialesDeAdmin("jefa", larga)));
 
-        assertThat(entrar.ejecutar("jefa", larga).rol()).isEqualTo("ADMIN");
+        assertThatThrownBy(() -> entrar.ejecutar("jefa", larga))
+                .isExactlyInstanceOf(CredencialesInvalidasException.class)
+                .hasMessage(CREDENCIALES_INVALIDAS);
+
+        assertThat(hasheador.llamadasACoincide()).isZero();
+        assertThat(sesiones.todas()).isEmpty();
+    }
+
+    @Test
+    void el_admin_entra_con_una_contrasena_de_64() {
+        String justa = "x".repeat(64);
+        armar(Optional.of(new CredencialesDeAdmin("jefa", justa)));
+
+        assertThat(entrar.ejecutar("jefa", justa).rol()).isEqualTo("ADMIN");
+    }
+
+    @Test
+    void entrar_con_un_apodo_con_caracteres_que_no_se_pueden_usar_falla_como_uno_inexistente() {
+        // Ninguna cuenta puede tener esos caracteres: no es un dato inválido (400), es un apodo que no existe.
+        registrar.ejecutar("Lucas", CLAVE);
+
+        for (String apodo : List.of("Lu\u200Bcas", "\u00A0Lucas", "Lucas\u00A0", "Lu\tcas", "je\u200Bfa")) {
+            int antes = hasheador.llamadasACoincide();
+
+            assertThatThrownBy(() -> entrar.ejecutar(apodo, CLAVE))
+                    .as("apodo %s", apodo.codePoints().boxed().toList())
+                    .isExactlyInstanceOf(CredencialesInvalidasException.class)
+                    .hasMessage(CREDENCIALES_INVALIDAS);
+            assertThat(hasheador.llamadasACoincide() - antes).as("apodo %s", apodo).isEqualTo(1);
+        }
+        assertThat(sesiones.todas()).hasSize(1);
     }
 
     @Test

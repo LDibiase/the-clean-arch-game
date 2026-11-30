@@ -19,10 +19,10 @@ import java.util.UUID;
 
 /**
  * Entra con apodo y contraseña. El apodo se compara sin espacios en los bordes y sin distinguir mayúsculas: si es el
- * del administrador configurado, entra como administrador; si no, a la cuenta del jugador. Al entrar, de paso, se
- * barren todas las sesiones vencidas, de cualquier jugador y del admin. Todo fallo da el mismo error, no borra nada, y
- * un apodo que no existe hace el mismo trabajo de hash que una contraseña mala: ni el mensaje ni lo que tarda dicen
- * cuál de los dos falló.
+ * del administrador configurado, entra como administrador; si no, a la cuenta del jugador. Una contraseña de más de
+ * {@value Contrasena#MAX} caracteres no entra, sea de quien sea. Al entrar, de paso, se barren todas las sesiones
+ * vencidas, de cualquier jugador y del admin. Todo fallo da el mismo error, no borra nada, y un apodo que no existe
+ * hace el mismo trabajo de hash que una contraseña mala: ni el mensaje ni lo que tarda dicen cuál de los dos falló.
  */
 public class IniciarSesionUseCase {
 
@@ -54,16 +54,14 @@ public class IniciarSesionUseCase {
     }
 
     public VistaSesion ejecutar(String apodo, String contrasena) {
-        if (contrasena == null) {
+        // Ni una cuenta ni el admin tienen una contraseña más larga: la regla es la misma para todos, y así no se le da
+        // a hashear ni a comparar un texto arbitrario.
+        if (contrasena == null || contrasena.length() > Contrasena.MAX) {
             throw credencialesInvalidas();
         }
         Optional<String> normalizado = comparable(apodo);
         if (admin.isPresent() && normalizado.filter(admin.get()::esSuApodo).isPresent()) {
             return entrarComoAdmin(admin.get(), contrasena);
-        }
-        // Ninguna cuenta tiene una contraseña más larga, y así no se le da a hashear un texto arbitrario.
-        if (contrasena.length() > Contrasena.MAX) {
-            throw credencialesInvalidas();
         }
         Optional<Cuenta> cuenta = normalizado.flatMap(cuentas::buscarPorApodo);
         boolean coincide = hasheador.coincide(contrasena, cuenta.map(Cuenta::hashDeContrasena).orElse(hashSenuelo));
@@ -73,12 +71,15 @@ public class IniciarSesionUseCase {
         return entrarComoJugador(cuenta.get());
     }
 
-    /** El apodo como se compara, o vacío si ninguna cuenta puede tenerlo: nulo, en blanco o largo de más. */
+    /**
+     * El apodo como se compara, o vacío si ninguna cuenta puede tenerlo: nulo, en blanco o largo de más. Uno con
+     * caracteres que ninguna cuenta puede tener sigue de largo y no se encuentra, como uno que no existe.
+     */
     private static Optional<String> comparable(String apodo) {
         if (apodo == null) {
             return Optional.empty();
         }
-        String recortado = apodo.trim();
+        String recortado = apodo.strip();
         if (recortado.isEmpty() || recortado.length() > Apodo.MAX) {
             return Optional.empty();
         }

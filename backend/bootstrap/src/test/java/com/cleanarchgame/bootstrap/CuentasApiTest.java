@@ -349,6 +349,21 @@ class CuentasApiTest {
     }
 
     @Test
+    void un_apodo_con_un_espacio_de_ancho_cero_es_400_y_no_crea_la_cuenta() throws Exception {
+        // Se vería igual que el apodo sin ese carácter: dos jugadores indistinguibles para el admin.
+        String visible = apodoUnico();
+        String invisible = visible.substring(0, 2) + "\u200B" + visible.substring(2);
+
+        Resp registro = registrarCon(invisible, CLAVE);
+
+        assertDatosInvalidos(registro, "El apodo tiene caracteres que no se pueden usar");
+        assertThat(jdbc.queryForObject("select count(*) from cuenta where apodo = ? or apodo_normalizado = ?",
+                Integer.class, invisible, visible.toLowerCase(Locale.ROOT))).isZero();
+        // Para entrar no es un dato inválido: es un apodo que no existe.
+        assertError(entrar(invisible, CLAVE), 401, "credenciales_invalidas");
+    }
+
+    @Test
     void otra_falla_de_integridad_en_el_registro_no_se_disfraza_de_apodo_en_uso() throws Exception {
         // La cuenta y la partida ya se guardaron (sin confirmar) cuando falla la sesión, con una violación que no es
         // la del apodo: una unicidad de otra restricción, y una que ni siquiera es de unicidad.
