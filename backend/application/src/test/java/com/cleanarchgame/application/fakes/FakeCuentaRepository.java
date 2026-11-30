@@ -1,7 +1,9 @@
 package com.cleanarchgame.application.fakes;
 
+import com.cleanarchgame.application.RegistrarJugadorUseCase;
 import com.cleanarchgame.application.port.CuentaRepository;
 import com.cleanarchgame.domain.Cuenta;
+import com.cleanarchgame.domain.DatoInvalidoException;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -24,8 +26,15 @@ public class FakeCuentaRepository implements CuentaRepository {
         return cuentas.values().stream().filter(c -> c.apodoNormalizado().equals(apodoNormalizado)).findFirst();
     }
 
+    /** Como promete el puerto: un apodo que ya es de otra cuenta no se guarda. */
     @Override
     public void guardar(Cuenta cuenta) {
+        boolean deOtra = buscarPorApodo(cuenta.apodoNormalizado())
+                .filter(otra -> !otra.jugadorId().equals(cuenta.jugadorId()))
+                .isPresent();
+        if (deOtra) {
+            throw new DatoInvalidoException(RegistrarJugadorUseCase.APODO_EN_USO);
+        }
         cuentas.put(cuenta.jugadorId(), cuenta);
     }
 

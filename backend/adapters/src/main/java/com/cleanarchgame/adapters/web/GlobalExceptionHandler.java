@@ -96,7 +96,8 @@ public class GlobalExceptionHandler {
 
     /**
      * Dos escrituras simultáneas chocan en una restricción de la base, como dos lanzamientos de la misma ronda desde
-     * dos dispositivos. El registro de un apodo que otro registro tomó a la vez lo traduce antes el controller.
+     * dos dispositivos. El registro de un apodo que otro registro tomó a la vez no llega acá: el repository de
+     * cuentas lo traduce antes a un {@link DatoInvalidoException}.
      */
     @ExceptionHandler(DataIntegrityViolationException.class)
     ResponseEntity<ErrorBody> conflictoDeIntegridad(DataIntegrityViolationException e) {

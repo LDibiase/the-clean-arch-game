@@ -5,15 +5,17 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
 
 import com.cleanarchgame.domain.Cuenta;
+import com.cleanarchgame.domain.DatoInvalidoException;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
-import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
+import org.springframework.boot.persistence.autoconfigure.PersistenceExceptionTranslationAutoConfiguration;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -24,8 +26,13 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
+/**
+ * Con la traducción de excepciones de {@code @Repository} que tiene la aplicación (el slice de JPA no la trae): así se
+ * ve lo que de verdad sale de {@code guardar}.
+ */
 @DataJpaTest(showSql = false)
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@ImportAutoConfiguration(PersistenceExceptionTranslationAutoConfiguration.class)
 @Testcontainers
 @Import(CuentaJpaRepository.class)
 class CuentaJpaRepositoryTest {
@@ -81,30 +88,26 @@ class CuentaJpaRepositoryTest {
     }
 
     @Test
-    void dos_cuentas_con_el_mismo_apodo_normalizado_violan_la_unicidad_dentro_de_la_llamada() {
+    void un_apodo_que_ya_es_de_otra_cuenta_sale_de_la_llamada_como_apodo_en_uso() {
+        // Lo que pasa cuando dos registros del mismo apodo lo ven libre a la vez: el segundo choca con el índice único
+        // de la base. El adapter lo reconoce por el SQLState y por el nombre que Postgres le dio al índice, que V3 no
+        // nombra; si cualquiera de los dos cambiara, este test fallaría.
         repository.guardar(cuenta("Ada"));
 
-        assertThatThrownBy(() -> repository.guardar(cuenta("ADA"))).isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> repository.guardar(cuenta("ADA")))
+                .isExactlyInstanceOf(DatoInvalidoException.class)
+                .hasMessage("Ese apodo ya está en uso. Probá con otro.");
     }
 
     @Test
-    void un_apodo_repetido_llega_como_violacion_de_unicidad_del_indice_del_apodo() {
-        // Así reconoce el registro un apodo que otro registro tomó a la vez: por el SQLState y por el nombre que
-        // Postgres le dio al índice único, que V3 no nombra.
-        repository.guardar(cuenta("Ada"));
+    void otra_violacion_de_integridad_sale_tal_cual_y_no_como_apodo_en_uso() {
+        // Un hash que no entra en su columna: la base lo rechaza, pero no tiene nada que ver con el apodo.
+        Cuenta conHashLargo = Cuenta.nueva(UUID.randomUUID(), "Ada", "h".repeat(101), CREADA);
 
-        Throwable error = catchThrowable(() -> repository.guardar(cuenta("ADA")));
+        Throwable error = catchThrowable(() -> repository.guardar(conHashLargo));
 
         assertThat(error).isInstanceOf(DataIntegrityViolationException.class);
-        ConstraintViolationException violacion = null;
-        for (Throwable causa = error; causa != null && violacion == null; causa = causa.getCause()) {
-            if (causa instanceof ConstraintViolationException deHibernate) {
-                violacion = deHibernate;
-            }
-        }
-        assertThat(violacion).as("la violación de Hibernate entre las causas").isNotNull();
-        assertThat(violacion.getSQLState()).isEqualTo("23505");
-        assertThat(violacion.getConstraintName()).isEqualTo("cuenta_apodo_normalizado_key");
+        assertThat(error).isNotInstanceOf(DatoInvalidoException.class);
     }
 
     @Test

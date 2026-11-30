@@ -15,4 +15,8 @@ interface SesionSpringDataRepository extends JpaRepository<SesionEntity, String>
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("delete from SesionEntity s where s.venceEn <= :ahora")
     void borrarVencidas(Instant ahora);
+
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("delete from SesionEntity s where s.esAdmin = true")
+    void borrarDeAdmin();
 }

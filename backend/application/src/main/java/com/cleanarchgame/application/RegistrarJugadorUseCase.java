@@ -25,7 +25,11 @@ import java.util.UUID;
  */
 public class RegistrarJugadorUseCase {
 
-    private static final String APODO_EN_USO = "Ese apodo ya está en uso. Probá con otro.";
+    /**
+     * Lo que se le dice al jugador si el apodo ya está tomado. Lo usa también el adapter de persistencia, para el caso
+     * en el que otro registro lo toma a la vez: para el jugador es lo mismo.
+     */
+    public static final String APODO_EN_USO = "Ese apodo ya está en uso. Probá con otro.";
 
     private final CuentaRepository cuentas;
     private final PartidaRepository partidas;

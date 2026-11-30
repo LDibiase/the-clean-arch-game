@@ -56,4 +56,10 @@ public class SesionJpaRepository implements SesionRepository {
     public void borrarVencidas(Instant ahora) {
         repository.borrarVencidas(ahora);
     }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void borrarDeAdmin() {
+        repository.borrarDeAdmin();
+    }
 }

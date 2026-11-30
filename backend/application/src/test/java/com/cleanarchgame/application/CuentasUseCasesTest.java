@@ -46,6 +46,7 @@ class CuentasUseCasesTest {
     private ResolverSesionUseCase resolver;
     private CerrarSesionUseCase cerrar;
     private IniciarCombateUseCase iniciarCombate;
+    private PrepararAdminUseCase prepararAdmin;
 
     @BeforeEach
     void preparar() {
@@ -68,6 +69,7 @@ class CuentasUseCasesTest {
         resolver = new ResolverSesionUseCase(sesiones, tokens, admin, reloj);
         cerrar = new CerrarSesionUseCase(sesiones, tokens);
         iniciarCombate = new IniciarCombateUseCase(partidas, calabozos, ids -> ids, assembler);
+        prepararAdmin = new PrepararAdminUseCase(sesiones, cuentas, admin);
     }
 
     private Cuenta cuenta(String apodoNormalizado) {
@@ -395,6 +397,39 @@ class CuentasUseCasesTest {
         assertThatCode(() -> cerrar.ejecutar("inventado")).doesNotThrowAnyException();
         assertThatCode(() -> cerrar.ejecutar(null)).doesNotThrowAnyException();
         assertThat(sesiones.todas()).extracting(Sesion::hashDeToken).containsExactly("h(token-2)");
+    }
+
+    // --- Al arrancar
+
+    @Test
+    void al_arrancar_se_cierran_todas_las_sesiones_de_admin_y_quedan_las_de_los_jugadores() {
+        registrar.ejecutar("Lucas", CLAVE);
+        // Abiertas antes de reiniciar, quizás con una contraseña de admin que ya no es la de la configuración.
+        sesiones.guardar(Sesion.deAdmin("h(admin-vigente)", AHORA.minus(Duration.ofHours(1))));
+        sesiones.guardar(Sesion.deAdmin("h(admin-vencida)", AHORA.minus(Duration.ofHours(12))));
+
+        Optional<String> apodoTomado = prepararAdmin.ejecutar();
+
+        assertThat(apodoTomado).isEmpty();
+        assertThat(sesiones.todas()).extracting(Sesion::hashDeToken).containsExactly("h(token-1)");
+    }
+
+    @Test
+    void al_arrancar_devuelve_el_apodo_de_la_cuenta_que_tiene_el_del_admin() {
+        // Una cuenta que alguien registró antes de que se configurara un admin con ese apodo.
+        cuentas.guardar(Cuenta.nueva(UUID.randomUUID(), "JeFa", "hash:" + CLAVE, AHORA));
+
+        assertThat(prepararAdmin.ejecutar()).contains("JeFa");
+    }
+
+    @Test
+    void sin_admin_configurado_al_arrancar_igual_se_cierran_sus_sesiones_y_no_hay_apodo_que_avisar() {
+        armar(Optional.empty());
+        cuentas.guardar(Cuenta.nueva(UUID.randomUUID(), "Jefa", "hash:" + CLAVE, AHORA));
+        sesiones.guardar(Sesion.deAdmin("h(admin-de-antes)", AHORA.minus(Duration.ofHours(1))));
+
+        assertThat(prepararAdmin.ejecutar()).isEmpty();
+        assertThat(sesiones.todas()).isEmpty();
     }
 
     // --- Credenciales del admin

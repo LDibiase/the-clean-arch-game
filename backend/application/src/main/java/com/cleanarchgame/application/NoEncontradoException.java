@@ -9,7 +9,10 @@ public class NoEncontradoException extends RuntimeException {
         super(mensaje);
     }
 
-    /** El jugador no tiene partida: nunca se registró, o el navegador perdió su id y generó otro. */
+    /**
+     * No hay cuenta o partida con ese id: el administrador pidió un jugador que no es de nadie (o que se borró después
+     * de verlo en la lista), o en la base quedó una cuenta sin su partida.
+     */
     public static NoEncontradoException jugador(UUID jugadorId) {
         return new NoEncontradoException("No existe el jugador " + jugadorId);
     }

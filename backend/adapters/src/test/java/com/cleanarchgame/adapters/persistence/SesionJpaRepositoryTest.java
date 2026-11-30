@@ -132,9 +132,28 @@ class SesionJpaRepositoryTest {
     }
 
     @Test
+    void borrar_de_admin_quita_todas_las_del_admin_vigentes_o_no_y_deja_las_de_los_jugadores() {
+        UUID ada = jugadorConCuenta("Ada");
+        repository.guardar(sesion("ada-vigente", ada, AHORA.plusSeconds(60)));
+        repository.guardar(sesion("ada-vencida", ada, AHORA.minusSeconds(1)));
+        repository.guardar(deAdmin("admin-vigente", AHORA.plusSeconds(60)));
+        repository.guardar(deAdmin("admin-vencida", AHORA.minusSeconds(1)));
+        recargar();
+
+        repository.borrarDeAdmin();
+        recargar();
+
+        assertThat(repository.buscar("admin-vigente")).isEmpty();
+        assertThat(repository.buscar("admin-vencida")).isEmpty();
+        assertThat(repository.buscar("ada-vigente")).isPresent();
+        assertThat(repository.buscar("ada-vencida")).isPresent();
+    }
+
+    @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void exige_una_transaccion_abierta() {
         assertThatThrownBy(() -> repository.buscar("h")).isInstanceOf(IllegalTransactionStateException.class);
         assertThatThrownBy(() -> repository.borrarVencidas(AHORA)).isInstanceOf(IllegalTransactionStateException.class);
+        assertThatThrownBy(() -> repository.borrarDeAdmin()).isInstanceOf(IllegalTransactionStateException.class);
     }
 }

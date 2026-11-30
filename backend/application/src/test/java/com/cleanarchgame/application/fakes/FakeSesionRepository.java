@@ -39,6 +39,11 @@ public class FakeSesionRepository implements SesionRepository {
         sesiones.values().removeIf(s -> s.vencida(ahora));
     }
 
+    @Override
+    public void borrarDeAdmin() {
+        sesiones.values().removeIf(Sesion::esAdmin);
+    }
+
     public List<Sesion> todas() {
         return List.copyOf(sesiones.values());
     }

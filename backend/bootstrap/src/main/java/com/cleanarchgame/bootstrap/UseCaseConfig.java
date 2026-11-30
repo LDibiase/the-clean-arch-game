@@ -13,6 +13,7 @@ import com.cleanarchgame.application.ElegirCaminoUseCase;
 import com.cleanarchgame.application.IniciarCombateUseCase;
 import com.cleanarchgame.application.IniciarSesionUseCase;
 import com.cleanarchgame.application.LanzarHechizoUseCase;
+import com.cleanarchgame.application.PrepararAdminUseCase;
 import com.cleanarchgame.application.RegistrarJugadorUseCase;
 import com.cleanarchgame.application.ReiniciarContrasenaUseCase;
 import com.cleanarchgame.application.ResolverSesionUseCase;
@@ -157,5 +158,12 @@ public class UseCaseConfig {
     ReiniciarContrasenaUseCase reiniciarContrasenaUseCase(CuentaRepository cuentas, SesionRepository sesiones,
             HasheadorDeContrasenas hasheador) {
         return new ReiniciarContrasenaUseCase(cuentas, sesiones, hasheador);
+    }
+
+    /** Lo corre {@link AdminAlArrancar}, una vez, cuando arranca el servidor. */
+    @Bean
+    PrepararAdminUseCase prepararAdminUseCase(SesionRepository sesiones, CuentaRepository cuentas,
+            Optional<CredencialesDeAdmin> admin) {
+        return new PrepararAdminUseCase(sesiones, cuentas, admin);
     }
 }

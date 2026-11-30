@@ -20,4 +20,7 @@ public interface SesionRepository {
 
     /** Todas las sesiones que ya vencieron en {@code ahora}, de cualquier jugador y del admin; las vigentes quedan. */
     void borrarVencidas(Instant ahora);
+
+    /** Todas las sesiones del administrador, vigentes o no; las de los jugadores quedan. */
+    void borrarDeAdmin();
 }

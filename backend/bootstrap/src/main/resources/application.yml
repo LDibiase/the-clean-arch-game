@@ -76,8 +76,9 @@ juego:
       recarga: ${JUEGO_LIMITE_LOGIN_POR_APODO_RECARGA:10}
       periodo: ${JUEGO_LIMITE_LOGIN_POR_APODO_PERIODO:15m}
   # El administrador: puede buscar jugadores, ver sus estadísticas y ponerles una contraseña nueva. Sin los dos valores
-  # no hay administrador; con una contraseña de menos de 12 caracteres o un apodo que no valdría para un jugador,
-  # tampoco, y el backend lo avisa al arrancar. Su apodo no lo puede registrar ningún jugador.
+  # no hay administrador; con una contraseña que no tenga entre 12 y 64 caracteres o un apodo que no valdría para un
+  # jugador, tampoco, y el backend lo avisa al arrancar. Su apodo no lo puede registrar ningún jugador, y sus sesiones
+  # se cierran cada vez que el backend arranca.
   admin:
     apodo: ${JUEGO_ADMIN_APODO:}
     contrasena: ${JUEGO_ADMIN_CONTRASENA:}
