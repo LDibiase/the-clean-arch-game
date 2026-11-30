@@ -10,7 +10,8 @@ de verdad. El juego está construido con la arquitectura que enseña, y esa es l
 
 ## Cómo jugar
 
-Se juega acá: <https://the-clean-arch-game.vercel.app>
+Se juega acá: <https://the-clean-arch-game.vercel.app>. Para jugar hay que crear una cuenta, con un apodo y una
+contraseña.
 
 Seis calabozos, en orden. Para bajar al siguiente hay que vencer al boss. Cada enemigo te muestra una situación, vos
 elegís un hechizo y el hechizo puede ser un golpe crítico (2 de daño), uno parcial (1) o un error (0 de daño y perdés un
@@ -43,22 +44,31 @@ compilar). Si esos puertos están ocupados, se cambian por variables de entorno:
 `BACKEND_PORT=18080 POSTGRES_PORT=15432 docker compose up --build`.
 
 Para entrar como administrador, que busca jugadores, ve sus estadísticas y les pone una contraseña nueva si se la
-olvidaron, definí las dos variables al levantar; la contraseña tiene que tener al menos 12 caracteres:
+olvidaron, hacen falta dos variables: `JUEGO_ADMIN_APODO` y `JUEGO_ADMIN_CONTRASENA`. Ponelas en un archivo `.env` al
+lado de `docker-compose.yml`, que Docker Compose lee solo y git ignora, y no en la línea de comandos, donde quedan
+guardadas en el historial de la terminal:
 
-```bash
-JUEGO_ADMIN_APODO=jefa JUEGO_ADMIN_CONTRASENA='<una contraseña larga y aleatoria>' docker compose up --build
+```dotenv
+JUEGO_ADMIN_APODO=jefa
+JUEGO_ADMIN_CONTRASENA='<una contraseña larga y aleatoria>'
 ```
 
-Usá un valor aleatorio de 12 caracteres o más, como el que genera un gestor de contraseñas: con esa contraseña se
-entra a los datos de todos los jugadores.
+Las comillas simples hacen que Compose tome la contraseña tal cual, aunque tenga un `$`. Después se levanta como
+siempre, con `docker compose up --build`.
 
-Sin las dos no hay administrador, y el juego anda igual. Si falta una, la contraseña es más corta o el apodo no valdría
-para un jugador, tampoco hay administrador, y el backend lo avisa en el log al arrancar. A mano, sin Docker Compose, son
-las mismas variables de entorno.
+El apodo del administrador no es un secreto: lo único que protege su entrada es la contraseña, y con ella se entra a
+los datos de todos los jugadores. Usá un valor aleatorio de entre 12 y 64 caracteres, como el que genera un gestor de
+contraseñas.
+
+Sin las dos variables no hay administrador: el juego anda igual, pero nadie puede ponerle una contraseña nueva a un
+jugador que se olvidó la suya. Si falta una, la contraseña no tiene entre 12 y 64 caracteres o el apodo no valdría para
+un jugador, tampoco hay administrador, y el backend lo avisa en el log al arrancar. A mano, sin Docker Compose, son las
+mismas variables de entorno.
 
 El administrador entra por el mismo formulario que un jugador, con ese apodo y esa contraseña, y ve una pantalla para
 buscar jugadores por apodo, mirar sus estadísticas y ponerles una contraseña temporal, que cierra las sesiones que
-tuvieran abiertas.
+tuvieran abiertas. Sus propias sesiones se cierran cada vez que el backend arranca: después de cambiar su contraseña,
+alcanza con reiniciar para que nadie siga adentro con la vieja.
 
 Después, en otra terminal, el frontend:
 
@@ -258,8 +268,8 @@ Railway es un servicio pago: antes de empezar, mirá su precio vigente.
    | `JUEGO_REPO_URL` | URL de este repositorio: es el link que se revela al terminar el juego. |
    | `JUEGO_CORS_ORIGENES` | Orígenes que pueden llamar a la API, separados por comas; en producción, la URL del frontend, sin barra final. |
    | `JUEGO_LIMITE_HEADER_IP` | `X-Real-IP`: el header en el que el borde de Railway pone la IP real del cliente. Sin esto, todos los pedidos parecen venir del proxy y comparten un mismo límite de pedidos (el backend lo avisa una vez en el log). |
-   | `JUEGO_ADMIN_APODO` | Apodo del administrador, que busca jugadores, ve sus estadísticas y les pone una contraseña nueva. Ningún jugador puede registrarlo. Opcional. |
-   | `JUEGO_ADMIN_CONTRASENA` | Contraseña del administrador, de al menos 12 caracteres. Si falta esta o el apodo, no hay administrador (y si falta solo una, el backend lo avisa en el log). |
+   | `JUEGO_ADMIN_APODO` | Apodo del administrador, que busca jugadores, ve sus estadísticas y les pone una contraseña nueva. Ningún jugador puede registrarlo. No es un secreto. Opcional. |
+   | `JUEGO_ADMIN_CONTRASENA` | Contraseña del administrador, aleatoria y de entre 12 y 64 caracteres: es lo único que protege su entrada. Si falta esta o el apodo, no hay administrador y nadie puede reiniciar una contraseña olvidada (y si falta solo una, el backend lo avisa en el log). Sus sesiones se cierran en cada despliegue, porque el backend arranca de nuevo. |
    | `PORT` | Puerto en el que escucha el backend. Railway lo define solo; no hace falta tocarlo. |
 
    La API limita los pedidos y los intentos de entrar (429 con `Retry-After` pasado el límite) y el tamaño del cuerpo
