@@ -19,9 +19,10 @@ import java.util.UUID;
 
 /**
  * Entra con apodo y contraseña. El apodo se compara sin espacios en los bordes y sin distinguir mayúsculas: si es el
- * del administrador configurado, entra como administrador; si no, a la cuenta del jugador, y de paso se borran sus
- * sesiones vencidas. Todo fallo da el mismo error, y un apodo que no existe hace el mismo trabajo de hash que una
- * contraseña mala: ni el mensaje ni lo que tarda dicen cuál de los dos falló.
+ * del administrador configurado, entra como administrador; si no, a la cuenta del jugador. Al entrar, de paso, se
+ * barren todas las sesiones vencidas, de cualquier jugador y del admin. Todo fallo da el mismo error, no borra nada, y
+ * un apodo que no existe hace el mismo trabajo de hash que una contraseña mala: ni el mensaje ni lo que tarda dicen
+ * cuál de los dos falló.
  */
 public class IniciarSesionUseCase {
 
@@ -88,8 +89,10 @@ public class IniciarSesionUseCase {
         if (!credenciales.esSuContrasena(contrasena)) {
             throw credencialesInvalidas();
         }
+        Instant ahora = reloj.instant();
+        sesiones.borrarVencidas(ahora);
         String token = tokens.nuevo();
-        sesiones.guardar(Sesion.deAdmin(tokens.hashDe(token), reloj.instant()));
+        sesiones.guardar(Sesion.deAdmin(tokens.hashDe(token), ahora));
         return VistaSesion.deAdmin(token);
     }
 
@@ -97,7 +100,7 @@ public class IniciarSesionUseCase {
         UUID jugadorId = cuenta.jugadorId();
         Partida partida = partidas.buscar(jugadorId).orElseThrow(() -> NoEncontradoException.jugador(jugadorId));
         Instant ahora = reloj.instant();
-        sesiones.borrarVencidasDe(jugadorId, ahora);
+        sesiones.borrarVencidas(ahora);
         String token = tokens.nuevo();
         sesiones.guardar(Sesion.deJugador(tokens.hashDe(token), jugadorId, ahora));
         return VistaSesion.deJugador(token, assembler.ensamblar(partida));

@@ -18,6 +18,6 @@ public interface SesionRepository {
     /** Todas las sesiones del jugador, vigentes o no. */
     void borrarDe(UUID jugadorId);
 
-    /** Las sesiones del jugador que ya vencieron en {@code ahora}; las vigentes quedan. */
-    void borrarVencidasDe(UUID jugadorId, Instant ahora);
+    /** Todas las sesiones que ya vencieron en {@code ahora}, de cualquier jugador y del admin; las vigentes quedan. */
+    void borrarVencidas(Instant ahora);
 }

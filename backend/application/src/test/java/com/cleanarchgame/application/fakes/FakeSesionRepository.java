@@ -35,8 +35,8 @@ public class FakeSesionRepository implements SesionRepository {
     }
 
     @Override
-    public void borrarVencidasDe(UUID jugadorId, Instant ahora) {
-        sesiones.values().removeIf(s -> jugadorId.equals(s.jugadorId()) && s.vencida(ahora));
+    public void borrarVencidas(Instant ahora) {
+        sesiones.values().removeIf(s -> s.vencida(ahora));
     }
 
     public List<Sesion> todas() {

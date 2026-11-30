@@ -23,6 +23,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -64,7 +65,7 @@ class CuentasUseCasesTest {
         registrar = new RegistrarJugadorUseCase(cuentas, partidas, sesiones, hasheador, tokens, admin, reloj,
                 assembler);
         entrar = new IniciarSesionUseCase(cuentas, partidas, sesiones, hasheador, tokens, admin, reloj, assembler);
-        resolver = new ResolverSesionUseCase(sesiones, tokens, reloj);
+        resolver = new ResolverSesionUseCase(sesiones, tokens, admin, reloj);
         cerrar = new CerrarSesionUseCase(sesiones, tokens);
         iniciarCombate = new IniciarCombateUseCase(partidas, calabozos, ids -> ids, assembler);
     }
@@ -154,6 +155,7 @@ class CuentasUseCasesTest {
     @Test
     void entrar_con_apodo_inexistente_y_con_contrasena_mala_fallan_igual() {
         registrar.ejecutar("Lucas", CLAVE);
+        sesiones.guardar(Sesion.deJugador("h(vencida)", cuenta("lucas").jugadorId(), AHORA.minus(Duration.ofDays(30))));
 
         int antes = hasheador.llamadasACoincide();
         Throwable inexistente = catchThrowable(() -> entrar.ejecutar("Nadie", CLAVE));
@@ -167,7 +169,9 @@ class CuentasUseCasesTest {
         // El apodo que no existe también hace el trabajo de un hash: no se lo delata por lo que tarda.
         assertThat(trasElInexistente - antes).isEqualTo(1);
         assertThat(hasheador.llamadasACoincide() - trasElInexistente).isEqualTo(1);
-        assertThat(sesiones.todas()).hasSize(1);
+        // Un intento fallido no abre sesión ni barre las vencidas.
+        assertThat(sesiones.todas()).extracting(Sesion::hashDeToken)
+                .containsExactlyInAnyOrder("h(token-1)", "h(vencida)");
     }
 
     @Test
@@ -219,11 +223,27 @@ class CuentasUseCasesTest {
 
     @Test
     void entrar_como_admin_con_otra_contrasena_falla_igual_y_no_abre_sesion() {
+        sesiones.guardar(Sesion.deAdmin("h(admin-vencida)", AHORA.minus(Duration.ofHours(12))));
+
         assertThatThrownBy(() -> entrar.ejecutar("jefa", "una-clave-larga-124"))
                 .isExactlyInstanceOf(CredencialesInvalidasException.class)
                 .hasMessage(CREDENCIALES_INVALIDAS);
 
-        assertThat(sesiones.todas()).isEmpty();
+        assertThat(sesiones.todas()).extracting(Sesion::hashDeToken).containsExactly("h(admin-vencida)");
+    }
+
+    @Test
+    void entrar_como_admin_tambien_limpia_las_vencidas() {
+        registrar.ejecutar("Lucas", CLAVE);
+        UUID lucas = cuenta("lucas").jugadorId();
+        sesiones.guardar(Sesion.deJugador("h(vencida-de-lucas)", lucas, AHORA.minus(Duration.ofDays(30))));
+        sesiones.guardar(Sesion.deAdmin("h(admin-vencida)", AHORA.minus(Duration.ofHours(12))));
+        sesiones.guardar(Sesion.deAdmin("h(admin-vigente)", AHORA.minus(Duration.ofHours(11))));
+
+        entrar.ejecutar("jefa", ADMIN.contrasena());
+
+        assertThat(sesiones.todas()).extracting(Sesion::hashDeToken)
+                .containsExactlyInAnyOrder("h(token-1)", "h(token-2)", "h(admin-vigente)");
     }
 
     @Test
@@ -261,20 +281,24 @@ class CuentasUseCasesTest {
     }
 
     @Test
-    void entrar_limpia_las_sesiones_vencidas_del_jugador_y_conserva_las_vigentes() {
+    void entrar_limpia_todas_las_sesiones_vencidas_y_conserva_las_vigentes() {
         registrar.ejecutar("Lucas", CLAVE);
         registrar.ejecutar("Ana", CLAVE);
         UUID lucas = cuenta("lucas").jugadorId();
         UUID ana = cuenta("ana").jugadorId();
         // Abierta hace 30 días justos: vence en este instante.
-        sesiones.guardar(Sesion.deJugador("h(vencida)", lucas, AHORA.minus(Duration.ofDays(30))));
-        sesiones.guardar(Sesion.deJugador("h(vigente)", lucas, AHORA.minus(Duration.ofDays(29))));
+        sesiones.guardar(Sesion.deJugador("h(vencida-de-lucas)", lucas, AHORA.minus(Duration.ofDays(30))));
+        sesiones.guardar(Sesion.deJugador("h(vigente-de-lucas)", lucas, AHORA.minus(Duration.ofDays(29))));
         sesiones.guardar(Sesion.deJugador("h(vencida-de-ana)", ana, AHORA.minus(Duration.ofDays(31))));
+        sesiones.guardar(Sesion.deJugador("h(vigente-de-ana)", ana, AHORA.minus(Duration.ofDays(1))));
+        sesiones.guardar(Sesion.deAdmin("h(admin-vencida)", AHORA.minus(Duration.ofHours(12))));
+        sesiones.guardar(Sesion.deAdmin("h(admin-vigente)", AHORA.minus(Duration.ofHours(11))));
 
         entrar.ejecutar("Lucas", CLAVE);
 
         assertThat(sesiones.todas()).extracting(Sesion::hashDeToken).containsExactlyInAnyOrder(
-                "h(token-1)", "h(token-2)", "h(token-3)", "h(vigente)", "h(vencida-de-ana)");
+                "h(token-1)", "h(token-2)", "h(token-3)", "h(vigente-de-lucas)", "h(vigente-de-ana)",
+                "h(admin-vigente)");
     }
 
     // --- Resolver y cerrar
@@ -289,18 +313,30 @@ class CuentasUseCasesTest {
     }
 
     @Test
-    void resolver_un_token_vencido_lanza_y_lo_borra() {
+    void resolver_un_token_vencido_lanza() {
         registrar.ejecutar("Lucas", CLAVE);
         // Abierta hace 30 días justos: vence en este instante.
         sesiones.guardar(Sesion.deJugador("h(vencido)", cuenta("lucas").jugadorId(),
                 AHORA.minus(Duration.ofDays(30))));
+        List<Sesion> antes = sesiones.todas();
 
         assertThatThrownBy(() -> resolver.ejecutar("vencido"))
                 .isExactlyInstanceOf(SesionInvalidaException.class)
                 .hasMessage("Tu sesión terminó. Volvé a entrar.");
 
-        assertThat(sesiones.buscar("h(vencido)")).isEmpty();
-        assertThat(sesiones.buscar("h(token-1)")).isPresent();
+        // No borra nada: lo que haga se desharía junto con la transacción, que termina en la excepción.
+        assertThat(sesiones.todas()).containsExactlyInAnyOrderElementsOf(antes);
+    }
+
+    @Test
+    void una_sesion_de_admin_no_resuelve_si_ya_no_hay_admin_configurado() {
+        armar(Optional.empty());
+        // Abierta hace un rato, cuando el servidor todavía tenía un admin configurado.
+        sesiones.guardar(Sesion.deAdmin("h(del-admin)", AHORA.minus(Duration.ofHours(1))));
+
+        assertThatThrownBy(() -> resolver.ejecutar("del-admin"))
+                .isExactlyInstanceOf(SesionInvalidaException.class)
+                .hasMessage("Tu sesión terminó. Volvé a entrar.");
     }
 
     @Test
@@ -328,6 +364,26 @@ class CuentasUseCasesTest {
         assertThatCode(() -> cerrar.ejecutar("inventado")).doesNotThrowAnyException();
         assertThatCode(() -> cerrar.ejecutar(null)).doesNotThrowAnyException();
         assertThat(sesiones.todas()).extracting(Sesion::hashDeToken).containsExactly("h(token-2)");
+    }
+
+    // --- Credenciales del admin
+
+    @Test
+    void las_credenciales_del_admin_guardan_el_apodo_normalizado() {
+        assertThat(new CredencialesDeAdmin("  Jefa ", "una-clave-larga-123").apodo()).isEqualTo("jefa");
+    }
+
+    @Test
+    void las_credenciales_del_admin_rechazan_apodo_nulo_o_largo_de_mas_y_contrasena_nula() {
+        assertThatThrownBy(() -> new CredencialesDeAdmin(null, "una-clave-larga-123"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("El apodo no puede ser nulo");
+        assertThatThrownBy(() -> new CredencialesDeAdmin("a".repeat(21), "una-clave-larga-123"))
+                .isInstanceOf(DatoInvalidoException.class)
+                .hasMessage("El apodo debe tener entre 1 y 20 caracteres");
+        assertThatThrownBy(() -> new CredencialesDeAdmin("jefa", null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("La contraseña del administrador no puede ser nula");
     }
 
     // --- Secretos fuera de los logs
