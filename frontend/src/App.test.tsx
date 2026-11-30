@@ -109,11 +109,13 @@ describe('App', () => {
 
   it('el_boton_de_cerrar_sesion_de_administracion_se_deshabilita_mientras_se_cierra', async () => {
     fetchMock.mockResolvedValueOnce(respuestaError(403, 'prohibido', 'Solo para jugadores'))
+    fetchMock.mockResolvedValueOnce(respuestaJson(200, { jugadores: [], pagina: 0, haySiguiente: false }))
     fetchMock.mockReturnValueOnce(new Promise<Response>(() => {}))
     const usuario = userEvent.setup()
     render(<App />)
 
-    await usuario.click(await screen.findByRole('button', { name: 'Cerrar sesión' }))
+    await screen.findByText('No hay jugadores con ese apodo.')
+    await usuario.click(screen.getByRole('button', { name: 'Cerrar sesión' }))
 
     expect(screen.getByRole('button', { name: 'Cerrar sesión' })).toBeDisabled()
   })
@@ -137,17 +139,35 @@ describe('App', () => {
     expect(screen.queryByText('Tu sesión terminó. Volvé a entrar.')).not.toBeInTheDocument()
   })
 
-  it('una_sesion_de_administrador_muestra_la_pantalla_de_administracion', async () => {
+  it('una_sesion_de_administrador_muestra_la_pantalla_de_administracion_y_no_la_sala', async () => {
     fetchMock.mockResolvedValueOnce(respuestaError(403, 'prohibido', 'Solo para jugadores'))
+    fetchMock.mockResolvedValueOnce(
+      respuestaJson(200, {
+        jugadores: [{ id: 'j-1', apodo: 'Ana', calabozoActual: 2, terminada: false, porcentajeDeCriticos: 40, ultimaJugada: null }],
+        pagina: 0,
+        haySiguiente: false,
+      }),
+    )
     fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }))
     const usuario = userEvent.setup()
     render(<App />)
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Administración' })).toBeInTheDocument()
+    expect(await screen.findByRole('table', { name: 'Jugadores' })).toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'La Cripta del Controller' })).not.toBeInTheDocument()
     await usuario.click(screen.getByRole('button', { name: 'Cerrar sesión' }))
 
     expect(await screen.findByLabelText('Tu apodo')).toBeInTheDocument()
+  })
+
+  it('si_la_sesion_termina_en_la_pantalla_de_administracion_vuelve_al_titulo_con_el_aviso', async () => {
+    fetchMock.mockResolvedValueOnce(respuestaError(403, 'prohibido', 'Solo para jugadores'))
+    fetchMock.mockResolvedValueOnce(respuestaError(401, 'sin_sesion', 'Sesión vencida'))
+    render(<App />)
+
+    expect(await screen.findByText('Tu sesión terminó. Volvé a entrar.')).toBeInTheDocument()
+    expect(leerToken()).toBeNull()
   })
 
   it('sin_conexion_al_crear_la_cuenta_muestra_el_error_en_el_formulario_y_conserva_lo_escrito', async () => {

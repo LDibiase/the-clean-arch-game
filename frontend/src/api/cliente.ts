@@ -1,5 +1,5 @@
 import { leerToken } from '../estado/sesion'
-import type { Camino, VistaEstadisticas, VistaPartida, VistaRonda, VistaSesion } from './tipos'
+import type { Camino, VistaEstadisticas, VistaPaginaDeJugadores, VistaPartida, VistaRonda, VistaSesion } from './tipos'
 
 const URL_POR_DEFECTO = 'http://localhost:8080'
 
@@ -137,4 +137,19 @@ export function bajar(): Promise<VistaPartida> {
 
 export function verEstadisticas(): Promise<VistaEstadisticas> {
   return pedir('GET', '/api/partida/estadisticas')
+}
+
+/** Solo del administrador. `buscar` es parte del apodo, sin importar mayúsculas; vacío trae a todos. */
+export function buscarJugadores(buscar: string, pagina: number): Promise<VistaPaginaDeJugadores> {
+  return pedir('GET', `/api/admin/jugadores?buscar=${encodeURIComponent(buscar)}&pagina=${pagina}`)
+}
+
+/** Solo del administrador: las estadísticas de un jugador. */
+export function verEstadisticasDe(id: string): Promise<VistaEstadisticas> {
+  return pedir('GET', `/api/admin/jugadores/${encodeURIComponent(id)}/estadisticas`)
+}
+
+/** Solo del administrador: pone una contraseña temporal, que cierra las sesiones abiertas del jugador. */
+export function reiniciarContrasena(id: string, contrasena: string): Promise<void> {
+  return pedir('POST', `/api/admin/jugadores/${encodeURIComponent(id)}/contrasena`, { contrasena })
 }

@@ -1093,3 +1093,50 @@
 .recorrido__tabla tbody th {
   text-align: left;
 }
+
+/* Pantalla del administrador: tipografía del sistema, sin los píxeles del juego; la tabla se desplaza sola. */
+.admin {
+  font-family: var(--fuente-texto);
+  gap: var(--espacio-3);
+}
+
+.admin__tabla {
+  overflow-x: auto;
+}
+
+.admin__tabla table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.admin__tabla caption {
+  padding-bottom: var(--espacio-2);
+  text-align: left;
+  color: var(--color-texto-suave);
+  font-size: 0.8125rem;
+}
+
+.admin__tabla th,
+.admin__tabla td {
+  padding: var(--espacio-2);
+  border: 1px solid var(--color-borde);
+  text-align: right;
+  font-weight: normal;
+}
+
+.admin__tabla thead th,
+.admin__tabla tbody th {
+  text-align: left;
+}
+
+.admin__paginas {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--espacio-3);
+}
+
+.admin__subtitulo {
+  font-family: var(--fuente-texto);
+  font-size: 1.125rem;
+}

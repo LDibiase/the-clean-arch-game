@@ -124,3 +124,22 @@ export interface VistaEstadisticas {
   primeraJugada: string | null
   ultimaJugada: string | null
 }
+
+/** Una fila de la lista del administrador: cómo va un jugador, sin el desglose. */
+export interface VistaJugador {
+  id: string
+  apodo: string
+  calabozoActual: number
+  terminada: boolean
+  porcentajeDeCriticos: number
+  /** ISO-8601, o null si no hay rondas registradas. */
+  ultimaJugada: string | null
+}
+
+/** Una página de la lista de jugadores del administrador. */
+export interface VistaPaginaDeJugadores {
+  jugadores: VistaJugador[]
+  /** Desde 0. */
+  pagina: number
+  haySiguiente: boolean
+}

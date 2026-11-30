@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import type { HechizoLanzado, VistaPartida } from './api/tipos'
 import { BotonDeSonido } from './componentes/BotonDeSonido'
 import { ErrorDeConexion } from './componentes/ErrorDeConexion'
+import { PantallaAdmin } from './pantallas/PantallaAdmin'
 import { PantallaCalabozo } from './pantallas/PantallaCalabozo'
 import { PantallaCombate } from './pantallas/PantallaCombate'
 import { PantallaElegirCamino } from './pantallas/PantallaElegirCamino'
@@ -132,14 +133,12 @@ function elegirPantalla(estado: EstadoPartida, ui: Interfaz): ReactNode {
     )
   }
   if (estado.rol === 'ADMIN') {
-    // La pantalla de administración es de otra tarea: por ahora solo permite salir.
     return (
-      <main className="pantalla">
-        <h1 className="titulo-pantalla">Administración</h1>
-        <button type="button" className="boton boton--secundario" disabled={cargando} onClick={() => void acciones.cerrarSesion()}>
-          Cerrar sesión
-        </button>
-      </main>
+      <PantallaAdmin
+        enviando={cargando}
+        onCerrarSesion={() => void acciones.cerrarSesion()}
+        onSesionTerminada={acciones.sesionTerminada}
+      />
     )
   }
   if (partida === null) {
@@ -159,7 +158,8 @@ function elegirPantalla(estado: EstadoPartida, ui: Interfaz): ReactNode {
 // La música sigue a la pantalla que se elige arriba. Mientras carga, o ante un error de conexión, sigue la que
 // sonaba (undefined).
 function temaDe(estado: EstadoPartida, ui: Interfaz): Tema | undefined {
-  if (esErrorDeConexion(estado.error) || !estado.listo) return undefined
+  // El administrador no juega: su pantalla va sin música.
+  if (esErrorDeConexion(estado.error) || !estado.listo || estado.rol === 'ADMIN') return undefined
   if (estado.partida === null) return { clave: 'titulo' }
   return temaDePantalla(estado.partida, elegidaPara(estado.partida, estado, ui))
 }

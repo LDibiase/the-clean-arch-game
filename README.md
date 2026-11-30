@@ -56,6 +56,10 @@ Sin las dos no hay administrador, y el juego anda igual. Si falta una, la contra
 para un jugador, tampoco hay administrador, y el backend lo avisa en el log al arrancar. A mano, sin Docker Compose, son
 las mismas variables de entorno.
 
+El administrador entra por el mismo formulario que un jugador, con ese apodo y esa contraseña, y ve una pantalla para
+buscar jugadores por apodo, mirar sus estadísticas y ponerles una contraseña temporal, que cierra las sesiones que
+tuvieran abiertas.
+
 Después, en otra terminal, el frontend:
 
 ```bash
