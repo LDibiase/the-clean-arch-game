@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.cleanarchgame.application.fakes.FakeCalabozoRepository;
 import com.cleanarchgame.application.fakes.FakePartidaRepository;
+import com.cleanarchgame.application.fakes.FakeRegistroDeRondas;
 import com.cleanarchgame.application.vista.VistaCombate;
 import com.cleanarchgame.application.vista.VistaEnemigo;
 import com.cleanarchgame.application.vista.VistaHechizo;
@@ -17,11 +18,16 @@ import com.cleanarchgame.domain.Barajador;
 import com.cleanarchgame.domain.Calabozo;
 import com.cleanarchgame.domain.Camino;
 import com.cleanarchgame.domain.Combate;
+import com.cleanarchgame.domain.Efectividad;
 import com.cleanarchgame.domain.EstadoCombate;
 import com.cleanarchgame.domain.Fixtures;
 import com.cleanarchgame.domain.Partida;
 import com.cleanarchgame.domain.ReglaVioladaException;
+import com.cleanarchgame.domain.RondaJugada;
 import java.lang.reflect.RecordComponent;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -42,10 +48,13 @@ class UseCasesTest {
         return rotada;
     };
 
+    private static final Instant AHORA = Instant.parse("2026-03-04T10:15:30Z");
+
     private final UUID jugador = UUID.randomUUID();
 
     private FakePartidaRepository partidas;
     private FakeCalabozoRepository calabozos;
+    private FakeRegistroDeRondas registro;
     private VistaPartidaAssembler assembler;
     private RegistrarJugadorUseCase registrar;
     private VerPartidaUseCase ver;
@@ -61,12 +70,14 @@ class UseCasesTest {
 
     private void armar(Barajador barajador, Calabozo... contenido) {
         partidas = new FakePartidaRepository();
+        registro = new FakeRegistroDeRondas();
         calabozos = new FakeCalabozoRepository(contenido);
         assembler = new VistaPartidaAssembler(calabozos, REPO_URL);
         registrar = new RegistrarJugadorUseCase(partidas, assembler);
         ver = new VerPartidaUseCase(partidas, assembler);
         iniciar = new IniciarCombateUseCase(partidas, calabozos, barajador, assembler);
-        lanzar = new LanzarHechizoUseCase(partidas, calabozos, barajador, assembler);
+        lanzar = new LanzarHechizoUseCase(partidas, calabozos, barajador, assembler, registro,
+                Clock.fixed(AHORA, ZoneOffset.UTC));
         elegirCamino = new ElegirCaminoUseCase(partidas, calabozos, barajador, assembler);
         bajar = new BajarDeCalabozoUseCase(partidas, calabozos, assembler);
     }
@@ -368,6 +379,72 @@ class UseCasesTest {
 
         assertThat(partidas.guardados()).isZero();
         assertThat(ver.ejecutar(jugador).combate()).isNull();
+    }
+
+    @Test
+    void lanzar_anota_la_ronda_con_lo_que_se_jugo() {
+        registrar.ejecutar(jugador, "Ana");
+        iniciar.ejecutar(jugador, "m1");
+
+        lanzar.ejecutar(jugador, 0, "b");
+
+        assertThat(registro.todas()).containsExactly(new RondaJugada(jugador, 0, 1, "m1", "m1-s1", "b",
+                Efectividad.PARCIAL, EstadoCombate.EN_CURSO, AHORA));
+    }
+
+    @Test
+    void la_ronda_que_gana_el_combate_se_anota_como_ganado() {
+        registrar.ejecutar(jugador, "Ana");
+        vencer("m1");
+
+        assertThat(registro.todas()).hasSize(2);
+        assertThat(registro.todas().get(0).estadoCombate()).isEqualTo(EstadoCombate.EN_CURSO);
+        assertThat(registro.todas().get(1).estadoCombate()).isEqualTo(EstadoCombate.GANADO);
+    }
+
+    @Test
+    void la_que_deja_sin_corazones_se_anota_como_perdido() {
+        registrar.ejecutar(jugador, "Ana");
+        VistaPartida vista = iniciar.ejecutar(jugador, "m1");
+        while (vista.combate().estado().equals("EN_CURSO")) {
+            vista = lanzar.ejecutar(jugador, vista.combate().ronda(), "c").partida();
+        }
+
+        assertThat(registro.todas()).hasSize(Combate.CORAZONES_INICIALES);
+        assertThat(registro.todas()).allMatch(r -> r.efectividad() == Efectividad.ERROR);
+        assertThat(registro.todas().get(Combate.CORAZONES_INICIALES - 1).estadoCombate())
+                .isEqualTo(EstadoCombate.PERDIDO);
+    }
+
+    @Test
+    void un_lanzamiento_rechazado_no_anota_nada() {
+        registrar.ejecutar(jugador, "Ana");
+        int ronda = iniciar.ejecutar(jugador, "m1").combate().ronda();
+        lanzar.ejecutar(jugador, ronda, "a");
+        assertThat(registro.todas()).hasSize(1);
+
+        assertThatThrownBy(() -> lanzar.ejecutar(jugador, ronda, "a")).isInstanceOf(ReglaVioladaException.class);
+        assertThatThrownBy(() -> lanzar.ejecutar(jugador, ronda + 1, "no-existe"))
+                .isInstanceOf(ReglaVioladaException.class);
+
+        assertThat(registro.todas()).hasSize(1);
+    }
+
+    @Test
+    void la_ronda_que_vence_al_boss_se_anota_en_su_calabozo_aunque_despues_se_baje() {
+        registrar.ejecutar(jugador, "Ana");
+        vencer("m1");
+        vencer("m2");
+        vencer("boss");
+        int anotadas = registro.todas().size();
+        bajar.ejecutar(jugador);
+
+        RondaJugada ultima = registro.todas().get(anotadas - 1);
+
+        assertThat(ver.ejecutar(jugador).calabozo().numero()).isEqualTo(2);
+        assertThat(ultima.calabozo()).isEqualTo(1);
+        assertThat(ultima.enemigoId()).isEqualTo("boss");
+        assertThat(ultima.estadoCombate()).isEqualTo(EstadoCombate.GANADO);
     }
 
     @Test
