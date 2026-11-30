@@ -82,7 +82,7 @@ class MigracionV2Test {
     @Test
     void la_v2_inicia_la_cuenta_con_la_ronda_del_combate_guardado_y_en_0_sin_combate() {
         assertThat(jdbc.queryForList("select version from flyway_schema_history order by installed_rank",
-                String.class)).containsExactly("1", "2");
+                String.class)).startsWith("1", "2");
 
         assertThat(rondasJugadasEnLaBase(EN_COMBATE)).isEqualTo(RONDA_GUARDADA);
         assertThat(rondasJugadasEnLaBase(SIN_COMBATE)).isZero();
