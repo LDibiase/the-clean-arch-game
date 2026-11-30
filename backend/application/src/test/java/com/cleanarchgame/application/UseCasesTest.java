@@ -10,6 +10,7 @@ import com.cleanarchgame.application.vista.VistaEnemigo;
 import com.cleanarchgame.application.vista.VistaHechizo;
 import com.cleanarchgame.application.vista.VistaPartida;
 import com.cleanarchgame.application.vista.VistaPartidaAssembler;
+import com.cleanarchgame.application.vista.VistaOpcion;
 import com.cleanarchgame.application.vista.VistaRonda;
 import com.cleanarchgame.application.vista.VistaSituacion;
 import com.cleanarchgame.domain.Barajador;
@@ -256,6 +257,18 @@ class UseCasesTest {
     }
 
     @Test
+    void lanzar_un_critico_devuelve_las_otras_opciones_en_la_vista() {
+        registrar.ejecutar(jugador, "Ana");
+        iniciar.ejecutar(jugador, "m1");
+
+        VistaRonda ronda = lanzar.ejecutar(jugador, 0, "a");
+
+        assertThat(ronda.otrasOpciones()).containsExactly(
+                new VistaOpcion("Hechizo parcial", "PARCIAL", "Explicacion parcial"),
+                new VistaOpcion("Hechizo erroneo", "ERROR", "Explicacion erronea"));
+    }
+
+    @Test
     void lanzar_hechizo_erroneo_resta_un_corazon_y_no_da_codigo_arreglado() {
         registrar.ejecutar(jugador, "Ana");
         iniciar.ejecutar(jugador, "m1");
@@ -266,6 +279,7 @@ class UseCasesTest {
         assertThat(ronda.explicacion()).isEqualTo("Explicacion erronea");
         assertThat(ronda.codigoArreglado()).isNull();
         assertThat(ronda.danio()).isZero();
+        assertThat(ronda.otrasOpciones()).isEmpty();
         assertThat(ronda.partida().combate().corazones()).isEqualTo(4);
         assertThat(ronda.partida().combate().vidaEnemigo()).isEqualTo(4);
     }

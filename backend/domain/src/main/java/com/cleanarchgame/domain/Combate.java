@@ -2,6 +2,7 @@ package com.cleanarchgame.domain;
 
 import java.util.HashSet;
 import java.util.List;
+import java.util.stream.Stream;
 
 /**
  * Combate por turnos contra un enemigo. Solo guarda el id del enemigo para poder persistirse.
@@ -82,7 +83,7 @@ public class Combate {
                 // Se baraja el orden que ve el jugador: la misma situación, con los hechizos en otro orden.
                 ordenHechizos = List.copyOf(barajador.barajar(idsDe(hechizosEnOrden(enemigo))));
             }
-            return new ResultadoRonda(efectividad, hechizo.explicacion(), null, 0);
+            return new ResultadoRonda(efectividad, hechizo.explicacion(), null, 0, List.of());
         }
 
         int vidaAntes = vidaEnemigo;
@@ -97,7 +98,16 @@ public class Combate {
             ordenHechizos = List.copyOf(barajador.barajar(idsDe(situacionActual(enemigo).hechizos())));
         }
         return new ResultadoRonda(efectividad, hechizo.explicacion(), situacion.codigoArreglado(),
-                danioAplicado);
+                danioAplicado, otrasOpciones(situacion, hechizo));
+    }
+
+    /** Los hechizos que no se eligieron, CRITICO primero, luego PARCIAL y luego ERROR; en cada grupo, como en el contenido. */
+    private static List<OpcionNoElegida> otrasOpciones(Situacion situacion, Hechizo elegido) {
+        return Stream.of(Efectividad.CRITICO, Efectividad.PARCIAL, Efectividad.ERROR)
+                .flatMap(efectividad -> situacion.hechizos().stream()
+                        .filter(h -> h.efectividad() == efectividad && !h.id().equals(elegido.id())))
+                .map(h -> new OpcionNoElegida(h.nombre(), h.efectividad(), h.explicacion()))
+                .toList();
     }
 
     /** Elige el camino del boss final: empieza la fase de camino con su primera situación. */

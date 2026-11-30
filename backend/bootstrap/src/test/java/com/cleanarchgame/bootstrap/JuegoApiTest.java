@@ -204,6 +204,44 @@ class JuegoApiTest {
             assertThat(respuesta.json.get("combate").get("situacion")).isNotNull();
             assertThat(respuesta.body).doesNotContain("efectividad", "CRITICO", "PARCIAL", "explicacion");
         }
+
+        // Aun después de una ronda, que sí trae las otras opciones, leer la partida no las trae.
+        Resp ronda = lanzar(jugador, inicio.json, hechizoCritico(inicio.json));
+        assertThat(ronda.json.get("otrasOpciones")).isNotEmpty();
+        Resp despues = get("/api/partida", jugador.toString());
+        assertThat(despues.body).doesNotContain("efectividad", "CRITICO", "PARCIAL", "explicacion", "otrasOpciones");
+    }
+
+    @Test
+    void un_critico_trae_las_otras_opciones_y_un_error_no() throws Exception {
+        UUID jugador = UUID.randomUUID();
+        registrar(jugador, "Ana");
+        Resp inicio = iniciar(jugador, SLIME);
+        Situacion situacion = situacionDe(inicio.json);
+        Hechizo critico = hechizoConEfectividad(inicio.json, Efectividad.CRITICO);
+
+        Resp acierto = lanzar(jugador, inicio.json, critico.id());
+
+        List<Hechizo> esperadas = new ArrayList<>();
+        for (Efectividad efectividad : List.of(Efectividad.CRITICO, Efectividad.PARCIAL, Efectividad.ERROR)) {
+            situacion.hechizos().stream()
+                    .filter(h -> h.efectividad() == efectividad && !h.id().equals(critico.id()))
+                    .forEach(esperadas::add);
+        }
+        JsonNode otras = acierto.json.get("otrasOpciones");
+        assertThat(otras).hasSize(esperadas.size());
+        for (int i = 0; i < esperadas.size(); i++) {
+            assertThat(otras.get(i).propertyNames()).containsExactlyInAnyOrder("nombre", "efectividad", "explicacion");
+            assertThat(otras.get(i).get("nombre").asText()).isEqualTo(esperadas.get(i).nombre());
+            assertThat(otras.get(i).get("efectividad").asText()).isEqualTo(esperadas.get(i).efectividad().name());
+            assertThat(otras.get(i).get("explicacion").asText()).isEqualTo(esperadas.get(i).explicacion());
+        }
+
+        Resp otraSituacion = get("/api/partida", jugador.toString());
+        Hechizo error = hechizoConEfectividad(otraSituacion.json, Efectividad.ERROR);
+        Resp fallo = lanzar(jugador, otraSituacion.json, error.id());
+        assertThat(fallo.json.get("efectividad").asText()).isEqualTo("ERROR");
+        assertThat(fallo.json.get("otrasOpciones")).isEmpty();
     }
 
     @Test

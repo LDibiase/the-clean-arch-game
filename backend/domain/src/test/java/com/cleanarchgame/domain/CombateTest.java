@@ -318,4 +318,71 @@ class CombateTest {
         combate.lanzar(9, "a", boss, INVERSO);
         assertThat(combate.ronda()).isEqualTo(10);
     }
+
+    private static List<String> nombres(List<OpcionNoElegida> opciones) {
+        return opciones.stream().map(OpcionNoElegida::nombre).toList();
+    }
+
+    @Test
+    void tras_un_critico_trae_las_otras_opciones_ordenadas_por_efectividad() {
+        Enemigo menor = Fixtures.menorConCuatroHechizos("m");
+        Combate combate = Combate.iniciar(menor, 0, INVERSO);
+
+        ResultadoRonda r = lanzar(combate, "c", menor, INVERSO);
+
+        assertThat(nombres(r.otrasOpciones()))
+                .containsExactly("Hechizo parcial", "Hechizo erroneo 1", "Hechizo erroneo 2");
+        assertThat(r.otrasOpciones()).extracting(OpcionNoElegida::efectividad)
+                .containsExactly(Efectividad.PARCIAL, Efectividad.ERROR, Efectividad.ERROR);
+        assertThat(r.otrasOpciones()).extracting(OpcionNoElegida::explicacion)
+                .containsExactly("Explicacion parcial", "Explicacion erronea 1", "Explicacion erronea 2");
+    }
+
+    @Test
+    void tras_un_parcial_la_primera_otra_opcion_es_el_critico() {
+        Enemigo menor = Fixtures.menorConCuatroHechizos("m");
+        Combate combate = Combate.iniciar(menor, 0, INVERSO);
+
+        ResultadoRonda r = lanzar(combate, "p", menor, INVERSO);
+
+        assertThat(nombres(r.otrasOpciones()))
+                .containsExactly("Hechizo critico", "Hechizo erroneo 1", "Hechizo erroneo 2");
+        assertThat(r.otrasOpciones().get(0).efectividad()).isEqualTo(Efectividad.CRITICO);
+    }
+
+    @Test
+    void tras_un_error_no_hay_otras_opciones() {
+        Enemigo menor = Fixtures.menorConCuatroHechizos("m");
+        Combate combate = Combate.iniciar(menor, 0, INVERSO);
+
+        ResultadoRonda r = lanzar(combate, "e1", menor, INVERSO);
+
+        assertThat(r.efectividad()).isEqualTo(Efectividad.ERROR);
+        assertThat(r.otrasOpciones()).isEmpty();
+    }
+
+    @Test
+    void si_el_unico_parcial_es_el_elegido_no_queda_ninguno_en_la_lista() {
+        Enemigo menor = Fixtures.menor("m");
+        Combate combate = Combate.iniciar(menor, 0, INVERSO);
+
+        ResultadoRonda r = lanzar(combate, "b", menor, INVERSO);
+
+        assertThat(nombres(r.otrasOpciones())).containsExactly("Hechizo critico", "Hechizo erroneo");
+        assertThat(r.otrasOpciones()).extracting(OpcionNoElegida::efectividad)
+                .doesNotContain(Efectividad.PARCIAL);
+    }
+
+    @Test
+    void la_opcion_elegida_nunca_esta_entre_las_otras() {
+        for (String elegido : List.of("e1", "c", "p", "e2")) {
+            Enemigo menor = Fixtures.menorConCuatroHechizos("m");
+            Combate combate = Combate.iniciar(menor, 0, INVERSO);
+            String nombreElegido = menor.situaciones().get(0).hechizo(elegido).nombre();
+
+            ResultadoRonda r = lanzar(combate, elegido, menor, INVERSO);
+
+            assertThat(nombres(r.otrasOpciones())).doesNotContain(nombreElegido);
+        }
+    }
 }

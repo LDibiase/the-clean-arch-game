@@ -93,6 +93,22 @@ public final class Fixtures {
         return new Enemigo(id, "Enemigo " + id, TipoEnemigo.BOSS_FINAL, "concepto " + id, situaciones);
     }
 
+    /** Un menor cuya primera situación tiene, en este orden del contenido: e1 ERROR, c CRITICO, p PARCIAL, e2 ERROR. */
+    public static Enemigo menorConCuatroHechizos(String id) {
+        List<Hechizo> hechizos = List.of(
+                new Hechizo("e1", "Hechizo erroneo 1", Efectividad.ERROR, "Explicacion erronea 1"),
+                new Hechizo("c", "Hechizo critico", Efectividad.CRITICO, "Explicacion critica"),
+                new Hechizo("p", "Hechizo parcial", Efectividad.PARCIAL, "Explicacion parcial"),
+                new Hechizo("e2", "Hechizo erroneo 2", Efectividad.ERROR, "Explicacion erronea 2"));
+        List<Situacion> situaciones = new ArrayList<>();
+        for (int i = 1; i <= 3; i++) {
+            String sid = id + "-s" + i;
+            situaciones.add(new Situacion(sid, "contexto " + sid, "codigo " + sid, "codigo arreglado " + sid, null,
+                    hechizos));
+        }
+        return new Enemigo(id, "Enemigo " + id, TipoEnemigo.MENOR, "concepto " + id, situaciones);
+    }
+
     private static Situacion situacionConHechizosPropios(String situacionId, Camino camino) {
         List<Hechizo> hechizos = List.of(
                 new Hechizo(situacionId + "-a", "Hechizo critico", Efectividad.CRITICO, "Explicacion critica"),
