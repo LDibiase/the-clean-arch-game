@@ -2,12 +2,14 @@ package com.cleanarchgame.adapters.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 
 import com.cleanarchgame.domain.Cuenta;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
@@ -83,6 +85,26 @@ class CuentaJpaRepositoryTest {
         repository.guardar(cuenta("Ada"));
 
         assertThatThrownBy(() -> repository.guardar(cuenta("ADA"))).isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void un_apodo_repetido_llega_como_violacion_de_unicidad_del_indice_del_apodo() {
+        // Así reconoce el registro un apodo que otro registro tomó a la vez: por el SQLState y por el nombre que
+        // Postgres le dio al índice único, que V3 no nombra.
+        repository.guardar(cuenta("Ada"));
+
+        Throwable error = catchThrowable(() -> repository.guardar(cuenta("ADA")));
+
+        assertThat(error).isInstanceOf(DataIntegrityViolationException.class);
+        ConstraintViolationException violacion = null;
+        for (Throwable causa = error; causa != null && violacion == null; causa = causa.getCause()) {
+            if (causa instanceof ConstraintViolationException deHibernate) {
+                violacion = deHibernate;
+            }
+        }
+        assertThat(violacion).as("la violación de Hibernate entre las causas").isNotNull();
+        assertThat(violacion.getSQLState()).isEqualTo("23505");
+        assertThat(violacion.getConstraintName()).isEqualTo("cuenta_apodo_normalizado_key");
     }
 
     @Test

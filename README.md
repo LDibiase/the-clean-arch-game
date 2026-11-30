@@ -46,8 +46,11 @@ Para entrar como administrador, que busca jugadores, ve sus estadísticas y les 
 olvidaron, definí las dos variables al levantar; la contraseña tiene que tener al menos 12 caracteres:
 
 ```bash
-JUEGO_ADMIN_APODO=jefa JUEGO_ADMIN_CONTRASENA='una-clave-larga' docker compose up --build
+JUEGO_ADMIN_APODO=jefa JUEGO_ADMIN_CONTRASENA='<una contraseña larga y aleatoria>' docker compose up --build
 ```
+
+Usá un valor aleatorio de 12 caracteres o más, como el que genera un gestor de contraseñas: con esa contraseña se
+entra a los datos de todos los jugadores.
 
 Sin las dos no hay administrador, y el juego anda igual. Si falta una, la contraseña es más corta o el apodo no valdría
 para un jugador, tampoco hay administrador, y el backend lo avisa en el log al arrancar. A mano, sin Docker Compose, son

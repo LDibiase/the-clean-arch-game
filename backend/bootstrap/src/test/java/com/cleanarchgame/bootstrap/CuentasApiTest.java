@@ -22,6 +22,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpHeaders;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -33,6 +34,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -40,6 +42,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.util.AopTestUtils;
@@ -334,6 +337,37 @@ class CuentasApiTest {
                 .isZero();
     }
 
+    @Test
+    void un_apodo_que_crece_al_normalizar_es_400_por_largo_y_no_por_estar_en_uso() throws Exception {
+        // Veinte İ son veinte caracteres, pero en minúscula, como se guarda el apodo para comparar, son cuarenta.
+        String apodo = "İ".repeat(20);
+
+        Resp registro = registrarCon(apodo, CLAVE);
+
+        assertDatosInvalidos(registro, "El apodo debe tener entre 1 y 20 caracteres");
+        assertThat(jdbc.queryForObject("select count(*) from cuenta where apodo = ?", Integer.class, apodo)).isZero();
+    }
+
+    @Test
+    void otra_falla_de_integridad_en_el_registro_no_se_disfraza_de_apodo_en_uso() throws Exception {
+        // La cuenta y la partida ya se guardaron (sin confirmar) cuando falla la sesión, con una violación que no es
+        // la del apodo: una unicidad de otra restricción, y una que ni siquiera es de unicidad.
+        List<DataIntegrityViolationException> fallas = List.of(
+                violacion("23505", "sesion_pkey"),
+                violacion("23502", null));
+        for (DataIntegrityViolationException falla : fallas) {
+            String apodo = apodoUnico();
+            doThrow(falla).when(spyDe(sesiones)).guardar(any());
+
+            Resp registro = registrarCon(apodo, CLAVE);
+
+            // Le llega al handler de siempre, como cualquier otra violación de integridad.
+            assertError(registro, 409, "conflicto");
+            assertThat(registro.json.get("mensaje").asText()).isNotEqualTo(APODO_EN_USO);
+            assertThat(cuentasCon(apodo)).isZero();
+        }
+    }
+
     // ---------------------------------------------------------------- estadísticas y rondas
 
     @Test
@@ -581,6 +615,13 @@ class CuentasApiTest {
     }
 
     // ---------------------------------------------------------------- ayudas
+
+    /** Una violación de integridad como la que traduce Spring de la base, con su SQLState y su restricción. */
+    private static DataIntegrityViolationException violacion(String sqlState, String restriccion) {
+        SQLException deLaBase = new SQLException("violación de " + restriccion, sqlState);
+        return new DataIntegrityViolationException("violación de integridad",
+                new ConstraintViolationException("violación de " + restriccion, deLaBase, restriccion));
+    }
 
     /** El spy detrás del proxy de Spring: sobre el proxy, preparar un stub ya pediría la transacción que exige. */
     private static <T> T spyDe(T bean) {
