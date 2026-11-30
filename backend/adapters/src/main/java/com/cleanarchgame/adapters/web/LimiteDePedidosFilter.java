@@ -17,19 +17,22 @@ import org.springframework.web.cors.CorsUtils;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
- * Límite de pedidos para toda la API, con tres baldes:
+ * Límite de pedidos para toda la API, con cuatro baldes:
  *
  * <ol>
  *   <li><b>general</b>, por IP, para cualquier pedido;
  *   <li><b>de registro por IP</b>, más estricto, para el registro de jugadores, que es lo único que crea filas sin una
  *       credencial previa;
  *   <li><b>de registro global</b>, una sola clave para todas las IPs: el techo de registros que un límite por IP no
- *       puede poner frente a quien rota miles de IPs.
+ *       puede poner frente a quien rota miles de IPs;
+ *   <li><b>de login</b>, por IP, para los intentos de entrar: frena a quien prueba contraseñas desde una conexión. Los
+ *       intentos fallidos contra un mismo apodo desde muchas IPs los frena {@link LimiteDeLoginPorApodo}.
  * </ol>
  *
- * <p>Un registro necesita token en los tres; cualquier otro pedido, solo en el general. Se consultan en ese orden y se
- * gasta de todos o de ninguno: un pedido rechazado no le gasta nada a ningún balde, y el 429 dice el primero que no
- * alcanzó, con su {@code Retry-After} y su mensaje.
+ * <p>Un registro necesita token en el general y en los dos de registro; entrar, en el general y en el de login;
+ * cualquier otro pedido, solo en el general. Se consultan en ese orden y se gasta de todos o de ninguno: un pedido
+ * rechazado no le gasta nada a ningún balde, y el 429 dice el primero que no alcanzó, con su {@code Retry-After} y su
+ * mensaje.
  *
  * <p>Los 429 se loguean como mucho uno por minuto, con la cuenta de los que no se loguearon desde el anterior: quien
  * insista no puede inundar el log. Del pedido solo va la IP agrupada que es la clave del balde.
@@ -45,6 +48,7 @@ public class LimiteDePedidosFilter extends OncePerRequestFilter {
     private static final Logger LOG = LoggerFactory.getLogger(LimiteDePedidosFilter.class);
     private static final Duration ENTRE_AVISOS = Duration.ofMinutes(1);
     private static final String RUTA_DE_REGISTRO = "/api/jugadores";
+    private static final String RUTA_DE_LOGIN = "/api/sesiones";
     private static final String CODIGO = "demasiados_pedidos";
     private static final String MENSAJE_GENERAL =
             "Hiciste demasiadas peticiones seguidas. Esperá un momento y volvé a intentar.";
@@ -52,6 +56,8 @@ public class LimiteDePedidosFilter extends OncePerRequestFilter {
             "Se registraron demasiados jugadores desde tu conexión. Probá de nuevo más tarde.";
     private static final String MENSAJE_REGISTRO_GLOBAL =
             "Se registraron demasiados jugadores nuevos en poco tiempo. Probá de nuevo más tarde.";
+    private static final String MENSAJE_LOGIN =
+            "Demasiados intentos de entrar desde tu conexión. Probá de nuevo más tarde.";
 
     /** Un balde que tiene que alcanzar para este pedido: de qué limitador, con qué clave, y qué decir si no alcanza. */
     private record Balde(String nombre, LimitadorDePedidos limitador, String clave, String mensaje) {}
@@ -61,6 +67,7 @@ public class LimiteDePedidosFilter extends OncePerRequestFilter {
     private final LimitadorDePedidos general;
     private final LimitadorDePedidos registroPorIp;
     private final LimitadorDePedidos registroGlobal;
+    private final LimitadorDePedidos login;
     private final IpDelCliente ipDelCliente;
     private final RespuestaDeError respuestaDeError;
     private final Clock reloj;
@@ -70,11 +77,12 @@ public class LimiteDePedidosFilter extends OncePerRequestFilter {
     private long sinLoguear;
 
     public LimiteDePedidosFilter(LimitadorDePedidos general, LimitadorDePedidos registroPorIp,
-            LimitadorDePedidos registroGlobal, IpDelCliente ipDelCliente, RespuestaDeError respuestaDeError,
-            Clock reloj) {
+            LimitadorDePedidos registroGlobal, LimitadorDePedidos login, IpDelCliente ipDelCliente,
+            RespuestaDeError respuestaDeError, Clock reloj) {
         this.general = general;
         this.registroPorIp = registroPorIp;
         this.registroGlobal = registroGlobal;
+        this.login = login;
         this.ipDelCliente = ipDelCliente;
         this.respuestaDeError = respuestaDeError;
         this.reloj = reloj;
@@ -90,11 +98,16 @@ public class LimiteDePedidosFilter extends OncePerRequestFilter {
             throws ServletException, IOException {
         String ip = ipDelCliente.de(pedido);
         Balde deTodos = new Balde("general", general, ip, MENSAJE_GENERAL);
-        List<Balde> baldes = esRegistro(pedido)
-                ? List.of(deTodos,
-                        new Balde("de registro por IP", registroPorIp, ip, MENSAJE_REGISTRO_POR_IP),
-                        new Balde("de registro global", registroGlobal, CLAVE_GLOBAL, MENSAJE_REGISTRO_GLOBAL))
-                : List.of(deTodos);
+        List<Balde> baldes;
+        if (esPost(pedido, RUTA_DE_REGISTRO)) {
+            baldes = List.of(deTodos,
+                    new Balde("de registro por IP", registroPorIp, ip, MENSAJE_REGISTRO_POR_IP),
+                    new Balde("de registro global", registroGlobal, CLAVE_GLOBAL, MENSAJE_REGISTRO_GLOBAL));
+        } else if (esPost(pedido, RUTA_DE_LOGIN)) {
+            baldes = List.of(deTodos, new Balde("de login", login, ip, MENSAJE_LOGIN));
+        } else {
+            baldes = List.of(deTodos);
+        }
         Rechazo rechazo = gastarDeTodosODeNinguno(baldes, ip);
         if (rechazo == null) {
             cadena.doFilter(pedido, respuesta);
@@ -140,10 +153,10 @@ public class LimiteDePedidosFilter extends OncePerRequestFilter {
 
     /**
      * La ruta se mira como la deja Tomcat (decodificada, sin parámetros {@code ;x=y}), que es como la ve Spring MVC
-     * para elegir el controller: otra forma de escribirla no saltea los baldes de registro.
+     * para elegir el controller: otra forma de escribirla no saltea los baldes de registro ni el de login.
      */
-    private static boolean esRegistro(HttpServletRequest pedido) {
+    private static boolean esPost(HttpServletRequest pedido, String rutaBuscada) {
         String ruta = pedido.getServletPath() + (pedido.getPathInfo() == null ? "" : pedido.getPathInfo());
-        return "POST".equals(pedido.getMethod()) && RUTA_DE_REGISTRO.equals(ruta);
+        return "POST".equals(pedido.getMethod()) && rutaBuscada.equals(ruta);
     }
 }

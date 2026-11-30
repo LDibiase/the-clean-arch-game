@@ -5,7 +5,6 @@ import com.cleanarchgame.application.port.GeneradorDeTokens;
 import com.cleanarchgame.application.port.HasheadorDeContrasenas;
 import com.cleanarchgame.application.port.PartidaRepository;
 import com.cleanarchgame.application.port.SesionRepository;
-import com.cleanarchgame.application.vista.VistaPartida;
 import com.cleanarchgame.application.vista.VistaPartidaAssembler;
 import com.cleanarchgame.application.vista.VistaSesion;
 import com.cleanarchgame.domain.Apodo;
@@ -50,11 +49,6 @@ public class RegistrarJugadorUseCase {
         this.assembler = assembler;
     }
 
-    // Temporal hasta que el adapter web pase a cuentas: solo sirve para ejecutar(UUID, String).
-    public RegistrarJugadorUseCase(PartidaRepository partidas, VistaPartidaAssembler assembler) {
-        this(null, partidas, null, null, null, Optional.empty(), null, assembler);
-    }
-
     public VistaSesion ejecutar(String apodo, String contrasena) {
         String recortado = Apodo.validar(apodo);
         Contrasena.validar(contrasena);
@@ -72,19 +66,7 @@ public class RegistrarJugadorUseCase {
         return VistaSesion.deJugador(token, assembler.ensamblar(partida));
     }
 
-    // Temporal hasta que el adapter web pase a cuentas: crea la partida con el id del navegador, o devuelve la que hay.
-    public VistaPartida ejecutar(UUID jugadorId, String apodo) {
-        Partida partida = partidas.buscar(jugadorId).orElseGet(() -> crear(jugadorId, apodo));
-        return assembler.ensamblar(partida);
-    }
-
     private boolean esDelAdmin(String apodo) {
         return admin.filter(credenciales -> credenciales.esSuApodo(apodo)).isPresent();
-    }
-
-    private Partida crear(UUID jugadorId, String apodo) {
-        Partida nueva = Partida.nueva(jugadorId, apodo);
-        partidas.guardar(nueva);
-        return nueva;
     }
 }

@@ -26,6 +26,9 @@ import tools.jackson.databind.json.JsonMapper;
  *       también gaste el balde.
  *   <li><b>Tope del cuerpo</b>.
  * </ol>
+ *
+ * <p>También arma el límite de intentos fallidos de login por apodo, que no es un filter: solo se sabe si un intento
+ * falló después del login, ver {@link LimiteDeLoginPorApodo}.
  */
 @Configuration
 @EnableConfigurationProperties(LimiteDePedidosProperties.class)
@@ -65,6 +68,7 @@ public class FiltrosHttpConfig {
                 limitador(limite.general(), limite.maximoDeIps(), relojDelLimite),
                 limitador(limite.registro(), limite.maximoDeIps(), relojDelLimite),
                 limitador(limite.registroGlobal(), 1, relojDelLimite),
+                limitador(limite.login(), limite.maximoDeIps(), relojDelLimite),
                 new IpDelCliente(limite.headerIp()),
                 respuestaDeError,
                 relojDelLimite);
@@ -73,6 +77,16 @@ public class FiltrosHttpConfig {
         registro.setOrder(ORDEN_LIMITE_DE_PEDIDOS);
         registro.setEnabled(limite.habilitado());
         return registro;
+    }
+
+    /** Con el límite apagado ({@code juego.limite.habilitado=false}), tampoco limita por apodo. */
+    @Bean
+    LimiteDeLoginPorApodo limiteDeLoginPorApodo(LimiteDePedidosProperties limite, Optional<Clock> reloj) {
+        if (!limite.habilitado()) {
+            return LimiteDeLoginPorApodo.sinLimite();
+        }
+        return new LimiteDeLoginPorApodo(
+                limitador(limite.loginPorApodo(), limite.maximoDeIps(), reloj.orElseGet(Clock::systemUTC)));
     }
 
     @Bean

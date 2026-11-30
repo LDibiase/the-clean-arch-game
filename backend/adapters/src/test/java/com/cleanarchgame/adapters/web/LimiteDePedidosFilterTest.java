@@ -30,6 +30,10 @@ class LimiteDePedidosFilterTest {
             "Se registraron demasiados jugadores desde tu conexión. Probá de nuevo más tarde.";
     private static final String MENSAJE_REGISTRO_GLOBAL =
             "Se registraron demasiados jugadores nuevos en poco tiempo. Probá de nuevo más tarde.";
+    private static final String MENSAJE_LOGIN =
+            "Demasiados intentos de entrar desde tu conexión. Probá de nuevo más tarde.";
+
+    private static final int RAFAGA_DE_LOGIN = 3;
 
     private final RelojManual reloj = new RelojManual();
     private final ListAppender<ILoggingEvent> log = new ListAppender<>();
@@ -37,6 +41,7 @@ class LimiteDePedidosFilterTest {
     private LimitadorDePedidos general;
     private LimitadorDePedidos registroPorIp;
     private LimitadorDePedidos registroGlobal;
+    private LimitadorDePedidos login;
 
     @BeforeEach
     void capturarLog() {
@@ -68,7 +73,7 @@ class LimiteDePedidosFilterTest {
         assertThat(pasa(filter, pedido("GET", "/api/partida", IP))).isFalse();
     }
 
-    // ---------------------------------------------------------------- tres baldes, en orden
+    // ---------------------------------------------------------------- los baldes, en orden
 
     @Test
     void un_get_gasta_solo_del_general() throws Exception {
@@ -79,10 +84,11 @@ class LimiteDePedidosFilterTest {
         assertThat(disponibles(general, IP)).isEqualTo(4);
         assertThat(disponibles(registroPorIp, IP)).isEqualTo(1);
         assertThat(disponibles(registroGlobal, LimiteDePedidosFilter.CLAVE_GLOBAL)).isEqualTo(1);
+        assertThat(disponibles(login, IP)).isEqualTo(RAFAGA_DE_LOGIN);
     }
 
     @Test
-    void un_registro_gasta_de_los_tres() throws Exception {
+    void un_registro_gasta_de_los_tres_de_registro() throws Exception {
         LimiteDePedidosFilter filter = filter(5, 3, 10);
 
         assertThat(pasa(filter, pedido("POST", "/api/jugadores", IP))).isTrue();
@@ -90,6 +96,44 @@ class LimiteDePedidosFilterTest {
         assertThat(disponibles(general, IP)).isEqualTo(4);
         assertThat(disponibles(registroPorIp, IP)).isEqualTo(2);
         assertThat(disponibles(registroGlobal, LimiteDePedidosFilter.CLAVE_GLOBAL)).isEqualTo(9);
+        assertThat(disponibles(login, IP)).isEqualTo(RAFAGA_DE_LOGIN);
+    }
+
+    @Test
+    void entrar_gasta_del_general_y_del_de_login() throws Exception {
+        LimiteDePedidosFilter filter = filter(5, 3, 10);
+
+        assertThat(pasa(filter, pedido("POST", "/api/sesiones", IP))).isTrue();
+
+        assertThat(disponibles(general, IP)).isEqualTo(4);
+        assertThat(disponibles(login, IP)).isEqualTo(RAFAGA_DE_LOGIN - 1);
+        assertThat(disponibles(registroPorIp, IP)).isEqualTo(3);
+        assertThat(disponibles(registroGlobal, LimiteDePedidosFilter.CLAVE_GLOBAL)).isEqualTo(10);
+    }
+
+    @Test
+    void si_el_de_login_no_alcanza_es_429_con_su_mensaje_y_no_gasta_del_general() throws Exception {
+        LimiteDePedidosFilter filter = filter(10, 1, 1);
+        for (int i = 0; i < RAFAGA_DE_LOGIN; i++) {
+            assertThat(pasa(filter, pedido("POST", "/api/sesiones", IP))).isTrue();
+        }
+
+        MockHttpServletResponse respuesta = filtrar(filter, pedido("POST", "/api/sesiones", IP));
+
+        assert429(respuesta, MENSAJE_LOGIN, 900);
+        assertThat(disponibles(general, IP)).isEqualTo(10 - RAFAGA_DE_LOGIN);
+        // Desde otra IP se sigue pudiendo entrar.
+        assertThat(pasa(filter, pedido("POST", "/api/sesiones", OTRA_IP))).isTrue();
+    }
+
+    @Test
+    void salir_gasta_solo_del_general() throws Exception {
+        LimiteDePedidosFilter filter = filter(5, 1, 1);
+
+        assertThat(pasa(filter, pedido("DELETE", "/api/sesiones/actual", IP))).isTrue();
+
+        assertThat(disponibles(general, IP)).isEqualTo(4);
+        assertThat(disponibles(login, IP)).isEqualTo(RAFAGA_DE_LOGIN);
     }
 
     @Test
@@ -176,12 +220,12 @@ class LimiteDePedidosFilterTest {
         MockHttpServletRequest primero = pedido("GET", "/api/partida", "2001:db8:1:2:aaaa::1");
         pasa(filter, primero);
         MockHttpServletRequest segundo = pedido("GET", "/api/partida", "2001:db8:1:2:bbbb::1");
-        segundo.addHeader("X-Jugador-Id", "3f2b8c1e-5a4d-4e6f-9b7a-1c2d3e4f5a6b");
+        segundo.addHeader("Authorization", "Bearer token-3f2b8c1e");
 
         filtrar(filter, segundo);
 
         assertThat(log.list).singleElement().extracting(ILoggingEvent::getFormattedMessage).asString()
-                .contains("2001:db8:1:2::/64").doesNotContain("bbbb", "3f2b8c1e");
+                .contains("2001:db8:1:2::/64").doesNotContain("bbbb", "token-3f2b8c1e");
     }
 
     // ---------------------------------------------------------------- ayudas
@@ -190,7 +234,8 @@ class LimiteDePedidosFilterTest {
         general = new LimitadorDePedidos(rafagaGeneral, 1, Duration.ofMinutes(1), 100, reloj);
         registroPorIp = new LimitadorDePedidos(rafagaRegistroPorIp, 1, Duration.ofHours(1), 100, reloj);
         registroGlobal = new LimitadorDePedidos(rafagaRegistroGlobal, 1, Duration.ofHours(1), 1, reloj);
-        return new LimiteDePedidosFilter(general, registroPorIp, registroGlobal, new IpDelCliente(""),
+        login = new LimitadorDePedidos(RAFAGA_DE_LOGIN, 1, Duration.ofMinutes(15), 100, reloj);
+        return new LimiteDePedidosFilter(general, registroPorIp, registroGlobal, login, new IpDelCliente(""),
                 new RespuestaDeError(JSON), reloj);
     }
 

@@ -24,8 +24,8 @@ public class CorsConfig {
     CorsConfigurationSource origenesPermitidos(@Value("${juego.cors.origenes}") String[] origenes) {
         CorsConfiguration cors = new CorsConfiguration();
         cors.setAllowedOrigins(List.of(origenes));
-        cors.setAllowedMethods(List.of("GET", "POST", "OPTIONS"));
-        cors.setAllowedHeaders(List.of(HttpHeaders.CONTENT_TYPE, JugadorIdResolver.HEADER));
+        cors.setAllowedMethods(List.of("GET", "POST", "DELETE", "OPTIONS"));
+        cors.setAllowedHeaders(List.of(HttpHeaders.CONTENT_TYPE, HttpHeaders.AUTHORIZATION));
         // Retry-After no es un header que el navegador deje leer por defecto, y el 429 lo trae.
         cors.setExposedHeaders(List.of(HttpHeaders.RETRY_AFTER));
         cors.setMaxAge(CACHE_DE_PREFLIGHT);

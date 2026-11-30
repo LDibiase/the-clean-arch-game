@@ -39,20 +39,6 @@ public class LanzarHechizoUseCase {
         this.reloj = reloj;
     }
 
-    // Temporal hasta que el adapter web pase a registrar rondas: no anota nada.
-    public LanzarHechizoUseCase(PartidaRepository partidas, CalabozoRepository calabozos, Barajador barajador,
-            VistaPartidaAssembler assembler) {
-        this(partidas, calabozos, barajador, assembler, new RegistroDeRondas() {
-            @Override
-            public void anotar(RondaJugada ronda) {}
-
-            @Override
-            public List<RondaJugada> deJugador(UUID jugadorId) {
-                return List.of();
-            }
-        }, Clock.systemUTC());
-    }
-
     public VistaRonda ejecutar(UUID jugadorId, int ronda, String hechizoId) {
         Partida partida = partidas.buscar(jugadorId).orElseThrow(() -> NoEncontradoException.jugador(jugadorId));
         Calabozo calabozo = calabozos.buscar(partida.calabozoActual());

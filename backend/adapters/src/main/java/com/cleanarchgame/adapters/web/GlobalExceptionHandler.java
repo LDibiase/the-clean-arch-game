@@ -1,11 +1,16 @@
 package com.cleanarchgame.adapters.web;
 
+import com.cleanarchgame.adapters.web.LimiteDeLoginPorApodo.DemasiadosIntentosException;
+import com.cleanarchgame.adapters.web.SesionResolver.ProhibidoException;
+import com.cleanarchgame.application.CredencialesInvalidasException;
 import com.cleanarchgame.application.NoEncontradoException;
+import com.cleanarchgame.application.SesionInvalidaException;
 import com.cleanarchgame.domain.DatoInvalidoException;
 import com.cleanarchgame.domain.ReglaVioladaException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
@@ -30,9 +35,29 @@ public class GlobalExceptionHandler {
     /** Forma única de todos los errores de la API. */
     public record ErrorBody(String error, String mensaje) {}
 
-    @ExceptionHandler(JugadorIdResolver.JugadorInvalidoException.class)
-    ResponseEntity<ErrorBody> jugadorInvalido(JugadorIdResolver.JugadorInvalidoException e) {
-        return responder(HttpStatus.BAD_REQUEST, "jugador_invalido", e.getMessage());
+    /** Sin token, con otro esquema, o con un token que no es el de una sesión abierta. */
+    @ExceptionHandler(SesionInvalidaException.class)
+    ResponseEntity<ErrorBody> sinSesion(SesionInvalidaException e) {
+        return responder(HttpStatus.UNAUTHORIZED, "sin_sesion", e.getMessage());
+    }
+
+    /** El mensaje es el mismo para un apodo que no existe y para una contraseña mala. */
+    @ExceptionHandler(CredencialesInvalidasException.class)
+    ResponseEntity<ErrorBody> credencialesInvalidas(CredencialesInvalidasException e) {
+        return responder(HttpStatus.UNAUTHORIZED, "credenciales_invalidas", e.getMessage());
+    }
+
+    @ExceptionHandler(ProhibidoException.class)
+    ResponseEntity<ErrorBody> prohibido(ProhibidoException e) {
+        return responder(HttpStatus.FORBIDDEN, "prohibido", e.getMessage());
+    }
+
+    /** Lo mismo que responde el límite de pedidos por IP: el front los trata igual. */
+    @ExceptionHandler(DemasiadosIntentosException.class)
+    ResponseEntity<ErrorBody> demasiadosIntentos(DemasiadosIntentosException e) {
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header(HttpHeaders.RETRY_AFTER, Long.toString(e.segundosParaReintentar()))
+                .body(new ErrorBody("demasiados_pedidos", e.getMessage()));
     }
 
     @ExceptionHandler(DatosInvalidosException.class)
@@ -69,7 +94,10 @@ public class GlobalExceptionHandler {
         return responder(HttpStatus.CONFLICT, "conflicto", MENSAJE_CONFLICTO);
     }
 
-    /** Dos registros simultáneos del mismo jugador chocan en la clave primaria. */
+    /**
+     * Dos escrituras simultáneas chocan en una restricción de la base, como dos lanzamientos de la misma ronda desde
+     * dos dispositivos. El registro de un apodo que otro registro tomó a la vez lo traduce antes el controller.
+     */
     @ExceptionHandler(DataIntegrityViolationException.class)
     ResponseEntity<ErrorBody> conflictoDeIntegridad(DataIntegrityViolationException e) {
         return responder(HttpStatus.CONFLICT, "conflicto", MENSAJE_CONFLICTO);

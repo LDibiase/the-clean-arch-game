@@ -10,6 +10,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -20,6 +21,7 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
+import com.cleanarchgame.application.port.GeneradorDeTokens;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -29,6 +31,8 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -38,9 +42,9 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * Las defensas de la API frente a pedidos abusivos, por HTTP real: el tope del cuerpo, el límite de pedidos por IP y
  * los headers de seguridad, y que los tres convivan con CORS. Los baldes son chicos para llegar al límite en pocos
- * pedidos, el reloj del límite lo mueve el test, y cada test pide desde su propia IP (el header de confianza es
- * {@code X-Real-IP}, como detrás del borde de Railway) para no gastar los baldes de otro. El tope del cuerpo es el de
- * {@code application.yml}.
+ * pedidos, el reloj de la aplicación (el del límite, y también el de las sesiones) lo mueve el test, y cada test pide
+ * desde su propia IP (el header de confianza es {@code X-Real-IP}, como detrás del borde de Railway) para no gastar los
+ * baldes de otro. El tope del cuerpo es el de {@code application.yml}. No hay administrador configurado.
  */
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT, properties = {
         "juego.limite.header-ip=X-Real-IP",
@@ -53,6 +57,9 @@ import tools.jackson.databind.json.JsonMapper;
         "juego.limite.registro-global.rafaga=30",
         "juego.limite.registro-global.recarga=30",
         "juego.limite.registro-global.periodo=1h",
+        "juego.limite.login.rafaga=2",
+        "juego.limite.login.recarga=2",
+        "juego.limite.login.periodo=15m",
         // Los 429 se loguean (acotados); acá se provocan a propósito y no ensucian la salida.
         "logging.level.com.cleanarchgame.adapters.web.LimiteDePedidosFilter=ERROR" })
 @Import(ProteccionHttpTest.ConRelojManual.class)
@@ -67,6 +74,9 @@ class ProteccionHttpTest {
             "Se registraron demasiados jugadores desde tu conexión. Probá de nuevo más tarde.";
     private static final String MENSAJE_REGISTRO_GLOBAL =
             "Se registraron demasiados jugadores nuevos en poco tiempo. Probá de nuevo más tarde.";
+    private static final String MENSAJE_LOGIN =
+            "Demasiados intentos de entrar desde tu conexión. Probá de nuevo más tarde.";
+    private static final String CLAVE = "una-clave-segura";
 
     @Container
     @ServiceConnection
@@ -85,11 +95,19 @@ class ProteccionHttpTest {
     @Autowired
     RelojManual reloj;
 
+    @Autowired
+    JdbcTemplate jdbc;
+
+    @Autowired
+    GeneradorDeTokens tokens;
+
     @TestConfiguration
     static class ConRelojManual {
 
+        /** Reemplaza al reloj del sistema en toda la aplicación. */
         @Bean
-        RelojManual reloj() {
+        @Primary
+        RelojManual relojManual() {
             return new RelojManual();
         }
     }
@@ -98,7 +116,7 @@ class ProteccionHttpTest {
 
     @Test
     void un_cuerpo_que_declara_mas_de_8_KB_es_413_con_la_forma_de_los_errores_y_cors() throws Exception {
-        HttpResponse<String> respuesta = enviar(registro(UUID.randomUUID(), TOPE + 1).header("Origin", ORIGEN));
+        HttpResponse<String> respuesta = enviar(registro(TOPE + 1).header("Origin", ORIGEN));
 
         assertError(respuesta, 413, "cuerpo_demasiado_grande");
         assertThat(cuerpo(respuesta).get("mensaje").asText()).isEqualTo("El cuerpo de la petición es demasiado grande");
@@ -108,18 +126,18 @@ class ProteccionHttpTest {
 
     @Test
     void un_cuerpo_de_exactamente_8_KB_se_procesa() throws Exception {
-        UUID jugador = UUID.randomUUID();
+        String apodo = apodoUnico();
 
-        HttpResponse<String> respuesta = enviar(registro(jugador, TOPE));
+        HttpResponse<String> respuesta = enviar(registro(apodo, TOPE));
 
         assertThat(respuesta.statusCode()).as(respuesta.body()).isEqualTo(200);
-        assertThat(cuerpo(respuesta).get("apodo").asText()).isEqualTo("Ana");
+        assertThat(cuerpo(respuesta).get("partida").get("apodo").asText()).isEqualTo(apodo);
     }
 
     @Test
     void un_cuerpo_sin_content_length_que_se_pasa_al_leerlo_es_413() throws Exception {
         HttpResponse<String> respuesta =
-                enviar(registroEnChunks(UUID.randomUUID(), TOPE + 1).header("Origin", ORIGEN));
+                enviar(registroEnChunks(apodoUnico(), TOPE + 1).header("Origin", ORIGEN));
 
         assertError(respuesta, 413, "cuerpo_demasiado_grande");
         assertThat(respuesta.headers().firstValue("Access-Control-Allow-Origin")).contains(ORIGEN);
@@ -128,19 +146,18 @@ class ProteccionHttpTest {
 
     @Test
     void un_cuerpo_sin_content_length_dentro_del_tope_llega_entero() throws Exception {
-        UUID jugador = UUID.randomUUID();
+        String apodo = apodoUnico();
 
-        HttpResponse<String> respuesta = enviar(registroEnChunks(jugador, TOPE));
+        HttpResponse<String> respuesta = enviar(registroEnChunks(apodo, TOPE));
 
         assertThat(respuesta.statusCode()).as(respuesta.body()).isEqualTo(200);
-        assertThat(cuerpo(respuesta).get("apodo").asText()).isEqualTo("Ana");
-        assertThat(get("/api/partida", jugador).statusCode()).isEqualTo(200);
+        assertThat(cuerpo(respuesta).get("partida").get("apodo").asText()).isEqualTo(apodo);
+        assertThat(get("/api/partida", token(respuesta)).statusCode()).isEqualTo(200);
     }
 
     @Test
     void un_cuerpo_enorme_es_413_y_no_llega_a_tocar_la_partida() throws Exception {
-        UUID jugador = UUID.randomUUID();
-        assertThat(enviar(registro(jugador, 0)).statusCode()).isEqualTo(200);
+        String jugador = registrar();
         String antes = get("/api/partida", jugador).body();
 
         // 1 MB y no más: pasados los 2 MB (server.tomcat.max-swallow-size), Tomcat corta la conexión sin leer el resto
@@ -161,7 +178,6 @@ class ProteccionHttpTest {
                 + "Host: localhost\r\n"
                 + "Origin: " + ORIGEN + "\r\n"
                 + "X-Real-IP: " + ip + "\r\n"
-                + "X-Jugador-Id: " + UUID.randomUUID() + "\r\n"
                 + "Content-Type: application/json\r\n"
                 + "Transfer-Encoding: chunked\r\n"
                 + "Connection: close\r\n"
@@ -180,7 +196,7 @@ class ProteccionHttpTest {
 
     @Test
     void un_multipart_mal_formado_es_un_error_del_cliente_y_no_un_500() throws Exception {
-        HttpResponse<String> respuesta = enviar(pedido("/api/jugadores", UUID.randomUUID())
+        HttpResponse<String> respuesta = enviar(pedido("/api/jugadores", null)
                 .header("Content-Type", "multipart/form-data; boundary=limite")
                 .POST(HttpRequest.BodyPublishers.ofString("--limite\r\nesto no es un multipart")));
 
@@ -192,10 +208,10 @@ class ProteccionHttpTest {
     @Test
     void pasada_la_rafaga_es_429_con_retry_after_la_forma_de_los_errores_y_cors() throws Exception {
         for (int i = 0; i < 5; i++) {
-            assertThat(get("/api/partida", UUID.randomUUID()).statusCode()).as("pedido %d", i + 1).isEqualTo(404);
+            assertThat(get("/api/partida", null).statusCode()).as("pedido %d", i + 1).isEqualTo(401);
         }
 
-        HttpResponse<String> respuesta = enviar(pedido("/api/partida", UUID.randomUUID()).header("Origin", ORIGEN));
+        HttpResponse<String> respuesta = enviar(pedido("/api/partida", null).header("Origin", ORIGEN));
 
         assertError(respuesta, 429, "demasiados_pedidos");
         assertThat(cuerpo(respuesta).get("mensaje").asText()).isEqualTo(MENSAJE_GENERAL);
@@ -210,24 +226,23 @@ class ProteccionHttpTest {
     @Test
     void pasado_el_retry_after_vuelve_a_dejar_pasar() throws Exception {
         for (int i = 0; i < 5; i++) {
-            get("/api/partida", UUID.randomUUID());
+            get("/api/partida", null);
         }
-        HttpResponse<String> rechazado = get("/api/partida", UUID.randomUUID());
+        HttpResponse<String> rechazado = get("/api/partida", null);
         assertThat(rechazado.statusCode()).isEqualTo(429);
 
         reloj.avanzar(Duration.ofSeconds(Long.parseLong(rechazado.headers().firstValue("Retry-After").orElseThrow())));
 
-        assertThat(get("/api/partida", UUID.randomUUID()).statusCode()).isEqualTo(404);
-        assertThat(get("/api/partida", UUID.randomUUID()).statusCode()).isEqualTo(429);
+        assertThat(get("/api/partida", null).statusCode()).isEqualTo(401);
+        assertThat(get("/api/partida", null).statusCode()).isEqualTo(429);
     }
 
     @Test
     void el_registro_tiene_su_propio_balde_mas_estricto() throws Exception {
-        UUID jugador = UUID.randomUUID();
-        assertThat(enviar(registro(jugador, 0)).statusCode()).isEqualTo(200);
-        assertThat(enviar(registro(UUID.randomUUID(), 0)).statusCode()).isEqualTo(200);
+        String jugador = registrar();
+        assertThat(enviar(registro(0)).statusCode()).isEqualTo(200);
 
-        HttpResponse<String> tercero = enviar(registro(UUID.randomUUID(), 0));
+        HttpResponse<String> tercero = enviar(registro(0));
 
         assertError(tercero, 429, "demasiados_pedidos");
         assertThat(cuerpo(tercero).get("mensaje").asText()).isEqualTo(MENSAJE_REGISTRO);
@@ -243,7 +258,7 @@ class ProteccionHttpTest {
             // Cada registro desde una IP distinta: ninguna toca su propio límite, pero entre todas agotan el global.
             HttpResponse<String> respuesta = null;
             for (int i = 0; i <= 30; i++) {
-                respuesta = enviar(registro(UUID.randomUUID(), 0).setHeader("X-Real-IP", ipAlAzar()));
+                respuesta = enviar(registro(0).setHeader("X-Real-IP", ipAlAzar()));
                 if (respuesta.statusCode() != 200) {
                     break;
                 }
@@ -254,7 +269,7 @@ class ProteccionHttpTest {
             // 30 por hora: uno cada 2 minutos como mucho (menos si el reloj ya avanzó en otro test).
             assertThat(Long.parseLong(respuesta.headers().firstValue("Retry-After").orElseThrow())).isBetween(1L, 120L);
             // Es solo el registro: el resto de la API sigue andando.
-            assertThat(get("/api/partida", UUID.randomUUID()).statusCode()).isEqualTo(404);
+            assertThat(get("/api/partida", null).statusCode()).isEqualTo(401);
         } finally {
             // En una hora el balde global se llena otra vez, para los tests que registran después.
             reloj.avanzar(Duration.ofHours(1));
@@ -265,13 +280,13 @@ class ProteccionHttpTest {
     void las_otras_formas_de_escribir_la_ruta_del_registro_gastan_el_mismo_balde() throws Exception {
         // Spring MVC las lleva al mismo registro: si no gastaran del balde de registro, serían una forma de saltearlo.
         for (String ruta : List.of("/api/jugadores;x=1", "/api/%6Augadores")) {
-            HttpResponse<String> respuesta = enviar(pedido(ruta, UUID.randomUUID())
+            HttpResponse<String> respuesta = enviar(pedido(ruta, null)
                     .header("Content-Type", "application/json")
-                    .POST(HttpRequest.BodyPublishers.ofString("{\"apodo\":\"Ana\"}")));
+                    .POST(HttpRequest.BodyPublishers.ofByteArray(cuerpoDeRegistro(apodoUnico(), 0))));
             assertThat(respuesta.statusCode()).as(ruta).isEqualTo(200);
         }
 
-        assertError(enviar(registro(UUID.randomUUID(), 0)), 429, "demasiados_pedidos");
+        assertError(enviar(registro(0)), 429, "demasiados_pedidos");
     }
 
     @Test
@@ -281,10 +296,10 @@ class ProteccionHttpTest {
             assertThat(preflight.statusCode()).isEqualTo(200);
             assertThat(preflight.headers().firstValue("Access-Control-Allow-Origin")).contains(ORIGEN);
         }
-        assertThat(enviar(registro(UUID.randomUUID(), 0)).statusCode()).isEqualTo(200);
-        assertThat(enviar(registro(UUID.randomUUID(), 0)).statusCode()).isEqualTo(200);
-        assertThat(enviar(registro(UUID.randomUUID(), 0)).statusCode()).isEqualTo(429);
-        while (get("/api/partida", UUID.randomUUID()).statusCode() != 429) {
+        assertThat(enviar(registro(0)).statusCode()).isEqualTo(200);
+        assertThat(enviar(registro(0)).statusCode()).isEqualTo(200);
+        assertThat(enviar(registro(0)).statusCode()).isEqualTo(429);
+        while (get("/api/partida", null).statusCode() != 429) {
             // gasta lo que queda del balde general
         }
 
@@ -298,29 +313,44 @@ class ProteccionHttpTest {
     @Test
     void cada_ip_del_header_de_confianza_tiene_su_balde_y_lo_que_antepone_el_cliente_no_cuenta() throws Exception {
         for (int i = 0; i < 5; i++) {
-            get("/api/partida", UUID.randomUUID());
+            get("/api/partida", null);
         }
-        assertThat(get("/api/partida", UUID.randomUUID()).statusCode()).isEqualTo(429);
+        assertThat(get("/api/partida", null).statusCode()).isEqualTo(429);
 
         String otra = ipAlAzar();
         HttpResponse<String> desdeOtraIp = enviar(HttpRequest.newBuilder(URI.create(url("/api/partida")))
-                .header("X-Jugador-Id", UUID.randomUUID().toString())
                 .header("X-Real-IP", otra));
         HttpResponse<String> conOtraAdelante = enviar(HttpRequest.newBuilder(URI.create(url("/api/partida")))
-                .header("X-Jugador-Id", UUID.randomUUID().toString())
                 .header("X-Real-IP", otra + ", " + ip));
 
-        assertThat(desdeOtraIp.statusCode()).isEqualTo(404);
+        assertThat(desdeOtraIp.statusCode()).isEqualTo(401);
         assertThat(conOtraAdelante.statusCode()).isEqualTo(429);
+    }
+
+    @Test
+    void entrar_tiene_su_propio_balde_por_ip() throws Exception {
+        // Apodos que no existen y distintos cada vez: así no entra en juego el límite por apodo.
+        assertError(entrar(apodoUnico(), CLAVE), 401, "credenciales_invalidas");
+        assertError(entrar(apodoUnico(), CLAVE), 401, "credenciales_invalidas");
+
+        HttpResponse<String> tercero = entrar(apodoUnico(), CLAVE);
+
+        assertError(tercero, 429, "demasiados_pedidos");
+        assertThat(cuerpo(tercero).get("mensaje").asText()).isEqualTo(MENSAJE_LOGIN);
+        // 2 cada 15 minutos: uno cada 7 minutos y medio.
+        assertThat(tercero.headers().firstValue("Retry-After")).contains("450");
+        // El resto de la API sigue andando para esa IP: el balde general todavía tiene tokens.
+        assertThat(get("/api/partida", null).statusCode()).isEqualTo(401);
     }
 
     // ---------------------------------------------------------------- headers de seguridad
 
     @Test
     void todas_las_respuestas_llevan_los_headers_de_seguridad() throws Exception {
-        UUID jugador = UUID.randomUUID();
+        HttpResponse<String> registro = enviar(registro(0));
+        String jugador = token(registro);
         List<HttpResponse<String>> respuestas = List.of(
-                enviar(registro(jugador, 0)),
+                registro,
                 get("/api/partida", jugador),
                 enviar(HttpRequest.newBuilder(URI.create(url("/api/partida"))).header("X-Real-IP", ip)),
                 get("/api/no-existe", jugador),
@@ -328,14 +358,14 @@ class ProteccionHttpTest {
                 enviar(pedido("/api/jugadores", jugador).setHeader("X-Real-IP", ipAlAzar())),
                 preflight("/api/partida"),
                 enviar(pedido("/api/partida", jugador).header("Origin", "http://evil.example")),
-                enviar(registro(UUID.randomUUID(), TOPE + 1).setHeader("X-Real-IP", ipAlAzar())));
+                enviar(registro(TOPE + 1).setHeader("X-Real-IP", ipAlAzar())));
         // Gasta el balde general de esta IP, que ya hizo 4 pedidos a la API.
         HttpResponse<String> limitada = get("/api/partida", jugador);
         while (limitada.statusCode() != 429) {
             limitada = get("/api/partida", jugador);
         }
 
-        assertThat(respuestas).extracting(HttpResponse::statusCode).containsExactly(200, 200, 400, 404, 404, 405,
+        assertThat(respuestas).extracting(HttpResponse::statusCode).containsExactly(200, 200, 401, 404, 404, 405,
                 200, 403, 413);
         for (HttpResponse<String> respuesta : respuestas) {
             assertHeadersDeSeguridad(respuesta);
@@ -345,26 +375,58 @@ class ProteccionHttpTest {
 
     @Test
     void hsts_solo_cuando_el_pedido_llego_por_https_segun_el_proxy() throws Exception {
-        UUID jugador = UUID.randomUUID();
-
-        HttpResponse<String> porHttp = get("/api/partida", jugador);
-        HttpResponse<String> porHttps = enviar(pedido("/api/partida", jugador).header("X-Forwarded-Proto", "https"));
+        HttpResponse<String> porHttp = get("/api/partida", null);
+        HttpResponse<String> porHttps = enviar(pedido("/api/partida", null).header("X-Forwarded-Proto", "https"));
 
         assertThat(porHttp.headers().firstValue("Strict-Transport-Security")).isEmpty();
         assertThat(porHttps.headers().firstValue("Strict-Transport-Security"))
                 .contains("max-age=31536000; includeSubDomains");
-        assertError(porHttps, 404, "no_encontrado");
+        assertError(porHttps, 401, "sin_sesion");
+    }
+
+    // ---------------------------------------------------------------- CORS de las sesiones
+
+    @Test
+    void la_preflight_de_cerrar_sesion_con_authorization_esta_permitida() throws Exception {
+        HttpResponse<String> respuesta = preflight("/api/sesiones/actual", "DELETE", "authorization");
+
+        assertThat(respuesta.statusCode()).isEqualTo(200);
+        assertThat(respuesta.headers().firstValue("Access-Control-Allow-Origin")).contains(ORIGEN);
+        assertThat(respuesta.headers().firstValue("Access-Control-Allow-Methods").orElse("")).contains("DELETE");
+        assertThat(respuesta.headers().firstValue("Access-Control-Allow-Headers").orElse(""))
+                .containsIgnoringCase("authorization");
+    }
+
+    // ---------------------------------------------------------------- sin administrador
+
+    @Test
+    void sin_admin_configurado_nadie_entra_como_admin() throws Exception {
+        // Ni con el apodo y la contraseña que tendría un admin...
+        assertError(entrar("jefa", "una-clave-larga-123"), 401, "credenciales_invalidas");
+
+        // ...ni con una sesión de admin vigente que quedó de cuando sí había uno.
+        String token = "token-de-un-admin-de-antes";
+        jdbc.update("insert into sesion (hash_token, jugador_id, es_admin, creada_en, vence_en)"
+                + " values (?, null, true, ?, ?)", tokens.hashDe(token), Timestamp.from(reloj.instant()),
+                Timestamp.from(reloj.instant().plus(Duration.ofHours(1))));
+        for (String ruta : List.of("/api/admin/jugadores", "/api/admin/jugadores/" + UUID.randomUUID()
+                + "/estadisticas")) {
+            assertError(get(ruta, token), 401, "sin_sesion");
+        }
+        // Y un jugador sigue sin entrar a las rutas del admin.
+        assertError(get("/api/admin/jugadores", registrar()), 403, "prohibido");
     }
 
     // ---------------------------------------------------------------- límites de Tomcat
 
     @Test
     void headers_de_mas_de_8_KB_no_llegan_a_la_aplicacion() throws Exception {
-        HttpResponse<String> respuesta = enviar(pedido("/api/partida", UUID.randomUUID())
+        HttpResponse<String> respuesta = enviar(pedido("/api/partida", null)
                 .header("X-Relleno", "a".repeat(9 * 1024)));
 
         assertThat(respuesta.statusCode()).isEqualTo(400);
-        assertThat(respuesta.body()).doesNotContain("no_encontrado");
+        // La aplicación habría respondido 401 por la falta de token.
+        assertThat(respuesta.body()).doesNotContain("sin_sesion");
     }
 
     // ---------------------------------------------------------------- ayudas
@@ -378,46 +440,83 @@ class ProteccionHttpTest {
         return "http://localhost:" + puerto + ruta;
     }
 
-    /** Un pedido desde la IP de este test, como lo dejaría pasar el borde de Railway. */
-    private HttpRequest.Builder pedido(String ruta, UUID jugador) {
-        return HttpRequest.newBuilder(URI.create(url(ruta)))
-                .header("X-Jugador-Id", jugador.toString())
-                .header("X-Real-IP", ip);
+    /**
+     * Un pedido desde la IP de este test, como lo dejaría pasar el borde de Railway, con el token del jugador o sin
+     * {@code Authorization} si es null.
+     */
+    private HttpRequest.Builder pedido(String ruta, String token) {
+        HttpRequest.Builder pedido = HttpRequest.newBuilder(URI.create(url(ruta))).header("X-Real-IP", ip);
+        if (token != null) {
+            pedido.header("Authorization", "Bearer " + token);
+        }
+        return pedido;
     }
 
-    private HttpResponse<String> get(String ruta, UUID jugador) throws IOException, InterruptedException {
-        return enviar(pedido(ruta, jugador).GET());
+    private HttpResponse<String> get(String ruta, String token) throws IOException, InterruptedException {
+        return enviar(pedido(ruta, token).GET());
     }
 
     private HttpResponse<String> enviar(HttpRequest.Builder pedido) throws IOException, InterruptedException {
         return http.send(pedido.build(), HttpResponse.BodyHandlers.ofString());
     }
 
-    /** Un registro válido, rellenado con espacios hasta {@code largo} bytes si hace falta. */
-    private HttpRequest.Builder registro(UUID jugador, int largo) {
-        return pedido("/api/jugadores", jugador)
+    /** Un apodo que ningún otro test usa: todos comparten la base, y un apodo no se puede repetir. */
+    private static String apodoUnico() {
+        return "Ana-" + UUID.randomUUID().toString().substring(0, 8);
+    }
+
+    /** Un registro válido con un apodo nuevo, rellenado con espacios hasta {@code largo} bytes si hace falta. */
+    private HttpRequest.Builder registro(int largo) {
+        return registro(apodoUnico(), largo);
+    }
+
+    private HttpRequest.Builder registro(String apodo, int largo) {
+        return pedido("/api/jugadores", null)
                 .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofByteArray(cuerpoDeRegistro(largo)));
+                .POST(HttpRequest.BodyPublishers.ofByteArray(cuerpoDeRegistro(apodo, largo)));
     }
 
     /** El mismo registro sin {@code Content-Length}: viaja en chunks y el servidor no sabe el largo de antemano. */
-    private HttpRequest.Builder registroEnChunks(UUID jugador, int largo) {
-        byte[] cuerpo = cuerpoDeRegistro(largo);
-        return pedido("/api/jugadores", jugador)
+    private HttpRequest.Builder registroEnChunks(String apodo, int largo) {
+        byte[] cuerpo = cuerpoDeRegistro(apodo, largo);
+        return pedido("/api/jugadores", null)
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofInputStream(() -> new ByteArrayInputStream(cuerpo)));
     }
 
-    private static byte[] cuerpoDeRegistro(int largo) {
-        String json = "{\"apodo\":\"Ana\"}";
+    private static byte[] cuerpoDeRegistro(String apodo, int largo) {
+        String json = "{\"apodo\":\"" + apodo + "\",\"contrasena\":\"" + CLAVE + "\"}";
         return (json + " ".repeat(Math.max(0, largo - json.length()))).getBytes(StandardCharsets.UTF_8);
     }
 
+    /** Registra a un jugador nuevo y devuelve el token de su sesión. */
+    private String registrar() throws IOException, InterruptedException {
+        HttpResponse<String> respuesta = enviar(registro(0));
+        assertThat(respuesta.statusCode()).as(respuesta.body()).isEqualTo(200);
+        return token(respuesta);
+    }
+
+    private static String token(HttpResponse<String> sesion) {
+        return cuerpo(sesion).get("token").asText();
+    }
+
+    private HttpResponse<String> entrar(String apodo, String contrasena) throws IOException, InterruptedException {
+        return enviar(pedido("/api/sesiones", null)
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(
+                        "{\"apodo\":\"" + apodo + "\",\"contrasena\":\"" + contrasena + "\"}")));
+    }
+
     private HttpResponse<String> preflight(String ruta) throws IOException, InterruptedException {
+        return preflight(ruta, "POST", "content-type,authorization");
+    }
+
+    private HttpResponse<String> preflight(String ruta, String metodo, String headers)
+            throws IOException, InterruptedException {
         return enviar(HttpRequest.newBuilder(URI.create(url(ruta)))
                 .header("Origin", ORIGEN)
-                .header("Access-Control-Request-Method", "POST")
-                .header("Access-Control-Request-Headers", "content-type,x-jugador-id")
+                .header("Access-Control-Request-Method", metodo)
+                .header("Access-Control-Request-Headers", headers)
                 .header("X-Real-IP", ip)
                 .method("OPTIONS", HttpRequest.BodyPublishers.noBody()));
     }
@@ -490,7 +589,7 @@ class ProteccionHttpTest {
         assertThat(headers.firstValue("X-Frame-Options")).as(cual).contains("DENY");
     }
 
-    /** Un reloj que solo avanza cuando el test lo dice; el límite de pedidos lo toma del contexto. */
+    /** Un reloj que solo avanza cuando el test lo dice; la aplicación lo toma del contexto. */
     static final class RelojManual extends Clock {
 
         private volatile Instant ahora = Instant.parse("2026-01-01T00:00:00Z");

@@ -7,17 +7,18 @@ import com.cleanarchgame.application.vista.VistaPartida;
 import com.cleanarchgame.application.vista.VistaRonda;
 import com.cleanarchgame.domain.Camino;
 import java.util.UUID;
+import org.springframework.http.HttpHeaders;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Rutas del combate. Traduce HTTP a casos de uso y nada más: las reglas viven en el dominio. */
+/**
+ * Rutas del combate. Traduce HTTP a casos de uso y nada más: las reglas viven en el dominio. Los ids del contenido son
+ * cortos: un valor más largo que {@value Campos#LARGO_MAXIMO} no es un id, y no se busca ni se repite en un error.
+ */
 @RestController
 public class CombateController {
-
-    /** Los ids del contenido son cortos: un valor más largo no es un id, y no se busca ni se repite en un error. */
-    private static final int LARGO_MAXIMO_DE_ID = 100;
 
     /** Cuerpo de {@code POST /api/combates}. */
     public record IniciarRequest(String enemigoId) {}
@@ -34,61 +35,48 @@ public class CombateController {
     private final IniciarCombateUseCase iniciar;
     private final LanzarHechizoUseCase lanzar;
     private final ElegirCaminoUseCase elegirCamino;
-    private final JugadorIdResolver jugadorIdResolver;
+    private final SesionResolver sesion;
     private final UseCaseTransaccional transaccion;
 
     public CombateController(IniciarCombateUseCase iniciar, LanzarHechizoUseCase lanzar,
-            ElegirCaminoUseCase elegirCamino, JugadorIdResolver jugadorIdResolver, UseCaseTransaccional transaccion) {
+            ElegirCaminoUseCase elegirCamino, SesionResolver sesion, UseCaseTransaccional transaccion) {
         this.iniciar = iniciar;
         this.lanzar = lanzar;
         this.elegirCamino = elegirCamino;
-        this.jugadorIdResolver = jugadorIdResolver;
+        this.sesion = sesion;
         this.transaccion = transaccion;
     }
 
     @PostMapping("/api/combates")
     public VistaPartida iniciar(
-            @RequestHeader(value = JugadorIdResolver.HEADER, required = false) String header,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
             @RequestBody IniciarRequest cuerpo) {
-        UUID jugadorId = jugadorIdResolver.resolver(header);
-        String enemigoId = requerido(cuerpo.enemigoId(), "enemigoId");
+        UUID jugadorId = sesion.jugador(authorization);
+        String enemigoId = Campos.noVacio(cuerpo.enemigoId(), "enemigoId");
         return transaccion.ejecutar(() -> iniciar.ejecutar(jugadorId, enemigoId));
     }
 
+    /**
+     * La partida se guarda y la ronda se anota en la misma transacción: si anotarla falla, la partida tampoco cambia,
+     * y de dos lanzamientos simultáneos de la misma ronda queda uno solo.
+     */
     @PostMapping("/api/combates/actual/hechizos")
     public VistaRonda lanzar(
-            @RequestHeader(value = JugadorIdResolver.HEADER, required = false) String header,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
             @RequestBody HechizoRequest cuerpo) {
-        UUID jugadorId = jugadorIdResolver.resolver(header);
-        int ronda = requerido(cuerpo.ronda(), "ronda");
-        String hechizoId = requerido(cuerpo.hechizoId(), "hechizoId");
+        UUID jugadorId = sesion.jugador(authorization);
+        int ronda = Campos.requerido(cuerpo.ronda(), "ronda");
+        String hechizoId = Campos.noVacio(cuerpo.hechizoId(), "hechizoId");
         return transaccion.ejecutar(() -> lanzar.ejecutar(jugadorId, ronda, hechizoId));
     }
 
     @PostMapping("/api/combates/actual/camino")
     public VistaPartida elegirCamino(
-            @RequestHeader(value = JugadorIdResolver.HEADER, required = false) String header,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
             @RequestBody CaminoRequest cuerpo) {
-        UUID jugadorId = jugadorIdResolver.resolver(header);
-        Camino camino = parsearCamino(requerido(cuerpo.camino(), "camino"));
+        UUID jugadorId = sesion.jugador(authorization);
+        Camino camino = parsearCamino(Campos.noVacio(cuerpo.camino(), "camino"));
         return transaccion.ejecutar(() -> elegirCamino.ejecutar(jugadorId, camino));
-    }
-
-    private static String requerido(String valor, String campo) {
-        if (valor == null || valor.isBlank()) {
-            throw new DatosInvalidosException("Falta el campo " + campo);
-        }
-        if (valor.length() > LARGO_MAXIMO_DE_ID) {
-            throw new DatosInvalidosException("El campo " + campo + " es demasiado largo");
-        }
-        return valor;
-    }
-
-    private static int requerido(Integer valor, String campo) {
-        if (valor == null) {
-            throw new DatosInvalidosException("Falta el campo " + campo);
-        }
-        return valor;
     }
 
     private static Camino parsearCamino(String valor) {

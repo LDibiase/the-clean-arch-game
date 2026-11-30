@@ -2,9 +2,14 @@ package com.cleanarchgame.adapters.web;
 
 import com.cleanarchgame.application.BajarDeCalabozoUseCase;
 import com.cleanarchgame.application.RegistrarJugadorUseCase;
+import com.cleanarchgame.application.VerEstadisticasUseCase;
 import com.cleanarchgame.application.VerPartidaUseCase;
+import com.cleanarchgame.application.vista.VistaEstadisticas;
 import com.cleanarchgame.application.vista.VistaPartida;
+import com.cleanarchgame.application.vista.VistaSesion;
 import java.util.UUID;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -15,44 +20,68 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 public class PartidaController {
 
+    private static final String APODO_EN_USO = "Ese apodo ya está en uso. Probá con otro.";
+
     /** Cuerpo de {@code POST /api/jugadores}. */
-    public record RegistroRequest(String apodo) {}
+    public record RegistroRequest(String apodo, String contrasena) {
+
+        /** Sin la contraseña, para que se pueda loguear sin filtrarla. */
+        @Override
+        public String toString() {
+            return "RegistroRequest[apodo=" + apodo + ", contrasena=***]";
+        }
+    }
 
     private final RegistrarJugadorUseCase registrar;
     private final VerPartidaUseCase ver;
     private final BajarDeCalabozoUseCase bajar;
-    private final JugadorIdResolver jugadorIdResolver;
+    private final VerEstadisticasUseCase estadisticas;
+    private final SesionResolver sesion;
     private final UseCaseTransaccional transaccion;
 
     public PartidaController(RegistrarJugadorUseCase registrar, VerPartidaUseCase ver, BajarDeCalabozoUseCase bajar,
-            JugadorIdResolver jugadorIdResolver, UseCaseTransaccional transaccion) {
+            VerEstadisticasUseCase estadisticas, SesionResolver sesion, UseCaseTransaccional transaccion) {
         this.registrar = registrar;
         this.ver = ver;
         this.bajar = bajar;
-        this.jugadorIdResolver = jugadorIdResolver;
+        this.estadisticas = estadisticas;
+        this.sesion = sesion;
         this.transaccion = transaccion;
     }
 
+    /**
+     * Crea la cuenta, la partida y la primera sesión, todo o nada. Si dos registros del mismo apodo llegan a la vez,
+     * los dos lo ven libre y el segundo choca con el índice único de la base al guardar: para el jugador es lo mismo
+     * que un apodo tomado.
+     */
     @PostMapping("/api/jugadores")
-    public VistaPartida registrar(
-            @RequestHeader(value = JugadorIdResolver.HEADER, required = false) String header,
-            @RequestBody RegistroRequest cuerpo) {
-        UUID jugadorId = jugadorIdResolver.resolver(header);
-        if (cuerpo.apodo() == null) {
-            throw new DatosInvalidosException("Falta el apodo");
+    public VistaSesion registrar(@RequestBody RegistroRequest cuerpo) {
+        String apodo = Campos.requerido(cuerpo.apodo(), "apodo");
+        String contrasena = Campos.requerido(cuerpo.contrasena(), "contrasena");
+        try {
+            return transaccion.ejecutar(() -> registrar.ejecutar(apodo, contrasena));
+        } catch (DataIntegrityViolationException e) {
+            throw new DatosInvalidosException(APODO_EN_USO);
         }
-        return transaccion.ejecutar(() -> registrar.ejecutar(jugadorId, cuerpo.apodo()));
     }
 
     @GetMapping("/api/partida")
-    public VistaPartida ver(@RequestHeader(value = JugadorIdResolver.HEADER, required = false) String header) {
-        UUID jugadorId = jugadorIdResolver.resolver(header);
+    public VistaPartida ver(@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
+        UUID jugadorId = sesion.jugador(authorization);
         return transaccion.ejecutar(() -> ver.ejecutar(jugadorId));
     }
 
     @PostMapping("/api/partida/bajar")
-    public VistaPartida bajar(@RequestHeader(value = JugadorIdResolver.HEADER, required = false) String header) {
-        UUID jugadorId = jugadorIdResolver.resolver(header);
+    public VistaPartida bajar(
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
+        UUID jugadorId = sesion.jugador(authorization);
         return transaccion.ejecutar(() -> bajar.ejecutar(jugadorId));
+    }
+
+    @GetMapping("/api/partida/estadisticas")
+    public VistaEstadisticas estadisticas(
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
+        UUID jugadorId = sesion.jugador(authorization);
+        return transaccion.ejecutar(() -> estadisticas.ejecutar(jugadorId));
     }
 }

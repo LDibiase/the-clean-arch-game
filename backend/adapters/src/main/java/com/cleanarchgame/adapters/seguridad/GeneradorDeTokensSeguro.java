@@ -7,10 +7,8 @@ import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.HexFormat;
-import org.springframework.stereotype.Component;
 
 /** Tokens de 32 bytes aleatorios (Base64 URL sin padding, 43 caracteres); de cada uno se guarda su SHA-256 en hex. */
-@Component
 public class GeneradorDeTokensSeguro implements GeneradorDeTokens {
 
     /** Más largo que cualquier token que emitimos: no vale la pena resumir basura de tamaño arbitrario. */

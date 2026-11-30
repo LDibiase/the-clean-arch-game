@@ -23,4 +23,9 @@ public class UseCaseTransaccional {
     public <T> T ejecutar(Supplier<T> casoDeUso) {
         return transaccion.execute(status -> casoDeUso.get());
     }
+
+    /** Para un caso de uso que no devuelve nada. */
+    public void ejecutar(Runnable casoDeUso) {
+        transaccion.executeWithoutResult(status -> casoDeUso.run());
+    }
 }

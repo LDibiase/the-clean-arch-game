@@ -7,14 +7,12 @@ import java.security.NoSuchAlgorithmException;
 import java.util.Base64;
 import java.util.regex.Pattern;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
-import org.springframework.stereotype.Component;
 
 /**
  * Hashea contraseñas con bcrypt (costo 10). Bcrypt solo lee los primeros 72 bytes de su entrada, y una contraseña
  * válida de 64 caracteres puede pasarlos (acentos, emojis); por eso la clave se condensa antes con SHA-256 y se pasa
  * a bcrypt en Base64 (44 caracteres ASCII): así cuenta toda la clave.
  */
-@Component
 public class HasheadorBcrypt implements HasheadorDeContrasenas {
 
     private static final Pattern FORMA_DE_HASH = Pattern.compile("\\$2[aby]\\$\\d{2}\\$[./A-Za-z0-9]{53}");

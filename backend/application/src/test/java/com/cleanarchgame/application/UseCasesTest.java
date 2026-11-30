@@ -4,8 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.cleanarchgame.application.fakes.FakeCalabozoRepository;
+import com.cleanarchgame.application.fakes.FakeCuentaRepository;
 import com.cleanarchgame.application.fakes.FakePartidaRepository;
 import com.cleanarchgame.application.fakes.FakeRegistroDeRondas;
+import com.cleanarchgame.application.fakes.FakeSesionRepository;
+import com.cleanarchgame.application.fakes.GeneradorDeTokensFalso;
+import com.cleanarchgame.application.fakes.HasheadorFalso;
 import com.cleanarchgame.application.vista.VistaCombate;
 import com.cleanarchgame.application.vista.VistaEnemigo;
 import com.cleanarchgame.application.vista.VistaHechizo;
@@ -14,10 +18,12 @@ import com.cleanarchgame.application.vista.VistaPartidaAssembler;
 import com.cleanarchgame.application.vista.VistaOpcion;
 import com.cleanarchgame.application.vista.VistaRonda;
 import com.cleanarchgame.application.vista.VistaSituacion;
+import com.cleanarchgame.domain.Apodo;
 import com.cleanarchgame.domain.Barajador;
 import com.cleanarchgame.domain.Calabozo;
 import com.cleanarchgame.domain.Camino;
 import com.cleanarchgame.domain.Combate;
+import com.cleanarchgame.domain.DatoInvalidoException;
 import com.cleanarchgame.domain.Efectividad;
 import com.cleanarchgame.domain.EstadoCombate;
 import com.cleanarchgame.domain.Fixtures;
@@ -32,6 +38,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -49,9 +56,12 @@ class UseCasesTest {
     };
 
     private static final Instant AHORA = Instant.parse("2026-03-04T10:15:30Z");
+    private static final String CLAVE = "una-clave-segura";
 
-    private final UUID jugador = UUID.randomUUID();
+    /** El jugador de cada test: al registrarse pasa a ser el id que le dio el caso de uso. */
+    private UUID jugador = UUID.randomUUID();
 
+    private FakeCuentaRepository cuentas;
     private FakePartidaRepository partidas;
     private FakeCalabozoRepository calabozos;
     private FakeRegistroDeRondas registro;
@@ -69,17 +79,26 @@ class UseCasesTest {
     }
 
     private void armar(Barajador barajador, Calabozo... contenido) {
+        cuentas = new FakeCuentaRepository();
         partidas = new FakePartidaRepository();
         registro = new FakeRegistroDeRondas();
         calabozos = new FakeCalabozoRepository(contenido);
         assembler = new VistaPartidaAssembler(calabozos, REPO_URL);
-        registrar = new RegistrarJugadorUseCase(partidas, assembler);
+        registrar = new RegistrarJugadorUseCase(cuentas, partidas, new FakeSesionRepository(), new HasheadorFalso(),
+                new GeneradorDeTokensFalso(), Optional.empty(), Clock.fixed(AHORA, ZoneOffset.UTC), assembler);
         ver = new VerPartidaUseCase(partidas, assembler);
         iniciar = new IniciarCombateUseCase(partidas, calabozos, barajador, assembler);
         lanzar = new LanzarHechizoUseCase(partidas, calabozos, barajador, assembler, registro,
                 Clock.fixed(AHORA, ZoneOffset.UTC));
         elegirCamino = new ElegirCaminoUseCase(partidas, calabozos, barajador, assembler);
         bajar = new BajarDeCalabozoUseCase(partidas, calabozos, assembler);
+    }
+
+    /** Registra al jugador y se queda con el id que le dio el caso de uso: con ese id juega el resto del test. */
+    private VistaPartida registrarJugador(String apodo) {
+        VistaPartida partida = registrar.ejecutar(apodo, CLAVE).partida();
+        jugador = cuentas.buscarPorApodo(Apodo.normalizar(apodo)).orElseThrow().jugadorId();
+        return partida;
     }
 
     /** Lanza siempre el hechizo "a" (CRITICO) hasta que el combate deje de estar EN_CURSO. */
@@ -104,7 +123,7 @@ class UseCasesTest {
 
     @Test
     void registrar_crea_partida_en_calabozo_1() {
-        VistaPartida vista = registrar.ejecutar(jugador, "Ana");
+        VistaPartida vista = registrarJugador("Ana");
 
         assertThat(vista.apodo()).isEqualTo("Ana");
         assertThat(vista.calabozo().numero()).isEqualTo(1);
@@ -121,13 +140,15 @@ class UseCasesTest {
     }
 
     @Test
-    void registrar_dos_veces_no_pisa_el_progreso() {
-        registrar.ejecutar(jugador, "Ana");
+    void registrar_el_mismo_apodo_otra_vez_falla_y_no_pisa_el_progreso() {
+        registrarJugador("Ana");
         iniciar.ejecutar(jugador, "m1");
         int guardadosAntes = partidas.guardados();
 
-        VistaPartida vista = registrar.ejecutar(jugador, "Otro apodo");
+        assertThatThrownBy(() -> registrar.ejecutar("ana", "otra-clave-larga"))
+                .isInstanceOf(DatoInvalidoException.class);
 
+        VistaPartida vista = ver.ejecutar(jugador);
         assertThat(vista.apodo()).isEqualTo("Ana");
         assertThat(vista.combate()).isNotNull();
         assertThat(vista.combate().enemigoId()).isEqualTo("m1");
@@ -136,7 +157,7 @@ class UseCasesTest {
 
     @Test
     void registrar_con_apodo_invalido_no_guarda() {
-        assertThatThrownBy(() -> registrar.ejecutar(jugador, "  "))
+        assertThatThrownBy(() -> registrar.ejecutar("  ", CLAVE))
                 .isInstanceOf(IllegalArgumentException.class);
 
         assertThat(partidas.guardados()).isZero();
@@ -163,7 +184,7 @@ class UseCasesTest {
 
     @Test
     void ver_partida_no_guarda() {
-        registrar.ejecutar(jugador, "Ana");
+        registrarJugador("Ana");
         int guardadosAntes = partidas.guardados();
 
         ver.ejecutar(jugador);
@@ -185,7 +206,7 @@ class UseCasesTest {
         assertThat(nombresDeComponentes(VistaCombate.class)).containsExactly("enemigoId", "vidaEnemigo",
                 "vidaMaxima", "corazones", "corazonesMaximos", "estado", "ronda", "situacion");
 
-        registrar.ejecutar(jugador, "Ana");
+        registrarJugador("Ana");
         String vista = iniciar.ejecutar(jugador, "m1").toString();
 
         assertThat(vista).doesNotContain("CRITICO", "PARCIAL", "ERROR", "Explicacion", "codigo arreglado");
@@ -197,7 +218,7 @@ class UseCasesTest {
 
     @Test
     void iniciar_combate_muestra_combate_con_valores_iniciales() {
-        registrar.ejecutar(jugador, "Ana");
+        registrarJugador("Ana");
 
         VistaCombate combate = iniciar.ejecutar(jugador, "m1").combate();
 
@@ -218,7 +239,7 @@ class UseCasesTest {
 
     @Test
     void vida_maxima_depende_del_tipo_de_enemigo() {
-        registrar.ejecutar(jugador, "Ana");
+        registrarJugador("Ana");
         vencer("m1");
         vencer("m2");
 
@@ -233,7 +254,7 @@ class UseCasesTest {
     @Test
     void ver_partida_dos_veces_devuelve_misma_situacion_y_mismo_orden() {
         armar(ROTADOR, Fixtures.calabozo(1), Fixtures.calabozo(2));
-        registrar.ejecutar(jugador, "Ana");
+        registrarJugador("Ana");
         iniciar.ejecutar(jugador, "m1");
         List<String> ordenDelCombate = partidas.buscar(jugador).orElseThrow().combate().orElseThrow().ordenHechizos();
 
@@ -250,7 +271,7 @@ class UseCasesTest {
 
     @Test
     void lanzar_hechizo_guarda_y_devuelve_resultado_con_partida_actualizada() {
-        registrar.ejecutar(jugador, "Ana");
+        registrarJugador("Ana");
         iniciar.ejecutar(jugador, "m1");
         int guardadosAntes = partidas.guardados();
 
@@ -269,7 +290,7 @@ class UseCasesTest {
 
     @Test
     void lanzar_un_critico_devuelve_las_otras_opciones_en_la_vista() {
-        registrar.ejecutar(jugador, "Ana");
+        registrarJugador("Ana");
         iniciar.ejecutar(jugador, "m1");
 
         VistaRonda ronda = lanzar.ejecutar(jugador, 0, "a");
@@ -281,7 +302,7 @@ class UseCasesTest {
 
     @Test
     void lanzar_hechizo_erroneo_resta_un_corazon_y_no_da_codigo_arreglado() {
-        registrar.ejecutar(jugador, "Ana");
+        registrarJugador("Ana");
         iniciar.ejecutar(jugador, "m1");
 
         VistaRonda ronda = lanzar.ejecutar(jugador, 0, "c");
@@ -297,7 +318,7 @@ class UseCasesTest {
 
     @Test
     void combate_perdido_o_ganado_no_expone_situacion() {
-        registrar.ejecutar(jugador, "Ana");
+        registrarJugador("Ana");
         iniciar.ejecutar(jugador, "m1");
         VistaPartida perdido = null;
         for (int i = 0; i < 5; i++) {
@@ -314,7 +335,7 @@ class UseCasesTest {
 
     @Test
     void lanzar_con_una_ronda_ya_jugada_no_guarda_ni_cambia_la_partida() {
-        registrar.ejecutar(jugador, "Ana");
+        registrarJugador("Ana");
         int ronda = iniciar.ejecutar(jugador, "m1").combate().ronda();
         VistaPartida trasElPrimero = lanzar.ejecutar(jugador, ronda, "a").partida();
         int guardadosAntes = partidas.guardados();
@@ -328,7 +349,7 @@ class UseCasesTest {
 
     @Test
     void un_lanzamiento_con_una_ronda_del_combate_anterior_no_se_juega_contra_el_siguiente() {
-        registrar.ejecutar(jugador, "Ana");
+        registrarJugador("Ana");
         // Una pestaña se queda con esta pantalla: la primera ronda contra m1.
         int rondaVieja = iniciar.ejecutar(jugador, "m1").combate().ronda();
         lanzar.ejecutar(jugador, rondaVieja, "a");
@@ -346,7 +367,7 @@ class UseCasesTest {
 
     @Test
     void la_vista_muestra_la_ronda_que_sigue_en_la_partida_tambien_despues_de_bajar() {
-        registrar.ejecutar(jugador, "Ana");
+        registrarJugador("Ana");
         assertThat(iniciar.ejecutar(jugador, "m1").combate().ronda()).isZero();
         lanzar.ejecutar(jugador, 0, "c");
         lanzar.ejecutar(jugador, 1, "a");
@@ -383,7 +404,7 @@ class UseCasesTest {
 
     @Test
     void lanzar_anota_la_ronda_con_lo_que_se_jugo() {
-        registrar.ejecutar(jugador, "Ana");
+        registrarJugador("Ana");
         iniciar.ejecutar(jugador, "m1");
 
         lanzar.ejecutar(jugador, 0, "b");
@@ -394,7 +415,7 @@ class UseCasesTest {
 
     @Test
     void la_ronda_que_gana_el_combate_se_anota_como_ganado() {
-        registrar.ejecutar(jugador, "Ana");
+        registrarJugador("Ana");
         vencer("m1");
 
         assertThat(registro.todas()).hasSize(2);
@@ -404,7 +425,7 @@ class UseCasesTest {
 
     @Test
     void la_que_deja_sin_corazones_se_anota_como_perdido() {
-        registrar.ejecutar(jugador, "Ana");
+        registrarJugador("Ana");
         VistaPartida vista = iniciar.ejecutar(jugador, "m1");
         while (vista.combate().estado().equals("EN_CURSO")) {
             vista = lanzar.ejecutar(jugador, vista.combate().ronda(), "c").partida();
@@ -418,7 +439,7 @@ class UseCasesTest {
 
     @Test
     void un_lanzamiento_rechazado_no_anota_nada() {
-        registrar.ejecutar(jugador, "Ana");
+        registrarJugador("Ana");
         int ronda = iniciar.ejecutar(jugador, "m1").combate().ronda();
         lanzar.ejecutar(jugador, ronda, "a");
         assertThat(registro.todas()).hasSize(1);
@@ -432,7 +453,7 @@ class UseCasesTest {
 
     @Test
     void la_ronda_que_vence_al_boss_se_anota_en_su_calabozo_aunque_despues_se_baje() {
-        registrar.ejecutar(jugador, "Ana");
+        registrarJugador("Ana");
         vencer("m1");
         vencer("m2");
         vencer("boss");
@@ -449,7 +470,7 @@ class UseCasesTest {
 
     @Test
     void hechizo_inexistente_no_guarda() {
-        registrar.ejecutar(jugador, "Ana");
+        registrarJugador("Ana");
         iniciar.ejecutar(jugador, "m1");
         int guardadosAntes = partidas.guardados();
 
@@ -493,7 +514,7 @@ class UseCasesTest {
 
     @Test
     void disponible_es_solo_el_siguiente_en_orden() {
-        VistaPartida inicio = registrar.ejecutar(jugador, "Ana");
+        VistaPartida inicio = registrarJugador("Ana");
 
         assertThat(enemigo(inicio, "m1").disponible()).isTrue();
         assertThat(enemigo(inicio, "m2").disponible()).isFalse();
@@ -511,7 +532,7 @@ class UseCasesTest {
 
     @Test
     void disponible_se_bloquea_con_un_combate_abierto() {
-        registrar.ejecutar(jugador, "Ana");
+        registrarJugador("Ana");
 
         VistaPartida vista = iniciar.ejecutar(jugador, "m1");
 
@@ -521,7 +542,7 @@ class UseCasesTest {
     @Test
     void disponible_es_el_boss_final_de_una_partida_terminada() {
         armar(IDENTIDAD, Fixtures.calabozoFinal(1));
-        registrar.ejecutar(jugador, "Ana");
+        registrarJugador("Ana");
         vencer("m1");
         vencer("m2");
         VistaPartida terminada = terminarBossFinal(Camino.ESTRANGULAR);
@@ -537,7 +558,7 @@ class UseCasesTest {
     void boss_final_no_esta_disponible_al_empezar_el_calabozo_final() {
         armar(IDENTIDAD, Fixtures.calabozoFinal(1));
 
-        VistaPartida inicio = registrar.ejecutar(jugador, "Ana");
+        VistaPartida inicio = registrarJugador("Ana");
 
         assertThat(enemigo(inicio, "m1").disponible()).isTrue();
         assertThat(enemigo(inicio, "m2").disponible()).isFalse();
@@ -547,7 +568,7 @@ class UseCasesTest {
     @Test
     void partida_terminada_puede_volver_a_pelear_al_boss_final_y_el_combate_se_bloquea() {
         armar(IDENTIDAD, Fixtures.calabozoFinal(1));
-        registrar.ejecutar(jugador, "Ana");
+        registrarJugador("Ana");
         vencer("m1");
         vencer("m2");
         terminarBossFinal(Camino.ESTRANGULAR);
@@ -563,7 +584,7 @@ class UseCasesTest {
     @Test
     void boss_final_esperando_camino_no_termina_la_partida_ni_esta_disponible() {
         armar(IDENTIDAD, Fixtures.calabozoFinal(1));
-        registrar.ejecutar(jugador, "Ana");
+        registrarJugador("Ana");
         vencer("m1");
         vencer("m2");
 
@@ -594,7 +615,7 @@ class UseCasesTest {
     @Test
     void elegir_camino_reanuda_el_combate_y_guarda() {
         armar(IDENTIDAD, Fixtures.calabozoFinal(1));
-        registrar.ejecutar(jugador, "Ana");
+        registrarJugador("Ana");
         vencer("m1");
         vencer("m2");
 
@@ -616,7 +637,7 @@ class UseCasesTest {
     @Test
     void reenviar_la_eleccion_de_camino_se_rechaza_y_no_guarda() {
         armar(IDENTIDAD, Fixtures.calabozoFinal(1));
-        registrar.ejecutar(jugador, "Ana");
+        registrarJugador("Ana");
         vencer("m1");
         vencer("m2");
         vencer("boss-final");
@@ -634,7 +655,7 @@ class UseCasesTest {
     @Test
     void camino_elegido_aparece_al_terminar() {
         armar(IDENTIDAD, Fixtures.calabozoFinal(1));
-        registrar.ejecutar(jugador, "Ana");
+        registrarJugador("Ana");
         vencer("m1");
         vencer("m2");
 
@@ -648,7 +669,7 @@ class UseCasesTest {
 
     @Test
     void flujo_completo() {
-        registrar.ejecutar(jugador, "Ana");
+        registrarJugador("Ana");
         assertThat(ver.ejecutar(jugador).puedeBajar()).isFalse();
 
         vencer("m1");
@@ -673,7 +694,7 @@ class UseCasesTest {
     @Test
     void repo_url_solo_al_terminar() {
         armar(IDENTIDAD, Fixtures.calabozoFinal(1));
-        VistaPartida inicio = registrar.ejecutar(jugador, "Ana");
+        VistaPartida inicio = registrarJugador("Ana");
         assertThat(inicio.repoUrl()).isNull();
 
         vencer("m1");

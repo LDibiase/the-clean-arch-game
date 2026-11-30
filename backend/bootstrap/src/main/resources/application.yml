@@ -41,8 +41,8 @@ juego:
     # X-Real-IP. Vacío, como en local sin proxy, vale la dirección de la conexión. Nunca un header que el cliente
     # pueda mandar sin que el proxy lo pise.
     header-ip: ${JUEGO_LIMITE_HEADER_IP:}
-    # IPs que recuerda, como mucho, cada balde por IP; los que ya se llenaron se olvidan solos
-    # (JUEGO_LIMITE_MAXIMO_DE_IPS).
+    # IPs que recuerda, como mucho, cada balde por IP, y apodos el de login por apodo; los que ya se llenaron se
+    # olvidan solos (JUEGO_LIMITE_MAXIMO_DE_IPS).
     maximo-de-ips: ${JUEGO_LIMITE_MAXIMO_DE_IPS:10000}
     # Por IP, toda la API: ocho personas jugando a la vez detrás de la misma IP (una oficina con NAT) no lo tocan.
     general:
@@ -62,3 +62,22 @@ juego:
       rafaga: ${JUEGO_LIMITE_REGISTRO_GLOBAL_RAFAGA:300}
       recarga: ${JUEGO_LIMITE_REGISTRO_GLOBAL_RECARGA:300}
       periodo: ${JUEGO_LIMITE_REGISTRO_GLOBAL_PERIODO:1h}
+    # Por IP, los intentos de entrar (POST /api/sesiones), buenos o malos: frena a quien prueba contraseñas desde una
+    # conexión, y deja entrar de una vez a una charla de 30 personas en el mismo wifi.
+    login:
+      rafaga: ${JUEGO_LIMITE_LOGIN_RAFAGA:30}
+      recarga: ${JUEGO_LIMITE_LOGIN_RECARGA:30}
+      periodo: ${JUEGO_LIMITE_LOGIN_PERIODO:15m}
+    # Por apodo, desde cualquier IP, solo los intentos fallidos: frena a quien prueba contraseñas de un mismo jugador
+    # desde muchas IPs. Un login exitoso no gasta, y el apodo del admin no se limita. Pasado el límite, ese apodo no
+    # puede entrar (ni con la contraseña buena) hasta que recargue.
+    login-por-apodo:
+      rafaga: ${JUEGO_LIMITE_LOGIN_POR_APODO_RAFAGA:10}
+      recarga: ${JUEGO_LIMITE_LOGIN_POR_APODO_RECARGA:10}
+      periodo: ${JUEGO_LIMITE_LOGIN_POR_APODO_PERIODO:15m}
+  # El administrador: puede buscar jugadores, ver sus estadísticas y ponerles una contraseña nueva. Sin los dos valores
+  # no hay administrador; con una contraseña de menos de 12 caracteres o un apodo que no valdría para un jugador,
+  # tampoco, y el backend lo avisa al arrancar. Su apodo no lo puede registrar ningún jugador.
+  admin:
+    apodo: ${JUEGO_ADMIN_APODO:}
+    contrasena: ${JUEGO_ADMIN_CONTRASENA:}

@@ -42,6 +42,17 @@ El backend queda en `http://localhost:8080`, atado solo a `127.0.0.1` (la primer
 compilar). Si esos puertos están ocupados, se cambian por variables de entorno:
 `BACKEND_PORT=18080 POSTGRES_PORT=15432 docker compose up --build`.
 
+Para entrar como administrador, que busca jugadores, ve sus estadísticas y les pone una contraseña nueva si se la
+olvidaron, definí las dos variables al levantar; la contraseña tiene que tener al menos 12 caracteres:
+
+```bash
+JUEGO_ADMIN_APODO=jefa JUEGO_ADMIN_CONTRASENA='una-clave-larga' docker compose up --build
+```
+
+Sin las dos no hay administrador, y el juego anda igual. Si falta una, la contraseña es más corta o el apodo no valdría
+para un jugador, tampoco hay administrador, y el backend lo avisa en el log al arrancar. A mano, sin Docker Compose, son
+las mismas variables de entorno.
+
 Después, en otra terminal, el frontend:
 
 ```bash
@@ -149,7 +160,7 @@ en `domain` ya no compila, y sumar la dependencia para que compile rompe el buil
 ### Un hechizo de punta a punta
 
 Esto es lo que pasa cuando el navegador manda `POST /api/combates/actual/hechizos` con el cuerpo
-`{"ronda": 7, "hechizoId": "a"}` y el header `X-Jugador-Id`:
+`{"ronda": 7, "hechizoId": "a"}` y el token de la sesión en el header `Authorization: Bearer <token>`:
 
 0. Antes de llegar a Spring MVC, el pedido pasa por los filters de
    [`FiltrosHttpConfig`](backend/adapters/src/main/java/com/cleanarchgame/adapters/web/FiltrosHttpConfig.java), en
@@ -157,9 +168,10 @@ Esto es lo que pasa cuando el navegador manda `POST /api/combates/actual/hechizo
    puede cortarlo con un error de la misma forma que los demás.
 1. [`CombateController.lanzar`](backend/adapters/src/main/java/com/cleanarchgame/adapters/web/CombateController.java)
    recibe el pedido. Es lo único que sabe de HTTP: no tiene reglas.
-2. Convierte el header en un `UUID` con
-   [`JugadorIdResolver.resolver`](backend/adapters/src/main/java/com/cleanarchgame/adapters/web/JugadorIdResolver.java)
-   y revisa que el cuerpo traiga `ronda` (la del combate que el jugador tenía a la vista) y `hechizoId`.
+2. Averigua de qué jugador es el token con
+   [`SesionResolver.jugador`](backend/adapters/src/main/java/com/cleanarchgame/adapters/web/SesionResolver.java),
+   que se lo pregunta a otro caso de uso, `ResolverSesionUseCase`, y revisa que el cuerpo traiga `ronda` (la del combate
+   que el jugador tenía a la vista) y `hechizoId`.
 3. Llama a
    [`UseCaseTransaccional.ejecutar`](backend/adapters/src/main/java/com/cleanarchgame/adapters/web/UseCaseTransaccional.java),
    que abre una única transacción en el borde y ejecuta el caso de uso adentro. El caso de uso no lleva `@Transactional`:
@@ -184,7 +196,9 @@ Esto es lo que pasa cuando el navegador manda `POST /api/combates/actual/hechizo
    partida lo anota. La partida también suma el lanzamiento a su cuenta de rondas, con la que empieza el combate
    siguiente: un combate nuevo no vuelve a 0, así que una ronda vale en un solo combate.
 9. El caso de uso guarda con `PartidaRepository.guardar`; `PartidaJpaRepository.guardar` copia el estado de la partida a
-   la entity con `PartidaMapper.copiarA`, y el repository de Spring Data la persiste.
+   la entity con `PartidaMapper.copiarA`, y el repository de Spring Data la persiste. Después anota la ronda en el
+   puerto `RegistroDeRondas`, de donde salen las estadísticas del jugador; las dos escrituras van en la misma
+   transacción, así que o quedan las dos o ninguna.
 10. Con el resultado arma una `VistaRonda`, que se devuelve al controller.
 11. Al salir de `UseCaseTransaccional.ejecutar` se confirma la transacción. Si otro pedido modificó la partida en el
     medio, el conflicto de versión aparece ahí, y
@@ -237,11 +251,13 @@ Railway es un servicio pago: antes de empezar, mirá su precio vigente.
    | `JUEGO_REPO_URL` | URL de este repositorio: es el link que se revela al terminar el juego. |
    | `JUEGO_CORS_ORIGENES` | Orígenes que pueden llamar a la API, separados por comas; en producción, la URL del frontend, sin barra final. |
    | `JUEGO_LIMITE_HEADER_IP` | `X-Real-IP`: el header en el que el borde de Railway pone la IP real del cliente. Sin esto, todos los pedidos parecen venir del proxy y comparten un mismo límite de pedidos (el backend lo avisa una vez en el log). |
+   | `JUEGO_ADMIN_APODO` | Apodo del administrador, que busca jugadores, ve sus estadísticas y les pone una contraseña nueva. Ningún jugador puede registrarlo. Opcional. |
+   | `JUEGO_ADMIN_CONTRASENA` | Contraseña del administrador, de al menos 12 caracteres. Si falta esta o el apodo, no hay administrador (y si falta solo una, el backend lo avisa en el log). |
    | `PORT` | Puerto en el que escucha el backend. Railway lo define solo; no hace falta tocarlo. |
 
-   La API limita los pedidos (429 con `Retry-After` pasado el límite) y el tamaño del cuerpo (413). Cada límite es un
-   token bucket en memoria que arranca con una ráfaga y se recarga de a poco. Los valores por defecto no hace falta
-   tocarlos; se cambian con estas variables, que documenta
+   La API limita los pedidos y los intentos de entrar (429 con `Retry-After` pasado el límite) y el tamaño del cuerpo
+   (413). Cada límite es un token bucket en memoria que arranca con una ráfaga y se recarga de a poco. Los valores por
+   defecto no hace falta tocarlos; se cambian con estas variables, que documenta
    [`application.yml`](backend/bootstrap/src/main/resources/application.yml):
 
    | Variable | Por defecto | Qué limita |
@@ -249,8 +265,10 @@ Railway es un servicio pago: antes de empezar, mirá su precio vigente.
    | `JUEGO_LIMITE_GENERAL_RAFAGA`, `_RECARGA`, `_PERIODO` | 240, 240, `1m` | Toda la API, por IP: ocho personas jugando a la vez desde la misma oficina no lo tocan. |
    | `JUEGO_LIMITE_REGISTRO_RAFAGA`, `_RECARGA`, `_PERIODO` | 60, 20, `1h` | El registro de jugadores, por IP: una charla de 30 personas en el mismo wifi se registra entera. |
    | `JUEGO_LIMITE_REGISTRO_GLOBAL_RAFAGA`, `_RECARGA`, `_PERIODO` | 300, 300, `1h` | El registro sumando todas las IPs: el techo de filas nuevas por hora. Si se agota, nadie nuevo se registra hasta que recargue; quien ya juega sigue. |
-   | `JUEGO_LIMITE_MAXIMO_DE_IPS` | 10000 | Cuántas IPs recuerda cada límite por IP. |
-   | `JUEGO_LIMITE_HABILITADO` | `true` | `false` apaga los tres límites de pedidos. |
+   | `JUEGO_LIMITE_LOGIN_RAFAGA`, `_RECARGA`, `_PERIODO` | 30, 30, `15m` | Los intentos de entrar, buenos o malos, por IP: una charla de 30 personas en el mismo wifi entra de una vez. |
+   | `JUEGO_LIMITE_LOGIN_POR_APODO_RAFAGA`, `_RECARGA`, `_PERIODO` | 10, 10, `15m` | Los intentos fallidos de entrar con un mismo apodo, desde cualquier IP. Entrar bien no gasta, y el apodo del administrador no se limita. Agotado, ese apodo no entra ni con la contraseña buena hasta que recargue. |
+   | `JUEGO_LIMITE_MAXIMO_DE_IPS` | 10000 | Cuántas IPs recuerda cada límite por IP, y cuántos apodos el límite por apodo. |
+   | `JUEGO_LIMITE_HABILITADO` | `true` | `false` apaga todos los límites de pedidos y de intentos. |
    | `JUEGO_PEDIDOS_CUERPO_MAXIMO` | `8KB` | El cuerpo de una petición. |
 
    El host, el puerto, la base, el usuario y la contraseña salen de las variables del servicio de Postgres: el usuario y
@@ -268,26 +286,33 @@ Railway es un servicio pago: antes de empezar, mirá su precio vigente.
 3. **Cerrar el círculo.** Con la URL que te dio Vercel, cargá `JUEGO_CORS_ORIGENES` en el backend y dejá que se
    redespliegue.
 
-Para comprobar que anduvo (reemplazá `API` y `FRONT` por las URLs, y el UUID por cualquiera):
+Para comprobar que anduvo (reemplazá `API` y `FRONT` por las URLs, y el apodo por uno que no exista):
 
 ```bash
 curl -i https://API/api/partida
-curl -s -X POST https://API/api/jugadores -H 'X-Jugador-Id: 3f2b8c1e-5a4d-4e6f-9b7a-1c2d3e4f5a6b' -H 'Content-Type: application/json' -d '{"apodo":"prueba"}'
+curl -s -X POST https://API/api/jugadores -H 'Content-Type: application/json' -d '{"apodo":"prueba","contrasena":"una-clave-de-prueba"}'
 curl -si -X OPTIONS https://API/api/partida -H 'Origin: https://FRONT' -H 'Access-Control-Request-Method: GET' | grep -i access-control-allow-origin
 ```
 
-La primera tiene que devolver 400 con `jugador_invalido` y, entre sus headers, `Strict-Transport-Security` (va
-solo cuando el pedido llegó por HTTPS); la segunda, el calabozo 1, y la tercera, el origen del frontend.
+La primera tiene que devolver 401 con `sin_sesion` y, entre sus headers, `Strict-Transport-Security` (va
+solo cuando el pedido llegó por HTTPS); la segunda, un token y el calabozo 1, y la tercera, el origen del frontend.
 Después, jugá una partida desde el celular.
 
-**Limpieza, opcional.** Cada jugador que se registra suma una fila a la tabla `partida`, y nada la borra. Si alguna
-vez pesa, esta consulta saca las partidas que nadie toca hace 90 días y que siguen en el calabozo 1 sin un combate:
+**Limpieza, opcional.** Cada jugador que se registra suma una cuenta y una partida, y nada las borra. Si alguna vez
+pesan, esta consulta saca a los jugadores que nadie toca hace 90 días y que siguen en el calabozo 1 sin un combate: su
+partida, sus rondas y su cuenta, con sus sesiones. Su apodo queda libre otra vez:
 
 ```sql
-delete from partida
-where actualizada_en < now() - interval '90 days'
-  and calabozo_actual = 1
-  and combate_enemigo_id is null;
+with viejas as (
+  delete from partida
+  where actualizada_en < now() - interval '90 days'
+    and calabozo_actual = 1
+    and combate_enemigo_id is null
+  returning jugador_id
+), rondas as (
+  delete from ronda_jugada where jugador_id in (select jugador_id from viejas)
+)
+delete from cuenta where jugador_id in (select jugador_id from viejas);
 ```
 
 ## Licencia
