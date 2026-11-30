@@ -74,6 +74,17 @@ public final class LimitadorDePedidos {
         return balde == null ? Consumo.PERMITIDO : balde.consultar(reloj.millis());
     }
 
+    /**
+     * Le devuelve un token al balde de {@code clave}, sin pasar de la ráfaga: para quien gasta antes de saber si el
+     * pedido cuenta. Una clave sin balde ya está llena (o nunca gastó), así que no se toca ni se guarda.
+     */
+    public synchronized void devolver(String clave) {
+        Balde balde = baldes.get(clave);
+        if (balde != null) {
+            balde.devolver(reloj.millis());
+        }
+    }
+
     synchronized int baldesEnMemoria() {
         return baldes.size();
     }
@@ -108,6 +119,11 @@ public final class LimitadorDePedidos {
 
         Consumo consultar(long ahora) {
             return consumoCon(unidadesA(ahora));
+        }
+
+        void devolver(long ahora) {
+            unidades = Math.min(capacidad, unidadesA(ahora) + unidadesPorToken);
+            ultimoUso = ahora;
         }
 
         private Consumo consumoCon(long disponibles) {

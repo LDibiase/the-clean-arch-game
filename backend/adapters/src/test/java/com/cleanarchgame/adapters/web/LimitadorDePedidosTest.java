@@ -220,6 +220,58 @@ class LimitadorDePedidosTest {
         assertThat(limitador.baldesEnMemoria()).isZero();
     }
 
+    // ---------------------------------------------------------------- devolver
+
+    @Test
+    void devolver_lo_que_se_consumio_deja_el_balde_como_estaba() {
+        LimitadorDePedidos limitador = limitador(2, 1, Duration.ofHours(1));
+        limitador.consumir(IP);
+
+        limitador.devolver(IP);
+
+        gastarTodo(limitador, IP, 2);
+        assertThat(limitador.consumir(IP).permitido()).isFalse();
+    }
+
+    @Test
+    void devolver_a_un_balde_lleno_no_pasa_de_la_rafaga() {
+        LimitadorDePedidos limitador = limitador(2, 1, Duration.ofHours(1));
+        limitador.consumir(IP);
+        limitador.devolver(IP);
+
+        limitador.devolver(IP);
+        limitador.devolver(IP);
+
+        gastarTodo(limitador, IP, 2);
+        assertThat(limitador.consumir(IP).permitido()).isFalse();
+    }
+
+    @Test
+    void devolver_suma_un_token_a_lo_que_ya_se_recargo() {
+        LimitadorDePedidos limitador = limitador(2, 1, Duration.ofHours(1));
+        gastarTodo(limitador, IP, 2);
+        reloj.avanzar(Duration.ofMinutes(30));
+
+        limitador.devolver(IP);
+
+        // Medio token recargado más el devuelto: alcanza para uno, y al siguiente le falta media hora.
+        assertThat(limitador.consumir(IP).permitido()).isTrue();
+        Consumo siguiente = limitador.consumir(IP);
+        assertThat(siguiente.permitido()).isFalse();
+        assertThat(siguiente.segundosParaReintentar()).isEqualTo(1800);
+    }
+
+    @Test
+    void devolver_a_una_clave_que_no_tiene_balde_no_hace_nada_ni_la_guarda() {
+        LimitadorDePedidos limitador = limitador(1, 1, Duration.ofMinutes(1));
+
+        limitador.devolver(IP);
+
+        assertThat(limitador.baldesEnMemoria()).isZero();
+        gastarTodo(limitador, IP, 1);
+        assertThat(limitador.consumir(IP).permitido()).isFalse();
+    }
+
     // ---------------------------------------------------------------- concurrencia
 
     @Test

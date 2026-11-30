@@ -8,8 +8,13 @@ import java.util.function.Supplier;
 /**
  * Cuántas veces se puede fallar el login de un mismo apodo, desde cualquier IP: el límite por IP frena a una conexión,
  * pero quien prueba contraseñas de un apodo desde muchas IPs lo agota igual. No vive en {@link LimiteDePedidosFilter}
- * porque solo gastan los intentos fallidos, y eso se sabe después del login: uno exitoso no gasta, para que el dueño
- * del apodo no quede afuera por entrar seguido, y tampoco un error que no es de credenciales.
+ * porque solo cuentan los intentos fallidos, y eso se sabe después del login: uno exitoso no gasta, para que el dueño
+ * del apodo no quede afuera por entrar seguido, y tampoco un error que no es de credenciales, para que una caída no
+ * deje afuera a nadie.
+ *
+ * <p>Aun así, el intento se gasta antes de probar la contraseña, y se devuelve si el login no falló por credenciales.
+ * Si se gastara recién al fallar, muchos intentos en paralelo encontrarían el balde lleno mientras el primero todavía
+ * prueba la suya, y pasarían todos: con el gasto adelantado, nunca hay más intentos en curso que tokens.
  *
  * <p>Con el balde vacío ni siquiera se prueba la contraseña, aunque sea la buena: si no, el límite le diría al que
  * adivina cuándo acertó. La clave es el apodo como se compara ({@link Apodo#normalizar}), cortado al largo máximo de un
@@ -33,7 +38,8 @@ public class LimiteDeLoginPorApodo {
     }
 
     /**
-     * Hace el login si al apodo le quedan intentos, y si falla por credenciales le gasta uno.
+     * Toma un intento del apodo y hace el login; si el login falla por credenciales, el intento queda gastado, y si no,
+     * se devuelve.
      *
      * @throws DemasiadosIntentosException si el apodo ya no tiene intentos; el login no se hace
      */
@@ -42,15 +48,20 @@ public class LimiteDeLoginPorApodo {
             return login.get();
         }
         String clave = clave(apodo);
-        Consumo consumo = limitador.consultar(clave);
+        Consumo consumo = limitador.consumir(clave);
         if (!consumo.permitido()) {
             throw new DemasiadosIntentosException(consumo.segundosParaReintentar());
         }
+        boolean credencialesInvalidas = false;
         try {
             return login.get();
         } catch (CredencialesInvalidasException e) {
-            limitador.consumir(clave);
+            credencialesInvalidas = true;
             throw e;
+        } finally {
+            if (!credencialesInvalidas) {
+                limitador.devolver(clave);
+            }
         }
     }
 

@@ -32,6 +32,30 @@ class LimiteDeLoginPorApodoTest {
     }
 
     @Test
+    void el_intento_se_toma_antes_de_probar_la_contrasena_y_los_simultaneos_no_pasan_de_la_rafaga() {
+        AtomicInteger probados = new AtomicInteger();
+
+        // Tres logins a la vez: cada uno empieza mientras el anterior todavía está probando la contraseña.
+        Throwable tercero = catchThrowable(() -> limite.intentar("ana", () -> {
+            probados.incrementAndGet();
+            return limite.intentar("ana", () -> {
+                probados.incrementAndGet();
+                return limite.intentar("ana", () -> {
+                    probados.incrementAndGet();
+                    return SESION;
+                });
+            });
+        }));
+
+        assertThat(tercero).isInstanceOf(DemasiadosIntentosException.class);
+        assertThat(probados).hasValue(2);
+        // Los dos que llegaron a probar no fallaron por credenciales: devolvieron su intento.
+        fallar("ana");
+        fallar("ana");
+        assertBloqueado("ana");
+    }
+
+    @Test
     void cada_intento_fallido_gasta_y_relanza_el_error_del_login() {
         assertThatThrownBy(() -> limite.intentar("ana", LimiteDeLoginPorApodoTest::credencialesInvalidas))
                 .isInstanceOf(CredencialesInvalidasException.class)

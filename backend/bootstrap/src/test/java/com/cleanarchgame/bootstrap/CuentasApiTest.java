@@ -27,6 +27,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -221,6 +222,48 @@ class CuentasApiTest {
         // Otro apodo, desde la misma conexión, no se entera.
         assertError(entrar(otro, OTRA_CLAVE), 401, "credenciales_invalidas");
         assertThat(entrar(otro, CLAVE).status).isEqualTo(200);
+    }
+
+    @Test
+    void veinte_intentos_fallidos_en_paralelo_para_un_apodo_dejan_pasar_como_mucho_diez() throws Exception {
+        String apodo = apodoUnico();
+        registrar(apodo);
+        int intentos = 20;
+        CountDownLatch largada = new CountDownLatch(1);
+        ExecutorService hilos = Executors.newFixedThreadPool(intentos);
+        List<Resp> respuestas = new ArrayList<>();
+        try {
+            List<Future<Resp>> enCurso = new ArrayList<>();
+            for (int i = 0; i < intentos; i++) {
+                enCurso.add(hilos.submit(() -> {
+                    largada.await();
+                    return entrar(apodo, OTRA_CLAVE);
+                }));
+            }
+            largada.countDown();
+            for (Future<Resp> intento : enCurso) {
+                respuestas.add(intento.get(30, TimeUnit.SECONDS));
+            }
+        } finally {
+            hilos.shutdownNow();
+        }
+
+        // Todos llegan antes de que alguno termine de probar la contraseña: aun así, solo diez llegan a probarla.
+        long probados = respuestas.stream().filter(r -> r.status == 401).count();
+        long frenados = respuestas.stream().filter(r -> r.status == 429).count();
+        assertThat(probados).isLessThanOrEqualTo(10);
+        assertThat(probados + frenados).isEqualTo(intentos);
+    }
+
+    @Test
+    void un_login_exitoso_no_gasta_intentos() throws Exception {
+        String apodo = apodoUnico();
+        registrar(apodo);
+
+        for (int i = 0; i < 15; i++) {
+            assertThat(entrar(apodo, CLAVE).status).as("login %d", i + 1).isEqualTo(200);
+        }
+        assertError(entrar(apodo, OTRA_CLAVE), 401, "credenciales_invalidas");
     }
 
     @Test
