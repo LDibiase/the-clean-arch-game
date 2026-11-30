@@ -7,6 +7,7 @@ import { PantallaCombate } from './pantallas/PantallaCombate'
 import { PantallaElegirCamino } from './pantallas/PantallaElegirCamino'
 import { PantallaFinal } from './pantallas/PantallaFinal'
 import { PantallaTitulo } from './pantallas/PantallaTitulo'
+import { leerToken } from './estado/sesion'
 import { pantallaDe, type Pantalla } from './estado/pantallaDe'
 import { esPartidaDesactualizada, mensajeParaElJugador, usePartida, type EstadoPartida } from './estado/usePartida'
 import type { Tema } from './sonido/tipos'
@@ -16,8 +17,11 @@ import { temaDePantalla, useSonidoDeLaPartida } from './sonido/useSonidoDeLaPart
 // cuerpo de error del servidor, por ejemplo una URL de API mal configurada): no hay nada que
 // mostrar salvo reintentar. Un 404 `no_encontrado` en una acción no entra acá: se trata como un
 // 409 (aviso en la misma pantalla y recarga), ver `esPartidaDesactualizada`.
+//
+// Solo con una sesión abierta: sin token, un pedido fallido es el de crear la cuenta o entrar, y el error se muestra en
+// el formulario (que conserva lo escrito) en vez de reemplazarlo.
 function esErrorDeConexion(error: EstadoPartida['error']): boolean {
-  if (error === null || esPartidaDesactualizada(error)) return false
+  if (error === null || esPartidaDesactualizada(error) || leerToken() === null) return false
   return error.status === 0 || error.status >= 500 || error.status === 404
 }
 
@@ -131,7 +135,7 @@ function elegirPantalla(estado: EstadoPartida, ui: Interfaz): ReactNode {
     return (
       <main className="pantalla">
         <h1 className="titulo-pantalla">Administración</h1>
-        <button type="button" className="boton boton--secundario" onClick={() => void acciones.cerrarSesion()}>
+        <button type="button" className="boton boton--secundario" disabled={cargando} onClick={() => void acciones.cerrarSesion()}>
           Cerrar sesión
         </button>
       </main>

@@ -281,6 +281,12 @@ describe('el diagrama de capas', () => {
     expect(alCerrar).toHaveBeenCalledTimes(1)
   })
 
+  it('cerrar_sesion_esta_deshabilitado_mientras_se_envia', () => {
+    render(<PantallaCalabozo partida={fabricaPartida()} enviando={true} error={null} onEnfrentar={() => {}} onBajar={() => {}} onCerrarSesion={() => {}} />)
+
+    expect(screen.getByRole('button', { name: 'Cerrar sesión' })).toBeDisabled()
+  })
+
   it('no_esta_en_el_titulo', async () => {
     sinSesion()
     render(<App />)

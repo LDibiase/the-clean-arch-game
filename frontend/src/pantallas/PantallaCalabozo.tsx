@@ -94,7 +94,7 @@ export function PantallaCalabozo({ partida, enviando, error, onEnfrentar, onBaja
           Bajar al siguiente calabozo
         </button>
       )}
-      <button type="button" className="boton boton--texto" onClick={onCerrarSesion}>
+      <button type="button" className="boton boton--texto" disabled={enviando} onClick={onCerrarSesion}>
         Cerrar sesión
       </button>
     </main>

@@ -193,10 +193,16 @@ export function usePartida(): EstadoPartida {
     })
 
   const cerrarSesion = async () => {
+    // Como cualquier acción: con otro pedido en vuelo se ignora, y mientras dura su DELETE no empieza ninguna otra.
+    if (enVuelo.current) return
+    enVuelo.current = true
+    setCargando(true)
     try {
       await cliente.cerrarSesion()
     } catch {
       // Si el servidor no responde, la sesión se olvida igual acá: lo que importa es que el jugador salga.
+    } finally {
+      enVuelo.current = false
     }
     olvidarSesion()
     setPartida(null)
@@ -205,6 +211,17 @@ export function usePartida(): EstadoPartida {
     setRol(null)
     setError(null)
     setAviso(null)
+    setCargando(false)
+  }
+
+  // Sin token no hay nada que pedir: reintentar solo limpia el error (un pedido sin token daría un 401 falso).
+  const reintentar = async () => {
+    if (leerToken() === null) {
+      setError(null)
+      setListo(true)
+      return
+    }
+    await cargar()
   }
 
   const acciones: Acciones = {
@@ -223,7 +240,7 @@ export function usePartida(): EstadoPartida {
       })
     },
     cerrarRonda: () => setUltimaRonda(null),
-    reintentar: cargar,
+    reintentar,
   }
 
   return { partida, partidaAlCargar, ultimaRonda, cargando, listo, error, rol, aviso, acciones }

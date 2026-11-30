@@ -107,6 +107,17 @@ describe('App', () => {
     expect(screen.queryByText('Tu sesión terminó. Volvé a entrar.')).not.toBeInTheDocument()
   })
 
+  it('el_boton_de_cerrar_sesion_de_administracion_se_deshabilita_mientras_se_cierra', async () => {
+    fetchMock.mockResolvedValueOnce(respuestaError(403, 'prohibido', 'Solo para jugadores'))
+    fetchMock.mockReturnValueOnce(new Promise<Response>(() => {}))
+    const usuario = userEvent.setup()
+    render(<App />)
+
+    await usuario.click(await screen.findByRole('button', { name: 'Cerrar sesión' }))
+
+    expect(screen.getByRole('button', { name: 'Cerrar sesión' })).toBeDisabled()
+  })
+
   it('una_sesion_vencida_vuelve_al_titulo_con_un_aviso_que_se_va_al_enviar_el_formulario', async () => {
     fetchMock.mockResolvedValueOnce(respuestaError(401, 'sin_sesion', 'No hay sesión'))
     const usuario = userEvent.setup()
@@ -137,6 +148,42 @@ describe('App', () => {
     await usuario.click(screen.getByRole('button', { name: 'Cerrar sesión' }))
 
     expect(await screen.findByLabelText('Tu apodo')).toBeInTheDocument()
+  })
+
+  it('sin_conexion_al_crear_la_cuenta_muestra_el_error_en_el_formulario_y_conserva_lo_escrito', async () => {
+    sinPartida()
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    const usuario = userEvent.setup()
+    render(<App />)
+
+    await usuario.type(await screen.findByLabelText('Tu apodo'), 'Ana')
+    await usuario.type(screen.getByLabelText('Tu contraseña'), 'secreta123')
+    await usuario.click(screen.getByRole('button', { name: 'Comenzar' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('No pudimos comunicarnos con el servidor.')
+    expect(screen.queryByRole('button', { name: 'Reintentar' })).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Tu apodo')).toHaveValue('Ana')
+    expect(screen.getByLabelText('Tu contraseña')).toHaveValue('secreta123')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(screen.queryByText('Tu sesión terminó. Volvé a entrar.')).not.toBeInTheDocument()
+  })
+
+  it('un_500_al_entrar_muestra_el_error_en_el_formulario_y_conserva_lo_escrito', async () => {
+    sinPartida()
+    fetchMock.mockResolvedValueOnce(respuestaError(500, 'error_interno', 'Error interno del servidor'))
+    const usuario = userEvent.setup()
+    render(<App />)
+
+    await usuario.click(await screen.findByRole('button', { name: 'Ya tengo cuenta' }))
+    await usuario.type(screen.getByLabelText('Tu apodo'), 'Ana')
+    await usuario.type(screen.getByLabelText('Tu contraseña'), 'secreta123')
+    await usuario.click(screen.getByRole('button', { name: 'Entrar' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Error interno del servidor')
+    expect(screen.queryByRole('button', { name: 'Reintentar' })).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Tu apodo')).toHaveValue('Ana')
+    expect(screen.getByLabelText('Tu contraseña')).toHaveValue('secreta123')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
   it('apodo_vacio_no_envia', async () => {

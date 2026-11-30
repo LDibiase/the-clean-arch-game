@@ -403,6 +403,88 @@ describe('usePartida con cuentas', () => {
   })
 })
 
+describe('usePartida: reintentar y cerrar sesión', () => {
+  let fetchMock: ReturnType<typeof simularFetch>
+
+  beforeEach(() => {
+    olvidarSesion()
+    fetchMock = simularFetch()
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  function metodosYRutas() {
+    return fetchMock.mock.calls.map(([url, init]) => `${init?.method} ${new URL(String(url)).pathname}`)
+  }
+
+  it('reintentar_sin_token_no_hace_ningun_pedido', async () => {
+    const { result } = renderHook(() => usePartida())
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    await act(async () => {
+      await result.current.acciones.registrar('Ana', 'secreta123')
+    })
+    expect(result.current.error?.status).toBe(0)
+
+    await act(() => result.current.acciones.reintentar())
+
+    expect(metodosYRutas()).toEqual(['POST /api/jugadores'])
+    expect(result.current.error).toBeNull()
+    expect(result.current.aviso).toBeNull()
+    expect(result.current.listo).toBe(true)
+  })
+
+  it('cerrar_sesion_se_ignora_con_un_pedido_en_vuelo', async () => {
+    conSesion()
+    fetchMock.mockResolvedValueOnce(respuestaJson(200, partidaDeEjemplo('Ana')))
+    const { result } = renderHook(() => usePartida())
+    await waitFor(() => expect(result.current.listo).toBe(true))
+    let terminar!: (r: Response) => void
+    fetchMock.mockReturnValueOnce(new Promise<Response>((resolver) => (terminar = resolver)))
+    let combate!: Promise<boolean>
+    await act(async () => {
+      combate = result.current.acciones.iniciarCombate('c1-slime-sql')
+    })
+
+    await act(() => result.current.acciones.cerrarSesion())
+
+    expect(metodosYRutas()).toEqual(['GET /api/partida', 'POST /api/combates'])
+    expect(leerToken()).toBe(TOKEN_DE_PRUEBA)
+    await act(async () => {
+      terminar(respuestaJson(200, { ...partidaDeEjemplo('Ana'), puedeBajar: true }))
+      await combate
+    })
+    expect(result.current.partida?.puedeBajar).toBe(true)
+    expect(leerToken()).toBe(TOKEN_DE_PRUEBA)
+  })
+
+  it('doble_clic_en_cerrar_sesion_manda_un_solo_delete', async () => {
+    conSesion()
+    fetchMock.mockResolvedValueOnce(respuestaJson(200, partidaDeEjemplo('Ana')))
+    const { result } = renderHook(() => usePartida())
+    await waitFor(() => expect(result.current.listo).toBe(true))
+    let terminar!: (r: Response) => void
+    fetchMock.mockReturnValueOnce(new Promise<Response>((resolver) => (terminar = resolver)))
+
+    let primera!: Promise<void>
+    await act(async () => {
+      primera = result.current.acciones.cerrarSesion()
+      void result.current.acciones.cerrarSesion()
+    })
+    expect(result.current.cargando).toBe(true)
+    await act(async () => {
+      terminar(new Response(null, { status: 204 }))
+      await primera
+    })
+
+    expect(metodosYRutas()).toEqual(['GET /api/partida', 'DELETE /api/sesiones/actual'])
+    expect(leerToken()).toBeNull()
+    expect(result.current.partida).toBeNull()
+    expect(result.current.cargando).toBe(false)
+  })
+})
+
 describe('mensajeParaElJugador', () => {
   it('si la partida cambió en el servidor muestra un texto propio y no el del servidor', () => {
     for (const error of [
