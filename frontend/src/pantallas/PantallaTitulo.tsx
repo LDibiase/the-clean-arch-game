@@ -20,7 +20,8 @@ interface Props {
 
 export function PantallaTitulo({ enviando, error, aviso, onCrear, onEntrar }: Props) {
   const pantalla = useMostrarElPrincipio<HTMLElement>()
-  const [modo, setModo] = useState<Modo>('crear')
+  // Con un aviso (la sesión terminó) quien llega ya tiene cuenta: el formulario abre para entrar.
+  const [modo, setModo] = useState<Modo>(aviso ? 'entrar' : 'crear')
   const [apodo, setApodo] = useState('')
   const [contrasena, setContrasena] = useState('')
   // El error que el jugador ya dejó atrás al cambiar de modo; se vuelve a mostrar al enviar de nuevo.

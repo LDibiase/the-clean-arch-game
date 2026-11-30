@@ -131,6 +131,22 @@ describe('PantallaTitulo', () => {
       expect(screen.getByLabelText('Tu apodo')).not.toBeInvalid()
     })
 
+    it('con un aviso abre en modo entrar: quien vuelve porque su sesion termino ya tiene cuenta', () => {
+      montar({ aviso: 'Tu sesión terminó. Volvé a entrar.' })
+
+      expect(screen.getByRole('button', { name: 'Entrar' })).toHaveAttribute('type', 'submit')
+      expect(screen.queryByRole('button', { name: 'Comenzar' })).not.toBeInTheDocument()
+      expect(screen.getByLabelText('Tu contraseña')).toHaveAttribute('autocomplete', 'current-password')
+      expect(screen.getByRole('button', { name: 'Quiero crear una cuenta' })).toBeInTheDocument()
+    })
+
+    it('sin aviso abre en modo crear', () => {
+      montar()
+
+      expect(screen.getByRole('button', { name: 'Comenzar' })).toHaveAttribute('type', 'submit')
+      expect(screen.getByLabelText('Tu contraseña')).toHaveAttribute('autocomplete', 'new-password')
+    })
+
     it('el aviso se muestra con role status', () => {
       montar({ aviso: 'Tu sesión terminó. Volvé a entrar.' })
 

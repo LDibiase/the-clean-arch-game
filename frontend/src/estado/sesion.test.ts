@@ -55,6 +55,21 @@ describe('sesion', () => {
     })
   })
 
+  it('si no se puede guardar, el token se sigue leyendo de memoria', () => {
+    // Por ejemplo, con el almacenamiento lleno: se puede leer, pero no escribir.
+    vi.stubGlobal('localStorage', {
+      getItem: () => null,
+      setItem: () => {
+        throw new Error('Sin lugar')
+      },
+      removeItem: () => {},
+    })
+
+    guardarToken('solo-en-memoria')
+
+    expect(leerToken()).toBe('solo-en-memoria')
+  })
+
   it('al importarse borra la clave vieja cag.jugadorId', async () => {
     localStorage.setItem('cag.jugadorId', '3f2b8c1e-5a4d-4e6f-9b7a-1c2d3e4f5a6b')
     vi.resetModules()

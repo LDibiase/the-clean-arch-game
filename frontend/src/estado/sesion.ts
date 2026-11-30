@@ -11,10 +11,10 @@ try {
   // Sin almacenamiento: no hay nada que borrar.
 }
 
-/** El token de la sesión abierta, o null si no hay ninguna. */
+/** El token de la sesión abierta, o null si no hay ninguna. Si no se pudo guardar, el de memoria. */
 export function leerToken(): string | null {
   try {
-    return localStorage.getItem(CLAVE)
+    return localStorage.getItem(CLAVE) ?? enMemoria
   } catch {
     return enMemoria
   }

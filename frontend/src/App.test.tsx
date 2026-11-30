@@ -130,7 +130,8 @@ describe('App', () => {
     expect(leerToken()).toBeNull()
     expect(fetchMock).toHaveBeenCalledTimes(1)
     fetchMock.mockResolvedValueOnce(respuestaError(401, 'credenciales_invalidas', 'Apodo o contraseña incorrectos'))
-    await usuario.click(screen.getByRole('button', { name: 'Ya tengo cuenta' }))
+    // El formulario ya abre para entrar: quien ve el aviso tiene cuenta.
+    expect(screen.queryByRole('button', { name: 'Comenzar' })).not.toBeInTheDocument()
     await usuario.type(screen.getByLabelText('Tu apodo'), 'Ana')
     await usuario.type(screen.getByLabelText('Tu contraseña'), 'equivocada')
     await usuario.click(screen.getByRole('button', { name: 'Entrar' }))

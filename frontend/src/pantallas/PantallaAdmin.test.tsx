@@ -25,6 +25,14 @@ function pagina(jugadores: VistaJugador[], numero = 0, haySiguiente = false) {
 
 const fecha = (iso: string) => new Date(iso).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric' })
 
+const fechaYHora = (iso: string) =>
+  new Date(iso).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+
+/** Cada rótulo de las listas de datos de la pantalla con su valor, en el orden en que aparecen. */
+function datos(): [string, string][] {
+  return Array.from(document.querySelectorAll('dt')).map((dt) => [dt.textContent ?? '', dt.nextElementSibling?.textContent ?? ''])
+}
+
 describe('PantallaAdmin', () => {
   let fetchMock: ReturnType<typeof simularFetch>
   let alCerrarSesion: ReturnType<typeof vi.fn<() => void>>
@@ -165,6 +173,62 @@ describe('PantallaAdmin', () => {
     expect(screen.getByRole('table', { name: 'Jugadores' })).toBeInTheDocument()
     expect(screen.getByLabelText('Buscar por apodo')).toHaveValue('an')
     expect(fetchMock).toHaveBeenCalledTimes(3)
+  })
+
+  it('el_detalle_muestra_arriba_del_resumen_el_calabozo_si_termino_el_camino_y_la_primera_y_ultima_jugada', async () => {
+    fetchMock.mockResolvedValueOnce(pagina([jugador()]))
+    const usuario = montar()
+    const ana = await screen.findByRole('button', { name: 'Ana' })
+    fetchMock.mockResolvedValueOnce(
+      respuestaJson(
+        200,
+        fabricaEstadisticas({
+          calabozoActual: 6,
+          terminada: true,
+          caminoElegido: 'REFACTOR_INTERNO',
+          primeraJugada: '2026-11-01T10:05:00Z',
+          ultimaJugada: '2026-11-02T18:30:00Z',
+        }),
+      ),
+    )
+
+    await usuario.click(ana)
+    await screen.findByText('Hechizos lanzados')
+
+    expect(datos().slice(0, 6)).toEqual([
+      ['Calabozo actual', '6'],
+      ['Terminó', 'sí'],
+      // El mismo nombre que el juego le da al camino en la elección y en el final.
+      ['Camino elegido', 'Refactorizar desde adentro'],
+      ['Primera jugada', fechaYHora('2026-11-01T10:05:00Z')],
+      ['Última jugada', fechaYHora('2026-11-02T18:30:00Z')],
+      ['Hechizos lanzados', '20'],
+    ])
+    // Fecha y hora, no solo la fecha.
+    expect(datos()[3][1]).toMatch(/^\d{2}\/\d{2}\/\d{4},? \d{2}:\d{2}/)
+  })
+
+  it('en_el_detalle_sin_camino_ni_jugadas_registradas_muestra_rayas', async () => {
+    fetchMock.mockResolvedValueOnce(pagina([jugador()]))
+    const usuario = montar()
+    const ana = await screen.findByRole('button', { name: 'Ana' })
+    fetchMock.mockResolvedValueOnce(
+      respuestaJson(
+        200,
+        fabricaEstadisticas({ calabozoActual: 1, terminada: false, caminoElegido: null, primeraJugada: null, ultimaJugada: null }),
+      ),
+    )
+
+    await usuario.click(ana)
+    await screen.findByText('Hechizos lanzados')
+
+    expect(datos().slice(0, 5)).toEqual([
+      ['Calabozo actual', '1'],
+      ['Terminó', 'no'],
+      ['Camino elegido', '—'],
+      ['Primera jugada', '—'],
+      ['Última jugada', '—'],
+    ])
   })
 
   it('reiniciar_la_contrasena_la_envia_confirma_con_el_apodo_y_vacia_el_campo', async () => {

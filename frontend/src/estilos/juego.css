@@ -1100,6 +1100,53 @@
   gap: var(--espacio-3);
 }
 
+/* Cada parte de la lista y del detalle (buscador, tabla, paginación, datos, formulario) con aire entre una y otra. */
+.admin__seccion {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espacio-3);
+}
+
+.admin__buscador {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espacio-2);
+}
+
+/*
+ * El apodo de cada fila abre su detalle: se ve como un enlace del texto, con el color de los enlaces del juego, y no
+ * como un botón. No usa .boton--texto: ese es un botón del juego completo (el amarillo de .boton) que solo cambia la
+ * fuente. El foco es el contorno global de :focus-visible, que entra en el relleno de la celda. El apodo va en una
+ * sola línea: si la tabla no entra, se desplaza dentro de su contenedor.
+ */
+.admin__apodo {
+  padding: var(--espacio-1) 0;
+  background: none;
+  border: 0;
+  color: var(--color-foco);
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.admin__datos {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--espacio-1) var(--espacio-3);
+  margin: 0;
+}
+
+.admin__datos dt {
+  color: var(--color-texto-suave);
+}
+
+.admin__datos dd {
+  margin: 0;
+}
+
 .admin__tabla {
   overflow-x: auto;
 }

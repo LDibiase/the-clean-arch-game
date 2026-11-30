@@ -1,5 +1,7 @@
 import { useState, type FormEvent } from 'react'
+import type { VistaEstadisticas } from '../api/tipos'
 import { ResumenDeRecorrido } from '../componentes/ResumenDeRecorrido'
+import { tarjetasDeCamino } from '../contenido/finales'
 import { useAdmin, type Admin } from '../estado/useAdmin'
 
 const LARGO_MAXIMO_BUSQUEDA = 20
@@ -17,6 +19,30 @@ interface Props {
 function fechaCorta(iso: string | null): string {
   if (iso === null) return '—'
   return new Date(iso).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric' })
+}
+
+function fechaYHora(iso: string | null): string {
+  if (iso === null) return '—'
+  return new Date(iso).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+}
+
+/** Por dónde va el jugador: lo que el resumen de recorrido no muestra. El camino, con el nombre que le da el juego. */
+function Avance({ estadisticas }: { estadisticas: VistaEstadisticas }) {
+  const { calabozoActual, terminada, caminoElegido, primeraJugada, ultimaJugada } = estadisticas
+  return (
+    <dl className="admin__datos">
+      <dt>Calabozo actual</dt>
+      <dd>{calabozoActual}</dd>
+      <dt>Terminó</dt>
+      <dd>{terminada ? 'sí' : 'no'}</dd>
+      <dt>Camino elegido</dt>
+      <dd>{caminoElegido === null ? '—' : tarjetasDeCamino[caminoElegido].titulo}</dd>
+      <dt>Primera jugada</dt>
+      <dd>{fechaYHora(primeraJugada)}</dd>
+      <dt>Última jugada</dt>
+      <dd>{fechaYHora(ultimaJugada)}</dd>
+    </dl>
+  )
 }
 
 function TablaDeJugadores({ admin }: { admin: Admin }) {
@@ -41,7 +67,7 @@ function TablaDeJugadores({ admin }: { admin: Admin }) {
             {jugadores.map((jugador) => (
               <tr key={jugador.id}>
                 <th scope="row">
-                  <button type="button" className="boton boton--texto" onClick={() => admin.elegir(jugador)}>
+                  <button type="button" className="admin__apodo" onClick={() => admin.elegir(jugador)}>
                     {jugador.apodo}
                   </button>
                 </th>
@@ -116,7 +142,7 @@ function FormularioDeContrasena({ admin }: { admin: Admin }) {
 function Detalle({ admin }: { admin: Admin }) {
   const { elegido, estadisticas, error } = admin
   return (
-    <section aria-labelledby="admin-jugador">
+    <section aria-labelledby="admin-jugador" className="admin__seccion">
       <button type="button" className="boton boton--secundario" onClick={admin.volverALaLista}>
         Volver a la lista
       </button>
@@ -129,7 +155,12 @@ function Detalle({ admin }: { admin: Admin }) {
         </p>
       )}
       {estadisticas === null && error === null && <p role="status">Cargando…</p>}
-      {estadisticas !== null && <ResumenDeRecorrido estadisticas={estadisticas} />}
+      {estadisticas !== null && (
+        <>
+          <Avance estadisticas={estadisticas} />
+          <ResumenDeRecorrido estadisticas={estadisticas} />
+        </>
+      )}
       <FormularioDeContrasena admin={admin} />
     </section>
   )
@@ -143,17 +174,19 @@ export function PantallaAdmin({ enviando, onCerrarSesion, onSesionTerminada }: P
     <main className="pantalla admin">
       <h1 className="titulo-pantalla">Administración</h1>
       {admin.elegido === null ? (
-        <section aria-label="Jugadores">
-          <label htmlFor="buscar-jugador">Buscar por apodo</label>
-          <input
-            id="buscar-jugador"
-            name="buscar"
-            type="search"
-            autoComplete="off"
-            maxLength={LARGO_MAXIMO_BUSQUEDA}
-            value={admin.buscar}
-            onChange={(e) => admin.cambiarBusqueda(e.target.value)}
-          />
+        <section aria-label="Jugadores" className="admin__seccion">
+          <div className="admin__buscador">
+            <label htmlFor="buscar-jugador">Buscar por apodo</label>
+            <input
+              id="buscar-jugador"
+              name="buscar"
+              type="search"
+              autoComplete="off"
+              maxLength={LARGO_MAXIMO_BUSQUEDA}
+              value={admin.buscar}
+              onChange={(e) => admin.cambiarBusqueda(e.target.value)}
+            />
+          </div>
           {admin.error !== null && (
             <p role="alert" className="mensaje-error">
               {admin.error}
