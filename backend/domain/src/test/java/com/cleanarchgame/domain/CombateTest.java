@@ -52,6 +52,29 @@ class CombateTest {
     }
 
     @Test
+    void el_resultado_trae_la_situacion_y_el_hechizo_lanzados() {
+        Enemigo boss = Fixtures.boss("b");
+        Combate combate = Combate.iniciar(boss, 0, INVERSO);
+
+        ResultadoRonda r = lanzar(combate, "b", boss, INVERSO);
+
+        assertThat(r.situacionId()).isEqualTo("b-s1");
+        assertThat(r.hechizoId()).isEqualTo("b");
+    }
+
+    @Test
+    void el_resultado_de_un_error_tambien_trae_la_situacion_y_el_hechizo() {
+        Enemigo boss = Fixtures.boss("b");
+        Combate combate = Combate.iniciar(boss, 0, INVERSO);
+
+        ResultadoRonda r = lanzar(combate, "c", boss, INVERSO);
+
+        assertThat(r.efectividad()).isEqualTo(Efectividad.ERROR);
+        assertThat(r.situacionId()).isEqualTo("b-s1");
+        assertThat(r.hechizoId()).isEqualTo("c");
+    }
+
+    @Test
     void parcial_quita_1_y_avanza_de_situacion() {
         Enemigo boss = Fixtures.boss("b");
         Combate combate = Combate.iniciar(boss, 0, INVERSO);

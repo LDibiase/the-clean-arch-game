@@ -11,8 +11,6 @@ import java.util.UUID;
  */
 public class Partida {
 
-    private static final int MAX_APODO = 20;
-
     private final UUID jugadorId;
     private final String apodo;
     private int calabozoActual;
@@ -42,11 +40,7 @@ public class Partida {
 
     public static Partida nueva(UUID jugadorId, String apodo) {
         Validacion.requerido(jugadorId, "El id del jugador");
-        Validacion.requerido(apodo, "El apodo");
-        String recortado = apodo.trim();
-        if (recortado.isEmpty() || recortado.length() > MAX_APODO) {
-            throw new DatoInvalidoException("El apodo debe tener entre 1 y " + MAX_APODO + " caracteres");
-        }
+        String recortado = Apodo.validar(apodo);
         return new Partida(jugadorId, recortado, 1, Set.of(), 0, null, null, false);
     }
 

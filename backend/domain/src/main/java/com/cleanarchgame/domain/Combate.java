@@ -83,7 +83,8 @@ public class Combate {
                 // Se baraja el orden que ve el jugador: la misma situación, con los hechizos en otro orden.
                 ordenHechizos = List.copyOf(barajador.barajar(idsDe(hechizosEnOrden(enemigo))));
             }
-            return new ResultadoRonda(efectividad, hechizo.explicacion(), null, 0, List.of());
+            return new ResultadoRonda(efectividad, hechizo.explicacion(), null, 0, List.of(),
+                    situacion.id(), hechizo.id());
         }
 
         int vidaAntes = vidaEnemigo;
@@ -98,7 +99,7 @@ public class Combate {
             ordenHechizos = List.copyOf(barajador.barajar(idsDe(situacionActual(enemigo).hechizos())));
         }
         return new ResultadoRonda(efectividad, hechizo.explicacion(), situacion.codigoArreglado(),
-                danioAplicado, otrasOpciones(situacion, hechizo));
+                danioAplicado, otrasOpciones(situacion, hechizo), situacion.id(), hechizo.id());
     }
 
     /** Los hechizos que no se eligieron, CRITICO primero, luego PARCIAL y luego ERROR; en cada grupo, como en el contenido. */
