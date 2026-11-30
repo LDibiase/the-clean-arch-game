@@ -116,6 +116,7 @@ describe('usePartida', () => {
       explicacion: 'Bien hecho',
       codigoArreglado: 'codigo',
       danio: 2,
+      otrasOpciones: [],
       partida: { ...partidaDeEjemplo('Ana'), puedeBajar: true },
     }
     fetchMock.mockResolvedValueOnce(respuestaJson(200, ronda))
@@ -211,6 +212,7 @@ describe('usePartida', () => {
       explicacion: 'x',
       codigoArreglado: null,
       danio: 2,
+      otrasOpciones: [],
       partida: partidaDeEjemplo('Ana'),
     }
     fetchMock.mockResolvedValueOnce(respuestaJson(200, ronda))

@@ -67,12 +67,21 @@ export interface VistaPartida {
   repoUrl: string | null
 }
 
+/** Una opción que el jugador no eligió, con su efectividad y el porqué. */
+export interface VistaOpcion {
+  nombre: string
+  efectividad: Efectividad
+  explicacion: string
+}
+
 export interface VistaRonda {
   efectividad: Efectividad
   explicacion: string
   /** null cuando la efectividad es ERROR. */
   codigoArreglado: string | null
   danio: number
+  /** Las opciones no elegidas, de la mejor a la peor; vacía cuando la efectividad es ERROR. */
+  otrasOpciones: VistaOpcion[]
   partida: VistaPartida
 }
 

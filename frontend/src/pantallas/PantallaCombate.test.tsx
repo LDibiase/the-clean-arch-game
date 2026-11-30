@@ -230,6 +230,61 @@ describe('PantallaCombate', () => {
     expect(bloques[1]).toHaveTextContent('return listarAlumnos.ejecutar(id);')
   })
 
+  describe('las otras opciones', () => {
+    const otras = [
+      { nombre: 'Extraer a un caso de uso', efectividad: 'CRITICO' as const, explicacion: 'Aísla la regla del framework.' },
+      { nombre: 'Dejarlo en el controller', efectividad: 'ERROR' as const, explicacion: 'Mezcla capas.' },
+    ]
+
+    it('tras_un_parcial_las_lista_con_su_nombre_explicacion_y_marca_la_mejor', async () => {
+      const usuario = await conCombateEnCurso()
+
+      await lanzarPrimerHechizo(usuario, fabricaRonda({ efectividad: 'PARCIAL', danio: 1, otrasOpciones: otras }))
+
+      const seccion = (await screen.findByRole('heading', { name: 'Las otras opciones' })).closest('section')!
+      const tarjetas = within(seccion).getAllByRole('listitem')
+      expect(tarjetas).toHaveLength(2)
+      expect(tarjetas[0]).toHaveTextContent('Extraer a un caso de uso')
+      expect(tarjetas[0]).toHaveTextContent('Aísla la regla del framework.')
+      expect(tarjetas[0]).toHaveTextContent('Crítico')
+      expect(tarjetas[0]).toHaveTextContent('La mejor opción')
+      expect(tarjetas[1]).toHaveTextContent('Dejarlo en el controller')
+      expect(tarjetas[1]).toHaveTextContent('Mezcla capas.')
+      expect(tarjetas[1]).toHaveTextContent('Error')
+      expect(tarjetas[1]).not.toHaveTextContent('La mejor opción')
+    })
+
+    it('la_seccion_va_antes_del_boton_Continuar', async () => {
+      const usuario = await conCombateEnCurso()
+
+      await lanzarPrimerHechizo(usuario, fabricaRonda({ efectividad: 'PARCIAL', danio: 1, otrasOpciones: otras }))
+
+      const encabezado = await screen.findByRole('heading', { name: 'Las otras opciones' })
+      const boton = screen.getByRole('button', { name: 'Continuar' })
+      expect(encabezado.compareDocumentPosition(boton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    })
+
+    it('tras_un_critico_ninguna_tarjeta_dice_La_mejor_opcion', async () => {
+      const usuario = await conCombateEnCurso()
+      const parcial = { nombre: 'Un parche', efectividad: 'PARCIAL' as const, explicacion: 'Alcanza a medias.' }
+
+      await lanzarPrimerHechizo(usuario, fabricaRonda({ efectividad: 'CRITICO', otrasOpciones: [parcial, otras[1]] }))
+
+      expect(await screen.findByRole('heading', { name: 'Las otras opciones' })).toBeInTheDocument()
+      expect(screen.getByText('Parcial')).toBeInTheDocument()
+      expect(screen.queryByText(/La mejor opción/)).not.toBeInTheDocument()
+    })
+
+    it('sin_otras_opciones_no_hay_encabezado', async () => {
+      const usuario = await conCombateEnCurso()
+
+      await lanzarPrimerHechizo(usuario, fabricaRonda({ efectividad: 'ERROR', danio: 0, codigoArreglado: null, otrasOpciones: [] }))
+
+      expect(await screen.findByRole('heading', { name: '¡Fallaste!' })).toBeInTheDocument()
+      expect(screen.queryByRole('heading', { name: 'Las otras opciones' })).not.toBeInTheDocument()
+    })
+  })
+
   it('un_error_pierde_un_corazon_y_no_muestra_Asi_queda', async () => {
     const usuario = await conCombateEnCurso()
     const ronda = fabricaRonda({

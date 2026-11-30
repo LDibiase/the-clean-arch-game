@@ -10,6 +10,13 @@ const TITULOS: Record<Efectividad, string> = {
   ERROR: '¡Fallaste!',
 }
 
+// La efectividad de cada opción se dice con texto, no solo con el color de la tarjeta.
+const ETIQUETAS: Record<Efectividad, string> = {
+  CRITICO: 'Crítico',
+  PARCIAL: 'Parcial',
+  ERROR: 'Error',
+}
+
 interface Props {
   ronda: VistaRonda
   /** Lo que el jugador lanzó; la partida de la ronda ya trae la situación siguiente. */
@@ -55,6 +62,26 @@ export function ResultadoDeRonda({ ronda, lanzado, onContinuar }: Props) {
             </div>
           )}
         </div>
+      )}
+      {ronda.otrasOpciones.length > 0 && (
+        <section className="resultado__otras" aria-labelledby="otras-opciones">
+          <h3 id="otras-opciones" className="subtitulo">
+            Las otras opciones
+          </h3>
+          <ul className="opciones">
+            {ronda.otrasOpciones.map((opcion) => (
+              <li key={opcion.nombre} className={`opcion opcion--${opcion.efectividad.toLowerCase()}`}>
+                <p className="opcion__etiqueta">
+                  {ETIQUETAS[opcion.efectividad]}
+                  {/* La mejor opción se marca solo cuando al jugador le quedó una mejor que la suya. */}
+                  {opcion.efectividad === 'CRITICO' && ronda.efectividad === 'PARCIAL' && ' · La mejor opción'}
+                </p>
+                <p className="opcion__nombre">{opcion.nombre}</p>
+                <p className="texto-largo">{opcion.explicacion}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
       <button
         type="button"

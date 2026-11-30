@@ -974,3 +974,58 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* "Las otras opciones": una tarjeta por opción no elegida, con su efectividad dicha en texto. */
+.resultado__otras {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espacio-2);
+  align-self: stretch;
+  min-width: 0;
+}
+
+.opciones {
+  display: grid;
+  gap: var(--espacio-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.opcion {
+  min-width: 0;
+  padding: var(--espacio-2) var(--espacio-3);
+  border: 2px solid var(--color-borde);
+  background: var(--color-superficie);
+  overflow-wrap: anywhere;
+}
+
+.opcion--critico {
+  border-color: var(--color-acento);
+}
+
+.opcion--error {
+  border-color: var(--color-error);
+}
+
+.opcion p {
+  margin: 0;
+}
+
+.opcion__etiqueta {
+  font-size: 0.85rem;
+  font-weight: bold;
+  text-transform: uppercase;
+}
+
+.opcion--critico .opcion__etiqueta {
+  color: var(--color-acento);
+}
+
+.opcion--error .opcion__etiqueta {
+  color: var(--color-error);
+}
+
+.opcion__nombre {
+  font-weight: bold;
+}

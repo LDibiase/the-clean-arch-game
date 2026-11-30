@@ -101,6 +101,7 @@ export function fabricaRonda(parcial: Partial<VistaRonda> = {}): VistaRonda {
     explicacion: 'El controller ya no sabe que existe una tabla.',
     codigoArreglado: 'return listarAlumnos.ejecutar(id);',
     danio: 2,
+    otrasOpciones: [],
     partida: partidaEnCombate({ vidaEnemigo: 2 }),
     ...parcial,
   }
